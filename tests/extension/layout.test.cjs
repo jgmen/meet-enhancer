@@ -65,3 +65,12 @@ for(const count of [1,2,3,8]) {
  if(count>3&&plan.scrollHeight<=plan.rail.height)throw Error('Many participants need scrolling');
 }
 console.log('Controlled presentation: 4 cases passed');
+
+for(const count of [1,2,6]) {
+ const plan=placePresentation({width:560,height:850,stage:{x:16,y:64,width:528,height:686},count});
+ assert.equal(plan.hidden,false);assert.equal(plan.axis,'x');
+ assert.equal(plan.panel.width,528);assert.ok(plan.rail.y>=plan.panel.y+plan.panel.height+12);
+ assert.ok(plan.tiles.every(t=>t.y===plan.rail.y));
+ if(count===6)assert.ok(plan.scrollWidth>plan.rail.width);
+}
+console.log('Responsive bottom filmstrip: 3 cases passed');

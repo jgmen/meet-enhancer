@@ -83,13 +83,16 @@
   }
   function placePresentation(input) {
     const area=placeStage(input),gap=16;
+    const horizontal=area.width<620;
     const railWidth=Math.min(560,Math.max(150,area.width*.26));
-    const panel={x:area.x,y:area.y,width:area.width-railWidth-gap,height:area.height};
-    const rail={x:panel.x+panel.width+gap,y:area.y,width:railWidth,height:area.height};
+    const railHeight=Math.min(180,Math.max(100,area.height*.25));
+    const panel={x:area.x,y:area.y,width:horizontal?area.width:area.width-railWidth-gap,height:horizontal?area.height-railHeight-gap:area.height};
+    const rail=horizontal?{x:area.x,y:panel.y+panel.height+gap,width:area.width,height:railHeight}:{x:panel.x+panel.width+gap,y:area.y,width:railWidth,height:area.height};
     const rows=Math.min(3,input.count),tileGap=12;
-    const tileHeight=(rail.height-tileGap*(rows-1))/Math.max(1,rows);
-    const tiles=Array.from({length:input.count},(_,i)=>({x:rail.x,y:rail.y+i*(tileHeight+tileGap),width:rail.width,height:tileHeight}));
-    return {panel,rail,tiles,scrollHeight:input.count*(tileHeight+tileGap)-tileGap,hidden:area.hidden||panel.width<220||tileHeight<80};
+    const tileHeight=horizontal?rail.height:(rail.height-tileGap*(rows-1))/Math.max(1,rows);
+    const tileWidth=horizontal?Math.min(rail.width,rail.height*16/9):rail.width;
+    const tiles=Array.from({length:input.count},(_,i)=>({x:rail.x+(horizontal?i*(tileWidth+tileGap):0),y:rail.y+(horizontal?0:i*(tileHeight+tileGap)),width:tileWidth,height:tileHeight}));
+    return {panel,rail,tiles,axis:horizontal?'x':'y',scrollWidth:horizontal?input.count*(tileWidth+tileGap)-tileGap:rail.width,scrollHeight:horizontal?rail.height:input.count*(tileHeight+tileGap)-tileGap,hidden:area.hidden||panel.width<220||panel.height<180||tileHeight<80};
   }
   const api = { placeLauncher, placePanel, placeFloating, placeStage, placePresentation, resizeRect, snapSide, overlap };
   if (typeof module === 'object' && module.exports) module.exports = api;

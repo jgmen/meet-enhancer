@@ -2,7 +2,7 @@
   'use strict';
   const KEY = '__meetEnhancerSupportController';
   const HOST_ID = 'meet-enhancer-support-launcher';
-  const VERSION = '0.9.0';
+  const VERSION = '0.11.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
@@ -215,6 +215,7 @@
   let pendingSnap = null;
   let layoutInput = null;
   let previousMode = 'docked';
+  let stageTransitionFrame=null,stageStartRect=null;
   let observedStage = null;
   let observedTiles = [];
   const presentationLayout=MeetSupportPresentation.create();
@@ -227,6 +228,10 @@
     if(changes.some(change=>change.target!==host&&!host.contains(change.target))) schedule();
   });
   function applyMode(value) {
+    const fromNativeSidebar=value==='stage'&&panelMode!=='stage'&&panelOpen&&host.dataset.sidebar==='true';
+    const start=fromNativeSidebar?box(panel):null;
+    if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}
+    stageStartRect=null;
     endGesture();
     if(value==='docked')sidebarWidth=null;
     if(value === 'stage' && panelMode !== 'stage') previousMode = modeSelect.value === 'stage' ? (panelMode === 'floating' ? 'floating' : dockSide === 'left' ? 'docked-left' : 'docked') : modeSelect.value;
@@ -239,6 +244,15 @@
     expandButton.title=expandButton.getAttribute('aria-label');
     expandButton.textContent=expanded?'❐':'⛶';
     expandButton.setAttribute('aria-pressed',String(expanded));
+    if(fromNativeSidebar){
+      // Let Meet commit closing its drawer before choosing the stage destination.
+      // One frame is enough; waiting for its 500ms transition would serialize both moves.
+      meetingSidebar.release();host.dataset.sidebar='false';panel.dataset.sidebar='false';
+      Object.assign(panel.style,{left:`${start.x}px`,top:`${start.y}px`,width:`${start.width}px`,height:`${start.height}px`,maxHeight:`${start.height}px`});
+      stageStartRect=start;
+      stageTransitionFrame=requestAnimationFrame(()=>{stageTransitionFrame=null;if(alive&&panelOpen&&panelMode==='stage')reconcile();});
+      return;
+    }
     reconcile();
   }
   expandButton.addEventListener('click',()=>applyMode(panelMode==='stage'?previousMode:'stage'));
@@ -352,9 +366,11 @@
     return {element:null,rect:null,source:'available-space-fallback'};
   }
   function reconcile() {
-    if (!alive) return;
+    if (!alive||stageTransitionFrame!==null) return;
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     try { if (!chrome.runtime?.id) { destroy(); return; } } catch { destroy(); return; }
+    const panelBefore=stageStartRect||(panelOpen&&panelMode==='stage'&&!panel.hidden?box(panel):null);
+    stageStartRect=null;
     const fullscreen = document.fullscreenElement;
     if (fullscreen?.matches('video,canvas,iframe')) { presentationLayout.release(); meetingSidebar.release(); host.hidden = true; return; }
     const parent = meetingSidebar.mount() || fullscreen || document.body;
@@ -362,7 +378,12 @@
     if (host.parentElement !== parent) parent.append(host);
     const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
     const region = leave?.closest('[role="region"]');
-    const panels = [...document.querySelectorAll('div[data-panel-id]')].filter(visible).map(box).filter(r => r.width > 200 && r.height > 120);
+    // A closing drawer remains visible while sliding out. It is not an obstacle
+    // for the destination layout once its public control reports it closed.
+    const panels = [...document.querySelectorAll('div[data-panel-id]')].filter(visible).filter(element=>{
+      const control=[...document.querySelectorAll('button[data-panel-id]')].find(button=>button.dataset.panelId===element.dataset.panelId);
+      return control?.getAttribute('aria-expanded')!=='false';
+    }).map(box).filter(r => r.width > 200 && r.height > 120);
     if (!leave) setPanelOpen(false, false);
     if(panelMode!=='stage')presentationLayout.release();
     const sidebar=meetingSidebar.sync({enabled:panelOpen&&panelMode==='docked'&&dockSide==='right',width:sidebarWidth});
@@ -379,6 +400,9 @@
     const dock = sidebar?{...sidebar.rect,hidden:!!sidebar.pending}:panelMode==='stage' ? MeetSupportLayout.placeStage({...layoutInput,stage:stage.rect,protectedTiles:controlled?[]:stage.neighbors||[]}) : panelMode === 'floating' ? MeetSupportLayout.placeFloating(layoutInput) : MeetSupportLayout.placePanel(layoutInput);
     panel.dataset.anchor=sidebar?sidebar.source:stage.source;
     panel.dataset.engine=sidebar?.nativeHost?'meet':'local';
+    panel.dataset.motion=controlled?.motion.source||'';
+    panel.dataset.filmstrip=controlled?.axis||'';
+    panel.style.transition='';
     panel.dataset.sidebar=String(!!sidebar);
     host.dataset.sidebar=String(!!sidebar);
     panel.style.setProperty('--sidebar-radius',`${sidebar?.radius||0}px`);
@@ -391,6 +415,7 @@
     panel.style.width = `${dock.width}px`;
     panel.style.maxHeight = `${dock.height}px`;
     panel.style.height = `${dock.height}px`;
+    if(controlled)presentationLayout.syncSurface(panel,panelBefore,dock);
     snapPreview.hidden = !pendingSnap || !panelOpen;
     if (!snapPreview.hidden) {
       const preview = MeetSupportLayout.placePanel({...layoutInput,side:pendingSnap,dockWidth:dock.width});
@@ -427,7 +452,7 @@
     }
   }
   function setPanelOpen(value, focus = true) {
-    if (!value) { endGesture(); presentationLayout.release(); meetingSidebar.release(); host.dataset.sidebar='false'; launcherButton.hidden=false; }
+    if (!value) { if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}stageStartRect=null;endGesture(); presentationLayout.release(); meetingSidebar.release(); host.dataset.sidebar='false'; launcherButton.hidden=false; }
     panelOpen = value;
     panel.hidden = !value;
     button.setAttribute('aria-expanded', String(value));
@@ -463,6 +488,7 @@
   window.addEventListener('pageshow', onPageShow);
   // On BFCache restore, pageshow re-registers the tab without retaining call state.
   function destroy() {
+    if(stageTransitionFrame!==null)cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;stageStartRect=null;
     endGesture();
     alive = false;
     observer.disconnect();

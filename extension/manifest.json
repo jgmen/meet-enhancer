@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet — Painel de apoio",
-  "version": "0.9.0",
+  "version": "0.11.0",
   "description": "Painel integrado à lateral do Meet, com modos flutuante e palco expandido com miniaturas nativas.",
   "minimum_chrome_version": "116",
   "permissions": [

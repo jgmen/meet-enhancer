@@ -1,4 +1,4 @@
-# Painel de apoio — versão 0.9.0
+# Painel de apoio — versão 0.11.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -6,10 +6,16 @@ A entrada Painel de apoio abre nosso conteúdo no host nativo de Meeting tools. 
 
 Fechar o painel fecha o host; mudar para chat/ferramentas preserva a lateral nativa. A largura pode ser ajustada pela borda interna. Ao soltar, o host confirma a largura e o Meet recalcula a grade. Reabrir volta à largura padrão do chat.
 
-Outros modos: lateral esquerda, janela flutuante (puxador ⠿, bordas/canto, encaixe por arraste) e Tela cheia da reunião (⛶, palco com tiles na coluna direita). Escape restaura o modo anterior quando expandido e fecha nos outros modos. A opção de painel lateral do navegador continua disponível.
+Outros modos: lateral esquerda, janela flutuante (puxador ⠿, bordas/canto, encaixe por arraste) e Tela cheia da reunião (⛶, palco com tiles na coluna direita ou faixa inferior em áreas estreitas). Escape restaura o modo anterior quando expandido e fecha nos outros modos. A opção de painel lateral do navegador continua disponível.
 
 Usa controles públicos da interface; não chama serviços/controladores privados nem incorpora bundles do Google. Sem servidor, telemetria ou captura de mídia/mensagens/cookies. Permissões: sidePanel e scripting restrito ao Meet.
 
 Na sala real, Auto, Tiled, Spotlight e Sidebar foram comparados abrindo a extensão primeiro e o chat somente depois. Geometria dos tiles: diferença zero; animações geométricas: mesmos parâmetros e keyframes. A primeira abertura foi testada em oito documentos sintéticos novos, com uma ativação nativa de ferramentas e zero aberturas de chat. Detalhes e limitações no diretório pai do projeto.
 
 A integração depende da entrada de Meeting tools da interface observada. Se ainda estiver carregando, a abertura aguarda a montagem do controle. Se estiver explicitamente desabilitado, usa o fallback local, cuja geometria/animação não é garantida como idêntica ao chat. Outras versões do DOM, contas, compartilhamento remoto e muitos participantes reais exigem revalidação.
+
+No modo expandido, as transições de geometria são lidas do CSS do Meet em execução. A entrada e a restauração são animadas; movimento reduzido desativa os efeitos. O arranjo do palco continua local, preservando os nós nativos. Validado nos quatro layouts com câmera ativa, sem apresentação externa nesta rodada. Evidências: artifacts/extension/PRESENTATION-MOTION.md no repositório.
+
+Correção 0.10.1: a restauração devolve dimensões e ancoragem ao Meet imediatamente. A saída animada usa somente transform e remove seus efeitos/marcadores ao concluir ou cancelar, restaurando também os estilos de dimensão dos vídeos e seus contêineres internos.
+
+Versão 0.11.0: na troca lateral → palco, aguarda um quadro para o Meet confirmar o fechamento e usa o destino final da grade. A lateral em saída não limita o palco; oscilações abaixo de meio pixel não reiniciam o movimento. A entrada usa translate/scale com a duração/curva do Meet e mantém dimensões físicas estáveis.
