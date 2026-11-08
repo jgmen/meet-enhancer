@@ -20,7 +20,7 @@ function Demo() {
     <div style={{ height: '100vh' }}>
       <LessonCanvas
         defaultPages={load()}
-        onPagesChange={(p) => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)) } catch { /* sem storage */ } }}
+        onPagesChange={(p) => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)) } catch { /* storage unavailable */ } }}
         people={people}
         currentPersonId={person}
         onPersonChange={setPerson}

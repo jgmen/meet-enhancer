@@ -3,7 +3,7 @@ from pathlib import Path
 import json,zipfile,hashlib
 root=Path(__file__).resolve().parents[1]
 source=root/'extension';manifest=json.loads((source/'manifest.json').read_text())
-version=manifest['version'];dest=root/'dist'/f'meet-painel-apoio-{version}.zip';dest.parent.mkdir(exist_ok=True)
+version=manifest['version'];dest=root/'dist'/f'meet-enhancer-{version}.zip';dest.parent.mkdir(exist_ok=True)
 files=sorted(p for p in source.rglob('*') if p.is_file())
 with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as z:
  for p in files:

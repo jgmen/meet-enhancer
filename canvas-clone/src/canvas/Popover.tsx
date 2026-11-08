@@ -15,7 +15,7 @@ interface PopoverProps {
   children: ReactNode
 }
 
-/** Popover posicionado por geometria, fechado por Escape ou clique fora. */
+/** Geometry-positioned popover, closed by Escape or an outside click. */
 export function Popover({ anchorRef, open, onClose, placement = 'bottom-start', offset = 4, className = '', role, ariaLabel, children }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -80,7 +80,7 @@ export function Popover({ anchorRef, open, onClose, placement = 'bottom-start', 
   )
 }
 
-/** Tooltip escuro (fundo #121117, raio 4px) usado nas amostras de cor. */
+/** Dark tooltip (#121117 background, 4px radius) used on color swatches. */
 export function Tooltip({ anchor, text }: { anchor: HTMLElement | null; text: string }) {
   if (!anchor) return null
   const r = anchor.getBoundingClientRect()

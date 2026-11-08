@@ -14,7 +14,7 @@ declare module '@tiptap/core' {
   }
 }
 
-/** Bloco de vídeo/áudio com controles nativos. */
+/** Video/audio block with native controls. */
 export const Media = Node.create({
   name: 'media',
   group: 'block',

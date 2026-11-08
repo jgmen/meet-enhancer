@@ -1,8 +1,8 @@
 import type { ColorOption, TextSizeOption } from './types'
 
 /**
- * Paleta observada nos seletores "Text color" / "Highlight color" (aria-label e
- * background de cada amostra). A grade é preenchida por coluna: 6 colunas × 3 linhas.
+ * Palette observed in the "Text color" / "Highlight color" pickers (aria-label and
+ * background of each swatch). The grid fills column by column: 6 columns × 3 rows.
  */
 const PALETTE_TAIL: ColorOption[] = [
   { name: 'Grey', value: '#a8a8b6' },
@@ -25,14 +25,14 @@ const PALETTE_TAIL: ColorOption[] = [
 ]
 
 export const TEXT_COLORS: ColorOption[] = [{ name: 'White', value: '#ffffff' }, ...PALETTE_TAIL]
-/** No realce, a primeira amostra é "None" (remove o realce). */
+/** For highlight, the first swatch is "None" (removes the highlight). */
 export const HIGHLIGHT_COLORS: ColorOption[] = [{ name: 'None', value: '' }, ...PALETTE_TAIL]
 
 export const DEFAULT_TEXT_COLOR = '#121117'
 
 /**
- * Apenas "Small" (20px/28px, padrão) foi observado. As demais opções são inferidas:
- * o menu não abriu durante a captura passiva.
+ * Only "Small" (20px/28px, the default) was observed. The other options are inferred:
+ * the menu did not open during the passive capture.
  */
 export const TEXT_SIZES: TextSizeOption[] = [
   { label: 'Small', value: null },

@@ -15,7 +15,7 @@ import { DEFAULT_PLACEHOLDER } from './constants'
 import type { CanvasPage, CanvasPerson } from './types'
 
 export interface LessonCanvasProps {
-  /** Páginas controladas. Omita para usar `defaultPages` (modo não controlado). */
+  /** Controlled pages. Omit to use `defaultPages` (uncontrolled mode). */
   pages?: CanvasPage[]
   defaultPages?: CanvasPage[]
   onPagesChange?: (pages: CanvasPage[]) => void
@@ -31,9 +31,9 @@ export interface LessonCanvasProps {
   joinLessonDisabled?: boolean
   onJoinLesson?: () => void
 
-  /** Mostra o item "Upload PDF file" no menu de nova página. */
+  /** Shows the "Upload PDF file" item in the new-page menu. */
   onUploadPdf?: () => void
-  /** Recebe o arquivo escolhido e devolve a URL que entra no documento. Padrão: data URL. */
+  /** Receives the chosen file and returns the URL inserted into the document. Default: data URL. */
   uploadMedia?: (file: File) => Promise<string>
 
   showRating?: boolean
@@ -57,7 +57,7 @@ export function LessonCanvas({
   showRating = true, onRate,
   placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
 }: LessonCanvasProps) {
-  // ----- páginas (controladas ou não) -----
+  // ----- pages (controlled or uncontrolled) -----
   const [innerPages, setInnerPages] = useState<CanvasPage[]>(() => defaultPages?.length ? defaultPages : [{ id: uid(), content: null }])
   const pages = pagesProp ?? innerPages
   const pagesRef = useRef(pages); pagesRef.current = pages
@@ -82,7 +82,7 @@ export function LessonCanvas({
   editMath.current = (n, pos, kind) => setFormula({ latex: String(n.attrs.latex ?? ''), pos, kind })
   const extensions = useMemo(() => buildExtensions({ placeholder, onEditMath: (n, p, k) => editMath.current(n, p, k) }), [placeholder])
 
-  // Uma instância de editor por página: histórico de desfazer/refazer isolado por página.
+  // One editor instance per page: undo/redo history is isolated per page.
   const currentIdRef = useRef(active.id)
   currentIdRef.current = active.id
   const editor = useEditor({
@@ -102,7 +102,7 @@ export function LessonCanvas({
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __lcEditor?: unknown }).__lcEditor = editor }, [editor])
   useEffect(() => { editor?.setEditable(editable) }, [editor, editable])
 
-  // ----- ações -----
+  // ----- actions -----
   const addPage = () => {
     const page: CanvasPage = { id: uid(), content: null }
     setPages([...pages, page]); setActive(page.id)

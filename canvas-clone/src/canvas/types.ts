@@ -14,7 +14,7 @@ export interface CanvasPerson {
 
 export interface TextSizeOption {
   label: string
-  /** Valor CSS aplicado via FontSize. `null` = tamanho padrão do editor (20px). */
+  /** CSS value applied via FontSize. `null` = the editor default size (20px). */
   value: string | null
 }
 

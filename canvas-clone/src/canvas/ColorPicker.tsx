@@ -16,7 +16,7 @@ const isLight = (hex: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150
 }
 
-/** Grade 6×3 de amostras 24px, preenchida por coluna, com marca de seleção. */
+/** 6×3 grid of 24px swatches, filled column by column, with a selection checkmark. */
 export function ColorPicker({ colors, value, onPick }: ColorPickerProps) {
   const [hover, setHover] = useState<{ el: HTMLElement; name: string } | null>(null)
   return (
