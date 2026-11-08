@@ -10,7 +10,7 @@
     const sheet = document.createElement('style');
     const rail = document.createElement('div');
     rail.setAttribute('role','region');
-    rail.setAttribute('aria-label','Miniaturas da reunião');
+    rail.setAttribute('aria-label','Meeting thumbnails');
     rail.tabIndex = 0;
     let active = false, current = null, offset = 0, motion = null;
     const exits = new Map();
@@ -138,7 +138,7 @@
       const css=[],pendingMoves=[];
       const railStyles={position:'fixed',left:`${plan.rail.x}px`,top:`${plan.rail.y}px`,width:`${plan.rail.width}px`,height:`${plan.rail.height}px`,zIndex:'2147482800',borderRadius:'12px',background:'#202124',outlineOffset:'-3px'};
       for(const [name,value] of Object.entries(railStyles))if(railStyleValues.get(name)!==value){rail.style[name]=value;railStyleValues.set(name,value);}
-      rail.setAttribute('aria-description',plan.axis==='x'?'Miniaturas abaixo do palco. Use a roda ou as setas horizontais para percorrer.':'Miniaturas ao lado do palco. Use a roda ou as setas verticais para percorrer.');
+      rail.setAttribute('aria-description',plan.axis==='x'?'Thumbnails below the stage. Use the wheel or the horizontal arrow keys to scroll.':'Thumbnails beside the stage. Use the wheel or the vertical arrow keys to scroll.');
       for(let i=0;i<items.length;i++) {
         const record=items[i],r=plan.tiles[i];
         const top=r.y-(plan.axis==='x'?0:offset),left=r.x-(plan.axis==='x'?offset:0);

@@ -1,7 +1,7 @@
 /* A local entry in Meet's native side-panel slot; no private panel controller calls. */
 (() => {
   'use strict';
-  function create({host,icon,label='Janela',onToggle,onNativeOpen,schedule,refresh}) {
+  function create({host,icon,label='Window',onToggle,onNativeOpen,schedule,refresh}) {
     const key=`support-${crypto.randomUUID()}`;
     for(const stale of document.querySelectorAll('#meet-support-sidebar-entry'))stale.remove();
     const entry=document.createElement('span');entry.id='meet-support-sidebar-entry';
@@ -9,10 +9,10 @@
     style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#e8eaed;cursor:pointer}button:hover{background:#ffffff14}button[aria-expanded="true"]{background:#c2e7ff;color:#17344b}button:focus-visible{outline:3px solid #a8c7fa;outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
     const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-expanded','false');button.append(icon.cloneNode(true));shadow.append(style,button);
     for(const stale of document.querySelectorAll('#meet-support-left-nav'))stale.remove();
-    const leftNav=document.createElement('nav');leftNav.id='meet-support-left-nav';leftNav.dataset.meetEnhancerOwned='left-nav';leftNav.setAttribute('aria-label',`${label}: atalhos à esquerda`);
+    const leftNav=document.createElement('nav');leftNav.id='meet-support-left-nav';leftNav.dataset.meetEnhancerOwned='left-nav';leftNav.setAttribute('aria-label',`${label}: left shortcuts`);
     const leftShadow=leftNav.attachShadow({mode:'open'}),leftStyle=document.createElement('style');
     leftStyle.textContent=style.textContent.replace(':host{',':host{position:fixed;z-index:2147483000;box-sizing:border-box;')+':host([hidden]){display:none!important}';
-    const leftButton=button.cloneNode(true);leftButton.setAttribute('aria-label',`${label} à esquerda`);leftButton.title=`${label} à esquerda`;leftShadow.append(leftStyle,leftButton);
+    const leftButton=button.cloneNode(true);leftButton.setAttribute('aria-label',`${label} (left)`);leftButton.title=`${label} (left)`;leftShadow.append(leftStyle,leftButton);
     let activeSide='right',nativeLeft=16,closingTimer=null,wrapperMove=null;
     const closingSheet=document.createElement('style');let closingNodes=[];
     const resizeSheet=document.createElement('style');let preview=null,resizeFrame=null;

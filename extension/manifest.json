@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Meet — Painel de apoio",
-  "version": "0.13.0",
-  "description": "Painel nas laterais direita e esquerda do Meet, com barra de apoio, janela flutuante e palco com miniaturas nativas.",
+  "name": "Meet Enhancer",
+  "version": "0.15.0",
+  "description": "A window for Google Meet: docked on the right or left side, floating, or expanded over the stage with native thumbnails.",
   "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",
@@ -12,7 +12,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Abrir painel de apoio no Meet",
+    "default_title": "Open Meet Enhancer side panel",
     "default_icon": {
       "16": "assets/icon-16.png",
       "32": "assets/icon-32.png"
@@ -31,6 +31,7 @@
         "presentation-layout.js",
         "meeting-sidebar.js",
         "meet-window.js",
+        "ui.js",
         "content.js"
       ],
       "run_at": "document_idle"

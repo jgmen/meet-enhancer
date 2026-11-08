@@ -1,4 +1,4 @@
-# Painel de apoio — versão 0.12.2
+# Meet Enhancer — versão 0.15.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -25,3 +25,18 @@ Versão 0.12.0: botão de apoio em uma barra própria no canto inferior esquerdo
 Correção 0.12.1: a grade acompanha a borda enquanto o mouse está pressionado, com prévia responsiva nas duas laterais. A soltura confirma o layout no Meet e remove a prévia sem a animação atrasada. Não abre/fecha o host a cada movimento.
 
 Correção 0.12.2: ao soltar o mouse, a prévia e o bloqueio de transições só são removidos depois que o Meet termina de regravar a geometria dos tiles. Antes, o tile voltava à largura antiga e animava ~90 px por 0,5 s.
+
+Versão 0.13.0: o painel de apoio virou uma janela genérica ([meet-window.js](meet-window.js)) no estilo do Meet: menu de disposição no ícone de grade, minimizar, maximizar/restaurar e fechar. O corpo fica vazio para conteúdo futuro.
+
+Versão 0.14.0: o controle da janela foi separado em [ui.js](ui.js). [content.js](content.js) só cuida da integração com a extensão (versão, mensagens com o service worker, `pageshow`). Para criar e controlar uma janela:
+
+```js
+const win = MeetUI.create({ label:'Example', title:'Example', content:element, width:800, height:600 });
+win.open(); win.close(); win.toggle(); win.isOpen();
+win.setContent(otherElement); win.setTitle('Other title');
+win.element.addEventListener('meet-window-close', () => { /* release content resources */ });
+```
+
+`width`/`height` definem o tamanho no modo flutuante; na lateral, a largura segue o host do Meet. A integração com o Meet (botões na barra e host nativo da lateral) é única por página: crie uma janela por vez.
+
+Versão 0.15.0: todos os textos do código da extensão (rótulos, avisos, menu, painel lateral do Chrome e manifesto) estão em inglês. Os seletores que procuram botões do Meet em português ("Sair da chamada", "Conversar com todos", "Fechar") continuam, para funcionar com o Meet nesse idioma.

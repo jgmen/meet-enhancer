@@ -58,7 +58,7 @@
     .meet-window[data-gesture] { user-select:none; }
     @media (prefers-reduced-motion:reduce) { .meet-window * { transition:none!important; } }
   `;
-  function create({id = 'meet-window', label = 'Janela', title = ''} = {}) {
+  function create({id = 'meet-window', label = 'Window', title = ''} = {}) {
     const style = document.createElement('style');
     style.textContent = CSS;
     const element = document.createElement('section');
@@ -71,36 +71,36 @@
     };
     const header = document.createElement('div');
     header.className = 'meet-window-header';
-    const menuButton = iconButton('apps', 'Opções da janela');
+    const menuButton = iconButton('apps', 'Window options');
     menuButton.setAttribute('aria-haspopup', 'menu'); menuButton.setAttribute('aria-expanded', 'false');
     // Doubles as the title area: drag to move, double-click to maximize.
     const dragHandle = document.createElement('button');
     dragHandle.type = 'button'; dragHandle.className = 'meet-window-drag';
-    dragHandle.setAttribute('aria-label', 'Mover janela');
-    dragHandle.title = 'Arraste para mover. Use as setas no teclado.';
+    dragHandle.setAttribute('aria-label', 'Move window');
+    dragHandle.title = 'Drag to move. Use the arrow keys.';
     const heading = document.createElement('span');
     heading.textContent = title; dragHandle.append(heading);
-    const minimize = iconButton('minimize', 'Minimizar janela');
-    const maximize = iconButton('maximize', 'Maximizar janela');
-    const close = iconButton('close', 'Fechar janela');
+    const minimize = iconButton('minimize', 'Minimize window');
+    const maximize = iconButton('maximize', 'Maximize window');
+    const close = iconButton('close', 'Close window');
     const menu = document.createElement('div');
     menu.className = 'meet-window-menu'; menu.hidden = true;
-    menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Opções da janela');
+    menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Window options');
     menuButton.setAttribute('aria-controls', `${id}-menu`); menu.id = `${id}-menu`;
     header.append(menuButton, dragHandle, minimize, maximize, close, menu);
     const body = document.createElement('div');
     body.className = 'meet-window-body';
     const resizeHandle = document.createElement('button');
     resizeHandle.type = 'button'; resizeHandle.className = 'resize-handle';
-    resizeHandle.setAttribute('aria-label', 'Redimensionar janela');
-    resizeHandle.title = 'Arraste para redimensionar. Use as setas no teclado.';
+    resizeHandle.setAttribute('aria-label', 'Resize window');
+    resizeHandle.title = 'Drag to resize. Use the arrow keys.';
     element.append(header, body, resizeHandle);
     const edgeHandles = [];
-    for (const [edge, name] of [['w','esquerda'],['e','direita'],['n','superior'],['s','inferior']]) {
+    for (const [edge, name] of [['w','left'],['e','right'],['n','top'],['s','bottom']]) {
       const handle = document.createElement('button');
       handle.type = 'button'; handle.className = `edge-handle edge-${edge}`; handle.dataset.edge = edge;
-      handle.setAttribute('aria-label', `Redimensionar pela borda ${name}`);
-      handle.title = 'Arraste para redimensionar ou use as setas.';
+      handle.setAttribute('aria-label', `Resize from ${name} edge`);
+      handle.title = 'Drag to resize or use the arrow keys.';
       element.append(handle); edgeHandles.push(handle);
     }
 
@@ -142,7 +142,7 @@
     function onOutside(event) { if (!menu.hidden && !event.composedPath().some(e => e === menu || e === menuButton)) setMenuOpen(false, false); }
     document.addEventListener('pointerdown', onOutside, true);
     function setMaximized(value) {
-      const text = value ? 'Restaurar janela' : 'Maximizar janela';
+      const text = value ? 'Restore window' : 'Maximize window';
       maximize.replaceChildren(icon(value ? 'restore' : 'maximize'));
       maximize.setAttribute('aria-label', text); maximize.title = text; maximize.setAttribute('aria-pressed', String(value));
     }
