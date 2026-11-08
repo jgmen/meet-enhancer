@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet — Painel de apoio",
-  "version": "0.12.2",
+  "version": "0.13.0",
   "description": "Painel nas laterais direita e esquerda do Meet, com barra de apoio, janela flutuante e palco com miniaturas nativas.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -30,6 +30,7 @@
         "layout.js",
         "presentation-layout.js",
         "meeting-sidebar.js",
+        "meet-window.js",
         "content.js"
       ],
       "run_at": "document_idle"

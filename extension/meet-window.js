@@ -1,0 +1,158 @@
+/* Generic in-call window chrome styled after Meet's dark surfaces.
+   Presentational only: callers own layout/geometry and fill `body`.
+   Built without HTML parsing because Meet enforces Trusted Types. */
+(() => {
+  'use strict';
+  const SVG = 'http://www.w3.org/2000/svg';
+  // Material Symbols-style glyphs on a 24px grid.
+  const ICONS = {
+    apps: [['path', {d:'M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', fill:'currentColor', transform:'translate(12 12) scale(.75) translate(-12 -12)'}]],
+    minimize: [['path', {d:'M6 17h12', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round'}]],
+    maximize: [['rect', {x:5.5, y:5.5, width:13, height:13, rx:1.5, stroke:'currentColor', 'stroke-width':1.8, fill:'none'}]],
+    restore: [['rect', {x:4.5, y:8.5, width:11, height:11, rx:1.5, stroke:'currentColor', 'stroke-width':1.8, fill:'none'}], ['path', {d:'M8.5 5.5h8.5a1.5 1.5 0 0 1 1.5 1.5v8.5', stroke:'currentColor', 'stroke-width':1.8, fill:'none'}]],
+    close: [['path', {d:'M6.5 6.5l11 11M17.5 6.5l-11 11', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round'}]],
+    check: [['path', {d:'M5 12.5l4.5 4.5L19 7.5', stroke:'currentColor', 'stroke-width':1.8, fill:'none', 'stroke-linecap':'round', 'stroke-linejoin':'round'}]],
+  };
+  function icon(name) {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('fill', 'none');
+    for (const [tag, attributes] of ICONS[name]) {
+      const shape = document.createElementNS(SVG, tag);
+      for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, String(value));
+      svg.append(shape);
+    }
+    return svg;
+  }
+  const CSS = `
+    .meet-window { --mw-surface:#202124; --mw-surface-raised:#2d2e31; --mw-on-surface:#e3e3e3; --mw-muted:#9aa0a6; --mw-outline:#ffffff1f; --mw-hover:#ffffff14; --mw-pressed:#ffffff1f; --mw-focus:#a8c7fa; --mw-accent:#a8c7fa;
+      position:fixed; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; overscroll-behavior:contain;
+      border:1px solid var(--mw-outline); border-radius:16px; background:linear-gradient(160deg,#25272a,var(--mw-surface) 55%); color:var(--mw-on-surface);
+      font:400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; letter-spacing:.01em; box-shadow:0 4px 8px 3px #00000026,0 1px 3px #0000004d; }
+    .meet-window[hidden] { display:none!important; }
+    :where(.meet-window) :where(button) { all:unset; box-sizing:border-box; cursor:pointer; }
+    .meet-window button:focus-visible { outline:2px solid var(--mw-focus); outline-offset:2px; }
+    .meet-window svg { width:20px; height:20px; pointer-events:none; flex:none; }
+    .meet-window-header { position:relative; flex:0 0 auto; display:flex; align-items:center; gap:4px; height:56px; padding:0 8px; }
+    .meet-window-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; color:var(--mw-on-surface); transition:background-color 120ms; }
+    .meet-window-icon:hover { background:var(--mw-hover); }
+    .meet-window-icon:active, .meet-window-icon[aria-expanded="true"] { background:var(--mw-pressed); }
+    .meet-window-drag { flex:1 1 auto; align-self:stretch; min-width:0; display:flex; align-items:center; padding:0 8px; border-radius:8px; font:500 16px/24px "Google Sans","Google Sans Text",Roboto,Arial,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:none; user-select:none; }
+    .meet-window[data-mode="floating"] .meet-window-drag { cursor:grab; }
+    .meet-window[data-gesture="move"] .meet-window-drag { cursor:grabbing; }
+    .meet-window-body { position:relative; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 16px 16px; }
+    .meet-window-menu { position:absolute; z-index:3; top:52px; left:8px; min-width:232px; padding:8px 0; border-radius:8px; background:var(--mw-surface-raised); box-shadow:0 2px 6px 2px #00000026,0 1px 2px #0000004d; }
+    .meet-window-menu[hidden] { display:none!important; }
+    .meet-window-menu button { display:flex; align-items:center; gap:12px; width:100%; height:48px; padding:0 16px; color:var(--mw-on-surface); }
+    .meet-window-menu button:hover, .meet-window-menu button:focus-visible { background:var(--mw-hover); outline:none; }
+    .meet-window-menu button svg { visibility:hidden; color:var(--mw-accent); }
+    .meet-window-menu button[aria-checked="true"] svg { visibility:visible; }
+    .meet-window-menu hr { margin:8px 0; border:0; border-top:1px solid var(--mw-outline); }
+    .meet-window .edge-handle { position:absolute; z-index:2; padding:0; touch-action:none; user-select:none; transition:background-color 120ms; }
+    .meet-window .edge-handle:hover, .meet-window .edge-handle:focus-visible { background:#a8c7fa40; outline:none; }
+    .meet-window .edge-w { left:0; top:16px; bottom:16px; width:6px; cursor:ew-resize; }
+    .meet-window .edge-e { right:0; top:16px; bottom:16px; width:6px; cursor:ew-resize; }
+    .meet-window .edge-n { top:0; left:16px; right:16px; height:6px; cursor:ns-resize; }
+    .meet-window .edge-s { bottom:0; left:16px; right:16px; height:6px; cursor:ns-resize; }
+    .meet-window .resize-handle { display:none; position:absolute; z-index:2; right:0; bottom:0; width:16px; height:16px; cursor:nwse-resize; touch-action:none; user-select:none; border-bottom-right-radius:16px; }
+    .meet-window .resize-handle:hover { background:radial-gradient(circle at 100% 100%,#a8c7fa66 0 6px,transparent 7px); }
+    .meet-window[data-gesture] { user-select:none; }
+    @media (prefers-reduced-motion:reduce) { .meet-window * { transition:none!important; } }
+  `;
+  function create({id = 'meet-window', label = 'Janela', title = ''} = {}) {
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    const element = document.createElement('section');
+    element.className = 'meet-window'; element.id = id; element.hidden = true;
+    element.setAttribute('role', 'region'); element.setAttribute('aria-label', label);
+    const iconButton = (name, text) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'meet-window-icon'; button.title = text;
+      button.setAttribute('aria-label', text); button.append(icon(name)); return button;
+    };
+    const header = document.createElement('div');
+    header.className = 'meet-window-header';
+    const menuButton = iconButton('apps', 'Opções da janela');
+    menuButton.setAttribute('aria-haspopup', 'menu'); menuButton.setAttribute('aria-expanded', 'false');
+    // Doubles as the title area: drag to move, double-click to maximize.
+    const dragHandle = document.createElement('button');
+    dragHandle.type = 'button'; dragHandle.className = 'meet-window-drag';
+    dragHandle.setAttribute('aria-label', 'Mover janela');
+    dragHandle.title = 'Arraste para mover. Use as setas no teclado.';
+    const heading = document.createElement('span');
+    heading.textContent = title; dragHandle.append(heading);
+    const minimize = iconButton('minimize', 'Minimizar janela');
+    const maximize = iconButton('maximize', 'Maximizar janela');
+    const close = iconButton('close', 'Fechar janela');
+    const menu = document.createElement('div');
+    menu.className = 'meet-window-menu'; menu.hidden = true;
+    menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Opções da janela');
+    menuButton.setAttribute('aria-controls', `${id}-menu`); menu.id = `${id}-menu`;
+    header.append(menuButton, dragHandle, minimize, maximize, close, menu);
+    const body = document.createElement('div');
+    body.className = 'meet-window-body';
+    const resizeHandle = document.createElement('button');
+    resizeHandle.type = 'button'; resizeHandle.className = 'resize-handle';
+    resizeHandle.setAttribute('aria-label', 'Redimensionar janela');
+    resizeHandle.title = 'Arraste para redimensionar. Use as setas no teclado.';
+    element.append(header, body, resizeHandle);
+    const edgeHandles = [];
+    for (const [edge, name] of [['w','esquerda'],['e','direita'],['n','superior'],['s','inferior']]) {
+      const handle = document.createElement('button');
+      handle.type = 'button'; handle.className = `edge-handle edge-${edge}`; handle.dataset.edge = edge;
+      handle.setAttribute('aria-label', `Redimensionar pela borda ${name}`);
+      handle.title = 'Arraste para redimensionar ou use as setas.';
+      element.append(handle); edgeHandles.push(handle);
+    }
+
+    let onSelect = () => {};
+    function items() { return [...menu.querySelectorAll('[role^="menuitem"]')]; }
+    function setMenuOpen(open, focus = true) {
+      if (menu.hidden === !open) return;
+      menu.hidden = !open; menuButton.setAttribute('aria-expanded', String(open));
+      if (open && focus) (items().find(i => i.getAttribute('aria-checked') === 'true') || items()[0])?.focus({preventScroll:true});
+      else if (!open && focus) menuButton.focus({preventScroll:true});
+    }
+    /** entries: [{value,label,group?}] radio items, or {value,label,action:true} plain items, or 'separator'. */
+    function setMenu(entries, select) {
+      onSelect = select; menu.replaceChildren();
+      for (const entry of entries) {
+        if (entry === 'separator') { menu.append(document.createElement('hr')); continue; }
+        const item = document.createElement('button');
+        item.type = 'button'; item.tabIndex = -1; item.dataset.value = entry.value;
+        item.setAttribute('role', entry.action ? 'menuitem' : 'menuitemradio');
+        if (!entry.action) item.setAttribute('aria-checked', 'false');
+        const text = document.createElement('span'); text.textContent = entry.label;
+        item.append(icon('check'), text);
+        item.addEventListener('click', () => { setMenuOpen(false); onSelect(entry.value); });
+        menu.append(item);
+      }
+    }
+    function setChecked(value) {
+      for (const item of items()) if (item.getAttribute('role') === 'menuitemradio') item.setAttribute('aria-checked', String(item.dataset.value === value));
+    }
+    menuButton.addEventListener('click', () => setMenuOpen(menu.hidden));
+    menu.addEventListener('keydown', event => {
+      const list = items(), index = list.indexOf(event.composedPath()[0]);
+      const step = {ArrowDown:1, ArrowUp:-1}[event.key];
+      if (step) { event.preventDefault(); list[(index + step + list.length) % list.length]?.focus(); }
+      else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); list[event.key === 'Home' ? 0 : list.length - 1]?.focus(); }
+      else if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); setMenuOpen(false); }
+    });
+    // Close the menu when interaction moves elsewhere (events retarget at the shadow host).
+    function onOutside(event) { if (!menu.hidden && !event.composedPath().some(e => e === menu || e === menuButton)) setMenuOpen(false, false); }
+    document.addEventListener('pointerdown', onOutside, true);
+    function setMaximized(value) {
+      const text = value ? 'Restaurar janela' : 'Maximizar janela';
+      maximize.replaceChildren(icon(value ? 'restore' : 'maximize'));
+      maximize.setAttribute('aria-label', text); maximize.title = text; maximize.setAttribute('aria-pressed', String(value));
+    }
+    setMaximized(false);
+    return {
+      element, style, header, body, menu, menuButton, dragHandle, minimize, maximize, close, resizeHandle, edgeHandles,
+      setTitle(text) { heading.textContent = text; },
+      setMenu, setChecked, setMaximized, closeMenu: () => setMenuOpen(false, false),
+      destroy() { document.removeEventListener('pointerdown', onOutside, true); },
+    };
+  }
+  globalThis.MeetWindow = { create };
+})();
