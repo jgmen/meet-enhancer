@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Meet — Painel de apoio",
+  "version": "0.9.0",
+  "description": "Painel integrado à lateral do Meet, com modos flutuante e palco expandido com miniaturas nativas.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Abrir painel de apoio no Meet",
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "32": "assets/icon-32.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "layout.js",
+        "presentation-layout.js",
+        "meeting-sidebar.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+  "host_permissions": [
+    "https://meet.google.com/*"
+  ]
+}

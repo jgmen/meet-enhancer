@@ -1,0 +1,49 @@
+import { useState } from 'react'
+import { Check } from 'lucide-react'
+import type { ColorOption } from './types'
+import { Tooltip } from './Popover'
+
+interface ColorPickerProps {
+  colors: ColorOption[]
+  value: string
+  onPick: (value: string) => void
+}
+
+const isLight = (hex: string) => {
+  if (!hex) return true
+  const n = parseInt(hex.slice(1), 16)
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150
+}
+
+/** Grade 6×3 de amostras 24px, preenchida por coluna, com marca de seleção. */
+export function ColorPicker({ colors, value, onPick }: ColorPickerProps) {
+  const [hover, setHover] = useState<{ el: HTMLElement; name: string } | null>(null)
+  return (
+    <div className="lc-swatches" role="radiogroup">
+      {colors.map((c) => {
+        const selected = c.value.toLowerCase() === value.toLowerCase()
+        const outlined = c.value === '' || c.value.toLowerCase() === '#ffffff'
+        return (
+          <button
+            key={c.name}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={c.name}
+            className={`lc-swatch${outlined ? ' lc-swatch--outlined' : ''}`}
+            style={{ background: c.value || 'transparent' }}
+            onMouseEnter={(e) => setHover({ el: e.currentTarget, name: c.name })}
+            onMouseLeave={() => setHover(null)}
+            onFocus={(e) => setHover({ el: e.currentTarget, name: c.name })}
+            onBlur={() => setHover(null)}
+            onClick={() => onPick(c.value)}
+          >
+            {selected && <Check className="lc-swatch__check" size={16} strokeWidth={2.5} color={isLight(c.value) ? '#121117' : '#ffffff'} />}
+          </button>
+        )
+      })}
+      <Tooltip anchor={hover?.el ?? null} text={hover?.name ?? ''} />
+    </div>
+  )
+}

@@ -1,0 +1,23 @@
+# Local agent/cloud configuration and credentials
+/.agents/
+/.codex/
+/.aws/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and generated app bundles
+node_modules/
+/canvas-clone/dist/
+
+# Browser profiles and temporary files
+**/chrome-profile*/
+**/chromium-profile*/
+**/user-data-dir/
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+.DS_Store

@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
+import type { Node as PMNode } from '@tiptap/pm/model'
+import { House, ChevronDown, X, MessageSquareMore } from 'lucide-react'
+import 'katex/dist/katex.min.css'
+import '@fontsource/figtree/400.css'
+import '@fontsource/figtree/600.css'
+import './canvas.css'
+import { buildExtensions } from './extensions'
+import { Toolbar } from './Toolbar'
+import { PagesSidebar } from './PagesSidebar'
+import { Popover } from './Popover'
+import { FormulaDialog, RateDialog } from './Dialogs'
+import { DEFAULT_PLACEHOLDER } from './constants'
+import type { CanvasPage, CanvasPerson } from './types'
+
+export interface LessonCanvasProps {
+  /** Páginas controladas. Omita para usar `defaultPages` (modo não controlado). */
+  pages?: CanvasPage[]
+  defaultPages?: CanvasPage[]
+  onPagesChange?: (pages: CanvasPage[]) => void
+  activePageId?: string
+  onActivePageChange?: (id: string) => void
+
+  people?: CanvasPerson[]
+  currentPersonId?: string
+  onPersonChange?: (id: string) => void
+
+  onHome?: () => void
+  joinLessonLabel?: string
+  joinLessonDisabled?: boolean
+  onJoinLesson?: () => void
+
+  /** Mostra o item "Upload PDF file" no menu de nova página. */
+  onUploadPdf?: () => void
+  /** Recebe o arquivo escolhido e devolve a URL que entra no documento. Padrão: data URL. */
+  uploadMedia?: (file: File) => Promise<string>
+
+  showRating?: boolean
+  onRate?: (rating: number, comment: string) => void
+
+  placeholder?: string
+  editable?: boolean
+  className?: string
+}
+
+const uid = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2))
+const readAsDataUrl = (file: File) => new Promise<string>((res, rej) => {
+  const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file)
+})
+
+export function LessonCanvas({
+  pages: pagesProp, defaultPages, onPagesChange, activePageId, onActivePageChange,
+  people = [], currentPersonId, onPersonChange,
+  onHome, joinLessonLabel = 'Join lesson', joinLessonDisabled = true, onJoinLesson,
+  onUploadPdf, uploadMedia = readAsDataUrl,
+  showRating = true, onRate,
+  placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
+}: LessonCanvasProps) {
+  // ----- páginas (controladas ou não) -----
+  const [innerPages, setInnerPages] = useState<CanvasPage[]>(() => defaultPages?.length ? defaultPages : [{ id: uid(), content: null }])
+  const pages = pagesProp ?? innerPages
+  const pagesRef = useRef(pages); pagesRef.current = pages
+  const setPages = useCallback((next: CanvasPage[]) => {
+    if (!pagesProp) setInnerPages(next)
+    onPagesChange?.(next)
+  }, [pagesProp, onPagesChange])
+
+  const [innerActive, setInnerActive] = useState(() => pages[pages.length - 1].id)
+  const activeId = activePageId ?? innerActive
+  const active = pages.find((p) => p.id === activeId) ?? pages[0]
+  const setActive = useCallback((id: string) => { setInnerActive(id); onActivePageChange?.(id) }, [onActivePageChange])
+
+  const [collapsed, setCollapsed] = useState(false)
+  const [rateVisible, setRateVisible] = useState(showRating)
+  const [rateOpen, setRateOpen] = useState(false)
+  const [formula, setFormula] = useState<null | { latex: string; pos?: number; kind: 'inline' | 'block' }>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  // ----- editor -----
+  const editMath = useRef<(n: PMNode, pos: number, kind: 'inline' | 'block') => void>(() => {})
+  editMath.current = (n, pos, kind) => setFormula({ latex: String(n.attrs.latex ?? ''), pos, kind })
+  const extensions = useMemo(() => buildExtensions({ placeholder, onEditMath: (n, p, k) => editMath.current(n, p, k) }), [placeholder])
+
+  // Uma instância de editor por página: histórico de desfazer/refazer isolado por página.
+  const currentIdRef = useRef(active.id)
+  currentIdRef.current = active.id
+  const editor = useEditor({
+    extensions,
+    editable,
+    content: active.content ?? '',
+    immediatelyRender: true,
+    autofocus: 'end',
+    editorProps: { attributes: { 'aria-label': 'Page content', spellcheck: 'true' } },
+    onUpdate: ({ editor: e }) => {
+      const json: JSONContent = e.getJSON()
+      const id = currentIdRef.current
+      setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, content: json } : p)))
+    },
+  }, [extensions, active.id])
+
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __lcEditor?: unknown }).__lcEditor = editor }, [editor])
+  useEffect(() => { editor?.setEditable(editable) }, [editor, editable])
+
+  // ----- ações -----
+  const addPage = () => {
+    const page: CanvasPage = { id: uid(), content: null }
+    setPages([...pages, page]); setActive(page.id)
+  }
+  const deletePage = (id: string) => {
+    if (pages.length <= 1) return
+    const i = pages.findIndex((p) => p.id === id)
+    const next = pages.filter((p) => p.id !== id)
+    setPages(next)
+    if (id === activeId) setActive(next[Math.max(0, i - 1)].id)
+  }
+  const onFile = async (file: File) => {
+    if (!editor) return
+    const src = await uploadMedia(file)
+    if (file.type.startsWith('image/')) editor.chain().focus().setImage({ src, alt: file.name }).run()
+    else if (file.type.startsWith('video/')) editor.chain().focus().insertMedia({ src, kind: 'video' }).run()
+    else if (file.type.startsWith('audio/')) editor.chain().focus().insertMedia({ src, kind: 'audio' }).run()
+  }
+  const submitFormula = (latex: string) => {
+    if (!editor || !formula) return
+    const c = editor.chain().focus()
+    if (formula.pos !== undefined) {
+      if (formula.kind === 'block') c.updateBlockMath({ latex, pos: formula.pos }).run()
+      else c.updateInlineMath({ latex, pos: formula.pos }).run()
+    } else c.insertInlineMath({ latex }).run()
+    setFormula(null)
+  }
+
+  // ----- pessoa -----
+  const person = people.find((p) => p.id === currentPersonId) ?? people[0]
+  const [personMenu, setPersonMenu] = useState(false)
+  const personRef = useRef<HTMLButtonElement>(null)
+
+  return (
+    <div className={`lc-root ${className}`}>
+      <header className="lc-header">
+        <button type="button" className="lc-icon-btn lc-icon-btn--outlined" aria-label="Home" onClick={onHome}>
+          <House size={20} strokeWidth={2.25} />
+        </button>
+        {person && (
+          <>
+            <button ref={personRef} type="button" className="lc-person" aria-label={`Switch tutor, currently ${person.name}`}
+              aria-haspopup="menu" aria-expanded={personMenu} onClick={() => setPersonMenu((v) => !v)}>
+              {person.avatarUrl
+                ? <img className="lc-person__avatar" src={person.avatarUrl} alt="" />
+                : <span className="lc-person__avatar" aria-hidden="true">{person.name.slice(0, 1)}</span>}
+              <span className="lc-person__name">{person.name}</span>
+              <ChevronDown size={16} strokeWidth={2.5} />
+            </button>
+            <Popover anchorRef={personRef} open={personMenu} onClose={() => setPersonMenu(false)} role="menu" ariaLabel="Tutors" className="lc-menu">
+              {people.map((p) => (
+                <button key={p.id} type="button" role="menuitemradio" aria-checked={p.id === person.id} className="lc-menu__item"
+                  onClick={() => { onPersonChange?.(p.id); setPersonMenu(false) }}>
+                  {p.name}
+                </button>
+              ))}
+            </Popover>
+          </>
+        )}
+        <div className="lc-header__spacer" />
+        <button type="button" className="lc-btn" disabled={joinLessonDisabled} onClick={onJoinLesson}>{joinLessonLabel}</button>
+      </header>
+
+      <div className={`lc-body${collapsed ? ' lc-body--collapsed' : ''}`}>
+        <PagesSidebar pages={pages} activeId={active.id} collapsed={collapsed} extensions={extensions}
+          onSelect={setActive} onAdd={addPage} onDelete={deletePage} onUploadPdf={onUploadPdf} onToggle={() => setCollapsed((v) => !v)} />
+
+        <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}`}>
+          {editor && editable && (
+            <Toolbar editor={editor} onInsertMedia={() => fileRef.current?.click()} onInsertFormula={() => setFormula({ latex: '', kind: 'inline' })} />
+          )}
+          <div className="lc-editor-scroll" onClick={(e) => { if (e.target === e.currentTarget) editor?.commands.focus('end') }}>
+            <EditorContent editor={editor} />
+          </div>
+          {rateVisible && (
+            <div className="lc-rate">
+              <button type="button" className="lc-btn lc-rate__main" onClick={() => setRateOpen(true)}>
+                <MessageSquareMore size={20} strokeWidth={2} />
+                Rate Canvas
+              </button>
+              <button type="button" className="lc-icon-btn lc-rate__close" aria-label="Dismiss Rate Canvas" onClick={() => setRateVisible(false)}>
+                <X size={20} strokeWidth={2.5} />
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" hidden
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = '' }} />
+      {formula && <FormulaDialog initial={formula.latex} onSubmit={submitFormula} onClose={() => setFormula(null)} />}
+      {rateOpen && <RateDialog onClose={() => setRateOpen(false)} onSubmit={(r, c) => { onRate?.(r, c); setRateOpen(false); setRateVisible(false) }} />}
+    </div>
+  )
+}
