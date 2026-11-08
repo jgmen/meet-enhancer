@@ -148,25 +148,46 @@
       }
       const value=css.join('\n');if(resizeSheet.textContent!==value)resizeSheet.textContent=value;
     }
+    // Meet writes tile geometry inline from its own async layout pass (with 0.5s
+    // width/left transitions). Track those writes so the guard outlives them.
+    const nativeLayoutSignature=()=>preview?[preview.root.style.cssText,...preview.items.map(item=>item.element.style.cssText),...[...preview.root.children].map(e=>e.style.cssText)].join('|'):'';
+    function fitsTarget(){
+      // Every native (inline) tile box must lie inside the committed main width.
+      const width=rect(preview.root).width;
+      return preview.items.every(item=>{const s=item.element.style,left=parseFloat(s.left),w=parseFloat(s.width);return !Number.isFinite(left)||!Number.isFinite(w)||left+w<=width+2;});
+    }
     function finishPreview(){
       if(!preview||preview.phase!=='dragging')return;
       preview.phase='settling';preview.started=performance.now();
+      const guard=`[data-meet-support-live-resize="${key}"],[data-meet-support-live-resize="${key}"] *{transition:none!important}`;
+      let signature=null,stable=0,changed=false;
+      // Counts consecutive frames without any native inline-geometry write.
+      function quiet(){const next=nativeLayoutSignature();if(signature!==null&&next!==signature)changed=true;stable=next===signature?stable+1:0;signature=next;return stable;}
       resizeFrame=requestAnimationFrame(()=>{
         resizeFrame=null;if(!preview)return;
-        commitSize();
+        commitSize();signature=nativeLayoutSignature();
         function settle(){
           resizeFrame=null;if(!preview)return;
-          const control=toolsControl(),desired=preview.nativeRight+rect(aside).width-preview.width;
-          if((control?.getAttribute('aria-expanded')==='true'&&Math.abs((parseFloat(preview.root.style.right)||0)-desired)<2)||performance.now()-preview.started>1000){
-            // First remove preview geometry with native transitions still disabled.
-            // Then release the guard next frame: there is no post-pointerup tween.
-            preview.phase='restoring';resizeSheet.textContent=`[data-meet-support-live-resize="${key}"],[data-meet-support-live-resize="${key}"] *{transition:none!important}`;
-            preview.root.getBoundingClientRect();
-            resizeFrame=requestAnimationFrame(()=>{resizeFrame=null;clearPreview();(refresh||schedule)();});
+          const control=toolsControl(),desired=preview.nativeRight+rect(aside).width-preview.width,elapsed=performance.now()-preview.started;
+          const opened=control?.getAttribute('aria-expanded')==='true'&&Math.abs((parseFloat(preview.root.style.right)||0)-desired)<2;
+          const frames=quiet();
+          if((opened&&frames>=3&&(changed||fitsTarget()||elapsed>600))||elapsed>1500){
+            // Remove preview geometry while native transitions stay disabled, so
+            // Meet's final inline layout applies instantly instead of tweening.
+            preview.phase='restoring';preview.restored=performance.now();resizeSheet.textContent=guard;
+            for(const animation of preview.root.getAnimations({subtree:true}))if(animation instanceof CSSTransition)animation.finish();
+            stable=0;signature=nativeLayoutSignature();
+            resizeFrame=requestAnimationFrame(restore);
           }else{
             if(control?.getAttribute('aria-expanded')!=='true'&&performance.now()-(preview.lastOpenAttempt||0)>100){preview.lastOpenAttempt=performance.now();drive(control||nativeControl);}
             resizeFrame=requestAnimationFrame(settle);
           }
+        }
+        function restore(){
+          // Release the guard only after Meet stops rewriting tile geometry.
+          resizeFrame=null;if(!preview)return;
+          if(quiet()>=4||performance.now()-preview.restored>1000){clearPreview();(refresh||schedule)();}
+          else resizeFrame=requestAnimationFrame(restore);
         }
         resizeFrame=requestAnimationFrame(settle);
       });

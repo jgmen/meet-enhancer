@@ -2,7 +2,7 @@
   'use strict';
   const KEY = '__meetEnhancerSupportController';
   const HOST_ID = 'meet-enhancer-support-launcher';
-  const VERSION = '0.12.1';
+  const VERSION = '0.12.2';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
