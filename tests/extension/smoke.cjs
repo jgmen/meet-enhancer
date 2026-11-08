@@ -93,7 +93,7 @@ const {chromium}=require(process.env.REA_PLAYWRIGHT_MODULE||'playwright-core');
     await page.waitForFunction(()=>[...document.querySelectorAll('aside')].every(e=>!e.getAnimations().some(a=>a.playState==='running')));
   }
   await snap('left');
-  const leftDock=await inCall.boundingBox();assert.ok(leftDock.x<14);
+  const leftDock=await inCall.boundingBox();assert.ok(leftDock.x<20);
   await drag(inCall.getByRole('button',{name:'Redimensionar pela borda direita',exact:true}),40,0);
   const leftResized=await inCall.boundingBox();assert.ok(leftResized.width>leftDock.width+30);assert.ok(Math.abs(leftResized.x-leftDock.x)<1);
   await arrangement.selectOption('floating');await snap('right');

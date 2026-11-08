@@ -2,7 +2,7 @@
   'use strict';
   const KEY = '__meetEnhancerSupportController';
   const HOST_ID = 'meet-enhancer-support-launcher';
-  const VERSION = '0.11.0';
+  const VERSION = '0.12.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
@@ -220,7 +220,7 @@
   let observedTiles = [];
   const presentationLayout=MeetSupportPresentation.create();
   const meetingSidebar=MeetSupportSidebar.create({host,icon:svg,schedule,refresh:reconcile,
-    onToggle(wasOpen){if(wasOpen){setPanelOpen(false);}else{sidebarWidth=null;applyMode('docked');setPanelOpen(true);}reconcile();if(!wasOpen)close.focus({preventScroll:true});},
+    onToggle(wasOpen,side='right'){if(wasOpen){setPanelOpen(false);}else{sidebarWidth=null;applyMode(side==='left'?'docked-left':'docked');setPanelOpen(true);}reconcile();if(!wasOpen)close.focus({preventScroll:true});},
     onNativeOpen(){setPanelOpen(false,false);schedule();},
   });
   const stageObserver = new ResizeObserver(schedule);
@@ -233,7 +233,7 @@
     if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}
     stageStartRect=null;
     endGesture();
-    if(value==='docked')sidebarWidth=null;
+    if(value==='docked'||value==='docked-left')sidebarWidth=null;
     if(value === 'stage' && panelMode !== 'stage') previousMode = modeSelect.value === 'stage' ? (panelMode === 'floating' ? 'floating' : dockSide === 'left' ? 'docked-left' : 'docked') : modeSelect.value;
     panelMode = value === 'stage' || value === 'floating' ? value : 'docked';
     if(value !== 'stage') dockSide = value === 'docked-left' ? 'left' : 'right';
@@ -278,7 +278,7 @@
     const side = event.type === 'pointerup' && gesture.type === 'move' ? pendingSnap : null;
     if (side) {
       dockWidth = box(panel).width;
-      if(side==='right') sidebarWidth=null;
+      sidebarWidth=null;
       dockSide = side;
       panelMode = 'docked';
       panel.dataset.mode = panelMode;
@@ -287,7 +287,7 @@
     const resized=gesture.type!=='move';
     endGesture();
     reconcile();
-    if(resized&&panelMode==='docked'&&dockSide==='right')meetingSidebar.commitSize();
+    if(resized&&panelMode==='docked')meetingSidebar.commitSize();
   }
   function startGesture(event, type, handle) {
     if (panelMode === 'stage' || event.button !== 0 || gesture) return;
@@ -311,7 +311,7 @@
       // The outside edge stays anchored; dragging either vertical border changes width.
       const direction = type === 'w' ? -1 : 1;
       dockWidth = Math.max(260,rect.width+dx*direction);
-      if(dockSide==='right')sidebarWidth=dockWidth;
+      sidebarWidth=dockWidth;
     } else {
       preferred = type === 'move' ? {...rect,x:rect.x+dx,y:rect.y+dy} : MeetSupportLayout.resizeRect(rect,type,dx,dy);
     }
@@ -333,7 +333,7 @@
       const step=event.shiftKey?40:10;
       updateGeometry(type,box(panel),delta[0]*step,delta[1]*step);
       reconcile();
-      if(type!=='move'&&panelMode==='docked'&&dockSide==='right')meetingSidebar.commitSize();
+      if(type!=='move'&&panelMode==='docked')meetingSidebar.commitSize();
     });
   }
 
@@ -386,7 +386,7 @@
     }).map(box).filter(r => r.width > 200 && r.height > 120);
     if (!leave) setPanelOpen(false, false);
     if(panelMode!=='stage')presentationLayout.release();
-    const sidebar=meetingSidebar.sync({enabled:panelOpen&&panelMode==='docked'&&dockSide==='right',width:sidebarWidth});
+    const sidebar=meetingSidebar.sync({enabled:panelOpen&&panelMode==='docked',side:dockSide,width:sidebarWidth});
     layoutInput = { width:innerWidth, height:innerHeight, controls:region ? box(region) : (leave ? box(leave) : null), panels, preferred, dockWidth, side:dockSide };
     const controlled=panelMode==='stage'&&panelOpen?presentationLayout.sync(layoutInput):null;
     if(!controlled) presentationLayout.release();
