@@ -1,17 +1,20 @@
 (() => {
   'use strict';
   const KEY = '__meetEnhancerSupportController';
-  const VERSION = '0.15.0';
+  const VERSION = '0.16.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
   let ready = false;
+  // The main window owns the floating launcher and Meet's toolbar entries.
   const mainWindow = MeetUI.create({
     label:'Window',
+    launcher:true,
+    toolbar:true,
     onOpenNative:openNative,
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-    onDestroy() { window.removeEventListener('pageshow', onPageShow); delete globalThis[KEY]; },
+    onDestroy() { window.removeEventListener('pageshow', onPageShow); delete globalThis[KEY]; MeetUI.destroyAll(); },
   });
   async function connect() {
     try {
@@ -34,6 +37,6 @@
   // On BFCache restore, pageshow re-registers the tab without retaining call state.
   function onPageShow() { mainWindow.schedule(); void connect(); }
   window.addEventListener('pageshow', onPageShow);
-  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy:mainWindow.destroy, ui:MeetUI, window:mainWindow };
+  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy:MeetUI.destroyAll, ui:MeetUI, window:mainWindow };
   void connect();
 })();

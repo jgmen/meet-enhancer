@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.15.0
+# Meet Enhancer — versão 0.16.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -28,15 +28,29 @@ Correção 0.12.2: ao soltar o mouse, a prévia e o bloqueio de transições só
 
 Versão 0.13.0: o painel de apoio virou uma janela genérica ([meet-window.js](meet-window.js)) no estilo do Meet: menu de disposição no ícone de grade, minimizar, maximizar/restaurar e fechar. O corpo fica vazio para conteúdo futuro.
 
-Versão 0.14.0: o controle da janela foi separado em [ui.js](ui.js). [content.js](content.js) só cuida da integração com a extensão (versão, mensagens com o service worker, `pageshow`). Para criar e controlar uma janela:
-
-```js
-const win = MeetUI.create({ label:'Example', title:'Example', content:element, width:800, height:600 });
-win.open(); win.close(); win.toggle(); win.isOpen();
-win.setContent(otherElement); win.setTitle('Other title');
-win.element.addEventListener('meet-window-close', () => { /* release content resources */ });
-```
-
-`width`/`height` definem o tamanho no modo flutuante; na lateral, a largura segue o host do Meet. A integração com o Meet (botões na barra e host nativo da lateral) é única por página: crie uma janela por vez.
+Versão 0.14.0: o controle da janela foi separado em [ui.js](ui.js). [content.js](content.js) só cuida da integração com a extensão (versão, mensagens com o service worker, `pageshow`).
 
 Versão 0.15.0: todos os textos do código da extensão (rótulos, avisos, menu, painel lateral do Chrome e manifesto) estão em inglês. Os seletores que procuram botões do Meet em português ("Sair da chamada", "Conversar com todos", "Fechar") continuam, para funcionar com o Meet nesse idioma.
+
+Versão 0.16.0: várias janelas ao mesmo tempo, modo controlável pela API e ciclo de vida com eventos.
+
+```js
+const notes = MeetUI.create({ label:'Notes', title:'Notes', content:editor, mode:'docked' });
+const chat = MeetUI.create({ label:'Assistant', title:'Assistant', content:chatView, mode:'floating', width:420, height:560 });
+
+notes.open(); chat.open();
+chat.setMode('stage');              // 'docked' | 'docked-left' | 'floating' | 'stage'
+notes.minimize();                   // esconde, mantém modo e posição
+notes.open();                       // volta como estava
+chat.close();                       // esconde e volta às opções de criação
+chat.getState();                    // 'open' | 'minimized' | 'closed'
+
+const off = notes.on('close', ({ reason }) => saveDraft());   // open | minimize | close | mode | destroy
+notes.destroy();
+```
+
+- **Recursos únicos do Meet:** a lateral nativa e o palco têm um dono por vez. A janela que entra na lateral passa a anterior para flutuante; a que entra no palco devolve a anterior ao modo que tinha. Várias janelas flutuantes convivem, em cascata; a clicada vai para a frente.
+- **Minimizar × fechar:** minimizar mantém modo, posição e tamanho. Fechar volta ao `mode`, `width` e `height` da criação. O conteúdo decide o que liberar em cada evento.
+- **Eventos:** todo caminho que abre, minimiza ou fecha emite o evento com `reason`: `'api'`, `'user'` (botões, Esc, lançador, barra do Meet), `'meet-panel'` (o Meet abriu um painel dele na lateral), `'call-unavailable'` (fora da chamada) ou `'destroy'`.
+- **Opções `launcher` e `toolbar`:** o botão lançador flutuante e as entradas na barra do Meet pertencem a uma janela só; a principal, criada pelo `content.js`, usa as duas. `MeetUI.destroyAll()` remove todas as janelas quando a extensão é descarregada.
+

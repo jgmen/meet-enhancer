@@ -135,10 +135,14 @@ const {chromium}=require(process.env.REA_PLAYWRIGHT_MODULE||'playwright-core');
   await inCall.getByRole('button',{name:'Restore window'}).focus();await page.keyboard.press('Escape');
   assert.equal(await page.locator('[data-meet-support-rail],[data-meet-support-fill],[data-meet-support-unclip]').count(),0);
   await page.locator('#stage .tile').evaluateAll(elements=>elements.forEach(e=>e.style.cssText=''));
-  await arrangement.selectOption('stage');await presentationLayout();await inCall.getByRole('button',{name:'Close window'}).click();
+  // Minimize keeps the mode: reopening returns to the stage.
+  await arrangement.selectOption('stage');await presentationLayout();await inCall.getByRole('button',{name:'Minimize window'}).click();
   assert.equal(await page.locator('[data-meet-support-rail]').count(),0);
-  await open.click();await presentationLayout();await arrangement.selectOption('docked');
-  results.push({case:'controlled presentation arrangement without sharing: large stage, native rail, chat, sharing transitions, handlers, style restoration, scroll, join/leave and close',passed:true});
+  await open.click();await presentationLayout();
+  // Close resets to the initial mode: reopening starts docked again.
+  await inCall.getByRole('button',{name:'Close window'}).click();assert.equal(await page.locator('[data-meet-support-rail]').count(),0);
+  await open.click();await page.waitForFunction(()=>document.querySelector('#meet-enhancer-support-launcher').shadowRoot.querySelector('.meet-window').dataset.mode==='docked');
+  results.push({case:'controlled presentation arrangement without sharing: large stage, native rail, chat, sharing transitions, handlers, style restoration, scroll, join/leave, minimize keeps mode and close resets it',passed:true});
   // A fresh tab has native sizing; keep emulated gesture tests separate from browser UI geometry.
   page=await context.newPage();await page.goto('https://meet.google.com/extension-native-panel-test');await page.bringToFront();
   launcher=page.locator('#meet-enhancer-support-launcher');open=launcher.getByRole('button',{name:'Open window',exact:true});

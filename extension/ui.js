@@ -1,22 +1,39 @@
-/* Window controller: one MeetWindow placed in Meet (docked in the native drawer,
-   floating or expanded over the stage), with its launcher and lifecycle.
-   Extension messaging stays in content.js and comes in through options. */
+/* Window controller: MeetWindow instances placed in Meet (docked in the native
+   drawer, floating or expanded over the stage), with lifecycle and launcher.
+   Extension messaging stays in content.js and comes in through options.
+
+   Several windows can coexist. Meet has one native drawer and one stage, so each
+   has a single owner: a window that takes the drawer moves the previous owner to
+   floating; a window that takes the stage returns the previous one to its prior mode.
+
+   Lifecycle: "closed" -> open() -> "open" -> minimize() -> "minimized" -> open() ...
+   minimize keeps mode and geometry; close() also resets them to the initial options.
+   Every transition, whatever triggers it, emits an event (see `on`). */
 (() => {
   'use strict';
   const DEFAULT_ID = 'meet-enhancer-support-launcher';
+  const MODES = ['docked','docked-left','floating','stage'];
+  const shared = { windows:new Set(), sidebar:null, presentation:null, dock:null, stage:null, toolbar:null, z:0, count:0 };
   /**
    * @param {object} [options]
-   * @param {string} [options.id] Shadow host id.
+   * @param {string} [options.id] Shadow host id (unique per window; generated when omitted).
    * @param {string} [options.label] Accessible name, also used by the Meet toolbar entries.
    * @param {string} [options.title] Text shown in the title bar.
    * @param {Node} [options.content] Initial body content.
+   * @param {'docked'|'docked-left'|'floating'|'stage'} [options.mode] Initial mode (default 'docked'); close() returns to it.
    * @param {number} [options.width] Floating width (default 340).
    * @param {number} [options.height] Floating height (default 500).
+   * @param {boolean} [options.launcher] Show the floating launcher button for this window.
+   * @param {boolean} [options.toolbar] Meet toolbar entries toggle this window (first one wins).
    * @param {() => void} [options.onOpenNative] Adds "Open in browser side panel" to the menu.
    * @param {() => boolean} [options.isValid] Checked on every layout pass; false destroys the window.
    * @param {() => void} [options.onDestroy]
    */
-  function create({ id = DEFAULT_ID, label = 'Window', title = '', content = null, width, height, onOpenNative, isValid, onDestroy } = {}) {
+  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, onOpenNative, isValid, onDestroy } = {}) {
+    if (!MODES.includes(mode)) throw new TypeError(`Unknown window mode: ${mode}`);
+    id ??= [...shared.windows].some(w => w.id === DEFAULT_ID) ? `meet-enhancer-window-${shared.count + 1}` : DEFAULT_ID;
+    const cascade = 32 * (shared.count++ % 8);
+    const initialRect = {x:80 + cascade, y:96 + cascade, width:width ?? 340, height:height ?? 500};
     for (const previous of document.querySelectorAll(`#${CSS.escape(id)}`)) {
       if (previous.dataset.meetEnhancerOwned === 'launcher') previous.remove();
     }
@@ -71,10 +88,13 @@
     const panel = meetWindow.element;
     const { close, minimize, maximize:expandButton, dragHandle:moveHandle, resizeHandle, edgeHandles } = meetWindow;
     const LAYOUTS = [['docked','Right side'],['docked-left','Left side'],['floating','Floating window'],['stage','Meeting full screen']];
-    let layoutValue = 'docked';
-    function setLayoutValue(value) { layoutValue = value; meetWindow.setChecked(value); }
+    let layoutValue = mode;
+    function setLayoutValue(value) {
+      const previous = layoutValue; layoutValue = value; meetWindow.setChecked(value);
+      if (previous !== value) emit('mode', {mode:value, previous});
+    }
     meetWindow.setMenu([...LAYOUTS.map(([value,text])=>({value,label:text})),...(onOpenNative?['separator',{value:'native',label:'Open in browser side panel',action:true}]:[])],value=>value==='native'?onOpenNative():applyMode(value));
-    setLayoutValue('docked');
+    meetWindow.setChecked(mode);
     const snapPreview = document.createElement('div');
     snapPreview.className = 'snap-preview'; snapPreview.hidden = true;
     snapPreview.setAttribute('aria-hidden','true');
@@ -97,12 +117,13 @@
     let timer = null;
     let hintTimer = null;
     let alive = true;
+    let state = 'closed';
     let panelOpen = false;
     let panelMode = 'docked';
     let dockSide = 'right';
     let dockWidth = 320;
     let sidebarWidth = null;
-    let preferred = {x:80,y:96,width:width??340,height:height??500};
+    let preferred = {...initialRect};
     let gesture = null,gestureFrame=null;
     let pendingSnap = null;
     let layoutInput = null;
@@ -110,11 +131,72 @@
     let stageTransitionFrame=null,stageStartRect=null;
     let observedStage = null;
     let observedTiles = [];
-    const presentationLayout=MeetSupportPresentation.create();
-    const meetingSidebar=MeetSupportSidebar.create({host,icon:svg,label,schedule,refresh:reconcile,
-      onToggle(wasOpen,side='right'){if(wasOpen){setPanelOpen(false);}else{sidebarWidth=null;applyMode(side==='left'?'docked-left':'docked');setPanelOpen(true);}reconcile();if(!wasOpen)close.focus({preventScroll:true});},
-      onNativeOpen(){setPanelOpen(false,false);schedule();},
+    // Internal handle the shared resources use to reach this window.
+    const self = {
+      id, host, schedule:() => schedule(), reconcile:() => reconcile(),
+      toolbarToggle(side) {
+        const target = side === 'left' ? 'docked-left' : 'docked';
+        if (state === 'open' && layoutValue === target) { transition('minimized','user'); reconcile(); return; }
+        sidebarWidth = null; applyMode(target); transition('open','user'); reconcile();
+      },
+      nativeOpened() { transition('minimized','meet-panel',false); schedule(); },
+      yieldDock() { host.dataset.sidebar = 'false'; panel.dataset.sidebar = 'false'; applyMode('floating'); },
+      yieldStage() { applyMode(previousMode === 'stage' ? 'floating' : previousMode); },
+      destroy:() => destroy(),
+    };
+    shared.windows.add(self);
+    if (toolbar && !shared.toolbar) shared.toolbar = self;
+    shared.presentation ??= MeetSupportPresentation.create();
+    shared.sidebar ??= MeetSupportSidebar.create({host,icon:svg,label,
+      schedule:() => shared.dock?.schedule(), refresh:() => shared.dock?.reconcile(),
+      onToggle:(wasOpen,side='right') => shared.toolbar?.toolbarToggle(side),
+      onNativeOpen:() => shared.dock?.nativeOpened(),
     });
+    function claimDock() {
+      if (shared.dock === self) return;
+      const previous = shared.dock;
+      // Hand the open drawer over instead of closing it: Meet closes its panel
+      // asynchronously, and a close/reopen pair would race with the new owner.
+      shared.dock = self; shared.sidebar.setHost(host);
+      if (previous) { (document.fullscreenElement || document.body).append(previous.host); previous.yieldDock(); }
+    }
+    function releaseDock() {
+      if (shared.dock !== self) return;
+      shared.sidebar.release(); shared.dock = null; host.dataset.sidebar = 'false';
+    }
+    function claimStage() {
+      if (shared.stage === self) return;
+      const previous = shared.stage;
+      if (previous) { shared.presentation.release(); shared.stage = null; previous.yieldStage(); }
+      shared.stage = self;
+    }
+    function releaseStage() {
+      if (shared.stage !== self) return;
+      shared.presentation.release(); shared.stage = null;
+    }
+    function emit(type, detail = {}) { panel.dispatchEvent(new CustomEvent(`meet-window-${type}`, {detail:{window:api, ...detail}})); }
+    function raise() { if (host.style.zIndex !== String(2147483000 + shared.z)) host.style.zIndex = String(2147483000 + ++shared.z); }
+    host.addEventListener('pointerdown', raise, true);
+    // Single entry point for open/minimize/close, so every path emits its event.
+    function transition(next, reason, focus = true) {
+      if (next === state) return;
+      const from = state;
+      state = next;
+      setPanelOpen(next === 'open', focus);
+      if (next === 'open') raise();
+      if (next === 'closed') resetLayout();
+      emit(next === 'open' ? 'open' : next === 'minimized' ? 'minimize' : 'close', {reason, from});
+    }
+    // Back to the creation options; runs on close() so the next open() starts fresh.
+    function resetLayout() {
+      endGesture();
+      panelMode = mode === 'stage' || mode === 'floating' ? mode : 'docked';
+      dockSide = mode === 'docked-left' ? 'left' : 'right';
+      previousMode = mode === 'stage' ? 'floating' : mode;
+      sidebarWidth = null; dockWidth = 320; preferred = {...initialRect};
+      panel.dataset.mode = panelMode; meetWindow.setMaximized(panelMode === 'stage');
+      if (layoutValue !== mode) setLayoutValue(mode);
+    }
     const stageObserver = new ResizeObserver(schedule);
     const stageMutations = new MutationObserver(changes=>{
       if(changes.some(change=>change.target!==host&&!host.contains(change.target))) schedule();
@@ -135,7 +217,7 @@
       if(fromNativeSidebar){
         // Let Meet commit closing its drawer before choosing the stage destination.
         // One frame is enough; waiting for its 500ms transition would serialize both moves.
-        meetingSidebar.release();host.dataset.sidebar='false';panel.dataset.sidebar='false';
+        releaseDock();panel.dataset.sidebar='false';
         Object.assign(panel.style,{left:`${start.x}px`,top:`${start.y}px`,width:`${start.width}px`,height:`${start.height}px`,maxHeight:`${start.height}px`});
         stageStartRect=start;
         stageTransitionFrame=requestAnimationFrame(()=>{stageTransitionFrame=null;if(alive&&panelOpen&&panelMode==='stage')reconcile();});
@@ -194,7 +276,7 @@
           cleanup();
           panelMode = 'floating'; panel.dataset.mode = panelMode; setLayoutValue('floating');
           // Move the host out of the drawer before capturing the pointer for undocking.
-          meetingSidebar.release();
+          releaseDock();
           beginGesture(id,handle,type,startX,startY,rect);
         };
         for(const name of ['pointermove','pointerup','pointercancel'])document.addEventListener(name,listener,true);
@@ -240,7 +322,7 @@
         const step=event.shiftKey?40:10;
         updateGeometry(type,box(panel),delta[0]*step,delta[1]*step);
         reconcile();
-        if(type!=='move'&&panelMode==='docked')meetingSidebar.commitSize();
+        if(type!=='move'&&panelMode==='docked'&&shared.dock===self)shared.sidebar.commitSize();
       });
     }
 
@@ -278,8 +360,8 @@
       const panelBefore=stageStartRect||(panelOpen&&panelMode==='stage'&&!panel.hidden?box(panel):null);
       stageStartRect=null;
       const fullscreen = document.fullscreenElement;
-      if (fullscreen?.matches('video,canvas,iframe')) { presentationLayout.release(); meetingSidebar.release(); host.hidden = true; return; }
-      const parent = meetingSidebar.mount() || fullscreen || document.body;
+      if (fullscreen?.matches('video,canvas,iframe')) { if(shared.stage===self)shared.presentation.release(); if(shared.dock===self)shared.sidebar.release(); host.hidden = true; return; }
+      const parent = (shared.dock === self && shared.sidebar.mount()) || fullscreen || document.body;
       if (!parent) return;
       if (host.parentElement !== parent) parent.append(host);
       const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
@@ -290,12 +372,18 @@
         const control=[...document.querySelectorAll('button[data-panel-id]')].find(button=>button.dataset.panelId===element.dataset.panelId);
         return control?.getAttribute('aria-expanded')!=='false';
       }).map(box).filter(r => r.width > 200 && r.height > 120);
-      if (!leave) setPanelOpen(false, false);
-      if(panelMode!=='stage')presentationLayout.release();
-      const sidebar=meetingSidebar.sync({enabled:panelOpen&&panelMode==='docked',side:dockSide,width:sidebarWidth,resizing:!!gesture&&gesture.type!=='move'});
+      // Outside a call (or while Meet hides its controls) the window hides but keeps its state.
+      if (!leave && state === 'open') transition('minimized', 'call-unavailable', false);
+      const wantsStage = panelOpen && panelMode === 'stage', wantsDock = panelOpen && panelMode === 'docked';
+      if (wantsStage) claimStage(); else releaseStage();
+      if (wantsDock) claimDock();
+      // Whoever owns the drawer drives it; with no owner, the toolbar window keeps Meet's entries placed.
+      const driver = shared.dock === self || (!shared.dock && shared.toolbar === self);
+      const sidebar = driver ? shared.sidebar.sync({enabled:wantsDock,side:dockSide,width:sidebarWidth,resizing:!!gesture&&gesture.type!=='move'}) : null;
+      if (shared.dock === self && !wantsDock) { shared.dock = null; host.dataset.sidebar = 'false'; }
       layoutInput = { width:innerWidth, height:innerHeight, controls:region ? box(region) : (leave ? box(leave) : null), panels, preferred, dockWidth, side:dockSide };
-      const controlled=panelMode==='stage'&&panelOpen?presentationLayout.sync(layoutInput):null;
-      if(!controlled) presentationLayout.release();
+      const controlled = wantsStage ? shared.presentation.sync(layoutInput) : null;
+      if (wantsStage && !controlled) shared.presentation.release();
       const stage=controlled?{element:controlled.root,root:controlled.root,rect:controlled.rect,neighbors:controlled.elements.map(element=>({element})),source:controlled.source}:panelMode==='stage'?findNativeStage():{element:null,rect:null,source:''};
       const tilesToObserve=[stage.root,stage.element,...(stage.neighbors||[]).map(t=>t.element)].filter((e,i,list)=>e&&list.indexOf(e)===i);
       if(stage.root!==observedStage||tilesToObserve.length!==observedTiles.length||tilesToObserve.some((e,i)=>e!==observedTiles[i])) {
@@ -320,7 +408,7 @@
       panel.style.width = `${dock.width}px`;
       panel.style.maxHeight = `${dock.height}px`;
       panel.style.height = `${dock.height}px`;
-      if(controlled)presentationLayout.syncSurface(panel,panelBefore,dock);
+      if(controlled)shared.presentation.syncSurface(panel,panelBefore,dock);
       snapPreview.hidden = !pendingSnap || !panelOpen;
       if (!snapPreview.hidden) {
         const preview = MeetSupportLayout.placePanel({...layoutInput,side:pendingSnap,dockWidth:dock.width});
@@ -329,8 +417,9 @@
       }
       const blockers = [...document.querySelectorAll('button,[role="button"],[role="dialog"]')].filter(visible).map(box);
       const p = MeetSupportLayout.placeLauncher({ width:innerWidth, height:innerHeight, controls:region ? box(region) : null, panels:[...panels, ...(!panel.hidden ? [box(panel)] : [])], blockers });
-      launcherButton.hidden = !!sidebar || p.hidden;
-      host.hidden = !!sidebar?.pending || (p.hidden && panel.hidden);
+      launcherButton.hidden = !launcher || !!sidebar || p.hidden;
+      const hideHost = !!sidebar?.pending || (launcherButton.hidden && panel.hidden);
+      if (host.hidden !== hideHost) host.hidden = hideHost;
       host.style.left = `${p.x}px`;
       host.style.top = `${p.y}px`;
       host.style.setProperty('--support-size', `${p.size}px`);
@@ -346,7 +435,7 @@
       hintTimer = setTimeout(() => { hint.hidden = true; }, 6000);
     }
     function setPanelOpen(value, focus = true) {
-      if (!value) { if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}stageStartRect=null;endGesture(); presentationLayout.release(); meetingSidebar.release(); host.dataset.sidebar='false'; launcherButton.hidden=false; }
+      if (!value) { if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}stageStartRect=null;endGesture(); releaseStage(); releaseDock(); host.dataset.sidebar='false'; launcherButton.hidden=!launcher; }
       panelOpen = value;
       panel.hidden = !value;
       button.setAttribute('aria-expanded', String(value));
@@ -355,17 +444,15 @@
     button.addEventListener('click', () => {
       const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
       if (!leave) { showHint('The window is available after you join the meeting.'); return; }
-      if(!panelOpen&&panelMode==='docked'&&dockSide==='right')sidebarWidth=null;
-      setPanelOpen(!panelOpen);
+      if (state === 'open') transition('minimized', 'user');
+      else { if(panelMode==='docked'&&dockSide==='right')sidebarWidth=null; transition('open', 'user'); }
       reconcile();
       if (panelOpen && panel.hidden) showHint('Close a Meet panel to free up space.');
     });
-    // Both hide the window and keep its layout; the events let future body content
-    // tell "minimized, keep state" apart from "closed, tear down".
-    close.addEventListener('click', () => closeWindow());
-    minimize.addEventListener('click', () => closeWindow('meet-window-minimize'));
+    close.addEventListener('click', () => { transition('closed', 'user'); schedule(); });
+    minimize.addEventListener('click', () => { transition('minimized', 'user'); schedule(); });
     panel.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') { event.stopPropagation(); if(panelMode==='stage') { applyMode(previousMode); expandButton.focus({preventScroll:true}); } else { setPanelOpen(false); schedule(); } }
+      if (event.key === 'Escape') { event.stopPropagation(); if(panelMode==='stage') { applyMode(previousMode); expandButton.focus({preventScroll:true}); } else { transition('minimized', 'user'); schedule(); } }
     });
     const observer = new MutationObserver(schedule);
     observer.observe(document.documentElement, { childList:true, subtree:true, attributes:true, attributeFilter:['aria-expanded','aria-hidden','hidden','data-panel-id'] });
@@ -375,14 +462,21 @@
     document.addEventListener('transitionend', schedule, true);
     document.addEventListener('animationend', schedule, true);
     function destroy() {
+      if (!alive) return;
+      transition('closed', 'destroy', false);
       if(stageTransitionFrame!==null)cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;stageStartRect=null;
       endGesture();
       alive = false;
+      emit('destroy');
+      shared.windows.delete(self);
+      if (shared.toolbar === self) shared.toolbar = null;
+      if (!shared.windows.size) {
+        shared.presentation.destroy(); shared.sidebar.destroy();
+        shared.presentation = shared.sidebar = shared.dock = shared.stage = null;
+      }
       observer.disconnect();
       stageObserver.disconnect();
       stageMutations.disconnect();
-      presentationLayout.destroy();
-      meetingSidebar.destroy();
       meetWindow.destroy();
       clearTimeout(timer);
       clearTimeout(hintTimer);
@@ -394,17 +488,35 @@
       host.remove();
       onDestroy?.();
     }
-    function closeWindow(event = 'meet-window-close') { setPanelOpen(false); panel.dispatchEvent(new CustomEvent(event)); schedule(); }
-    function openWindow() { if (!panelOpen) { if(panelMode==='docked'&&dockSide==='right')sidebarWidth=null; setPanelOpen(true); } reconcile(); }
     function setContent(node) { meetWindow.body.replaceChildren(...(node ? [node] : [])); }
-    setContent(content);
-    reconcile();
-    return {
-      element:panel, body:meetWindow.body,
-      open:openWindow, close:() => closeWindow(), toggle:() => (panelOpen ? closeWindow() : openWindow()), isOpen:() => panelOpen,
+    const api = {
+      id, element:panel, body:meetWindow.body,
+      open() { if (state !== 'open') { if(panelMode==='docked'&&dockSide==='right')sidebarWidth=null; transition('open', 'api', false); } reconcile(); },
+      minimize() { if (state === 'open') { transition('minimized', 'api', false); schedule(); } },
+      close() { transition('closed', 'api', false); schedule(); },
+      /** Open <-> minimize; state is kept. */
+      toggle() { state === 'open' ? api.minimize() : api.open(); },
+      /** 'docked' | 'docked-left' | 'floating' | 'stage'. Applies now if open, otherwise on the next open(). */
+      setMode(next) { if (!MODES.includes(next)) throw new TypeError(`Unknown window mode: ${next}`); applyMode(next); },
+      getMode:() => layoutValue,
+      /** 'open' | 'minimized' | 'closed' */
+      getState:() => state,
+      isOpen:() => state === 'open',
+      /** Events: open, minimize, close ({reason, from}), mode ({mode, previous}), destroy. Returns an unsubscribe function. */
+      on(type, handler) {
+        const listener = (event) => handler(event.detail);
+        panel.addEventListener(`meet-window-${type}`, listener);
+        return () => panel.removeEventListener(`meet-window-${type}`, listener);
+      },
       setTitle:meetWindow.setTitle, setContent, notify:showHint, enable(){ launcherButton.disabled = false; },
       schedule, destroy,
     };
+    resetLayout();
+    setContent(content);
+    reconcile();
+    return api;
   }
-  globalThis.MeetUI = { create };
+  /** Destroys every window created by this module (used when the extension unloads). */
+  function destroyAll() { for (const w of [...shared.windows]) w.destroy(); }
+  globalThis.MeetUI = { create, destroyAll };
 })();

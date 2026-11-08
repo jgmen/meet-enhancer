@@ -351,7 +351,8 @@
       return syncFallback(input);
     }
 
-    return {sync,release,commitSize,mount:()=>active?aside:null,destroy(){release();clearClosing();wrapperMove?.cancel();entry.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
+    // The native slot is shared; MeetUI hands it to whichever window owns it.
+    return {sync,release,commitSize,setHost(next){host=next;},mount:()=>active?aside:null,destroy(){release();clearClosing();wrapperMove?.cancel();entry.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
   }
   globalThis.MeetSupportSidebar={create};
 })();
