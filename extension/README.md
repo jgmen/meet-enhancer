@@ -1,4 +1,4 @@
-# Painel de apoio — versão 0.12.0
+# Painel de apoio — versão 0.12.1
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -21,3 +21,5 @@ Correção 0.10.1: a restauração devolve dimensões e ancoragem ao Meet imedia
 Versão 0.11.0: na troca lateral → palco, aguarda um quadro para o Meet confirmar o fechamento e usa o destino final da grade. A lateral em saída não limita o palco; oscilações abaixo de meio pixel não reiniciam o movimento. A entrada usa translate/scale com a duração/curva do Meet e mantém dimensões físicas estáveis.
 
 Versão 0.12.0: botão de apoio em uma barra própria no canto inferior esquerdo e lateral esquerda espelhada do host do Meet. A grade usa o recálculo nativo e mantém as dimensões dos tiles. Selecionar Lateral esquerda ou clicar no novo ícone abre esse encaixe; a borda direita ajusta a largura. O host é compartilhado: chat/ferramentas fecham o apoio à esquerda e voltam à direita.
+
+Correção 0.12.1: a grade acompanha a borda enquanto o mouse está pressionado, com prévia responsiva nas duas laterais. A soltura confirma o layout no Meet e remove a prévia sem a animação atrasada. Não abre/fecha o host a cada movimento.

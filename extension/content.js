@@ -2,7 +2,7 @@
   'use strict';
   const KEY = '__meetEnhancerSupportController';
   const HOST_ID = 'meet-enhancer-support-launcher';
-  const VERSION = '0.12.0';
+  const VERSION = '0.12.1';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
@@ -211,7 +211,7 @@
   let dockWidth = 320;
   let sidebarWidth = null;
   let preferred = {x:80,y:96,width:340,height:500};
-  let gesture = null;
+  let gesture = null,gestureFrame=null;
   let pendingSnap = null;
   let layoutInput = null;
   let previousMode = 'docked';
@@ -261,6 +261,7 @@
   panel.dataset.mode = panelMode;
   modeSelect.addEventListener('change',()=>applyMode(modeSelect.value));
   function endGesture() {
+    if(gestureFrame!==null){cancelAnimationFrame(gestureFrame);gestureFrame=null;}
     const old = gesture;
     gesture = null;
     if (old?.handle.hasPointerCapture(old.id)) old.handle.releasePointerCapture(old.id);
@@ -285,13 +286,14 @@
       modeSelect.value = side === 'left' ? 'docked-left' : 'docked';
     }
     const resized=gesture.type!=='move';
+    if(resized)reconcile();
     endGesture();
     reconcile();
-    if(resized&&panelMode==='docked')meetingSidebar.commitSize();
+    // The sidebar confirms the final native size after pointerup dispatch ends.
   }
   function startGesture(event, type, handle) {
     if (panelMode === 'stage' || event.button !== 0 || gesture) return;
-    event.preventDefault();
+    event.preventDefault();event.stopPropagation();
     const rect = box(panel);
     if (type === 'move' && panelMode === 'docked') {
       panelMode = 'floating'; panel.dataset.mode = panelMode; modeSelect.value = 'floating';
@@ -320,9 +322,11 @@
     handle.addEventListener('pointerdown',event=>startGesture(event,type,handle));
     handle.addEventListener('pointermove',event=>{
       if (!gesture || gesture.id !== event.pointerId) return;
+      event.stopPropagation();
       updateGeometry(type,gesture.rect,event.clientX-gesture.startX,event.clientY-gesture.startY);
       pendingSnap = type === 'move' ? MeetSupportLayout.snapSide(event.clientX,innerWidth) : null;
-      reconcile();
+      if(type==='move')reconcile();
+      else if(gestureFrame===null)gestureFrame=requestAnimationFrame(()=>{gestureFrame=null;if(alive&&gesture)reconcile();});
     });
     for (const name of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(name,finishGesture);
     handle.addEventListener('keydown',event=>{
@@ -368,7 +372,7 @@
   function reconcile() {
     if (!alive||stageTransitionFrame!==null) return;
     // Chrome can leave an old content-script observer alive after an unpacked reload.
-    try { if (!chrome.runtime?.id) { destroy(); return; } } catch { destroy(); return; }
+    try { if (!chrome.runtime?.id) { destroy(); return; } chrome.runtime.getManifest(); } catch { destroy(); return; }
     const panelBefore=stageStartRect||(panelOpen&&panelMode==='stage'&&!panel.hidden?box(panel):null);
     stageStartRect=null;
     const fullscreen = document.fullscreenElement;
@@ -386,7 +390,7 @@
     }).map(box).filter(r => r.width > 200 && r.height > 120);
     if (!leave) setPanelOpen(false, false);
     if(panelMode!=='stage')presentationLayout.release();
-    const sidebar=meetingSidebar.sync({enabled:panelOpen&&panelMode==='docked',side:dockSide,width:sidebarWidth});
+    const sidebar=meetingSidebar.sync({enabled:panelOpen&&panelMode==='docked',side:dockSide,width:sidebarWidth,resizing:!!gesture&&gesture.type!=='move'});
     layoutInput = { width:innerWidth, height:innerHeight, controls:region ? box(region) : (leave ? box(leave) : null), panels, preferred, dockWidth, side:dockSide };
     const controlled=panelMode==='stage'&&panelOpen?presentationLayout.sync(layoutInput):null;
     if(!controlled) presentationLayout.release();
