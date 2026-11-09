@@ -109,6 +109,20 @@ async function open(b, url) {
     await a.waitFor(`[...MeetRoom.current().connection.peers.keys()].includes(${JSON.stringify(bSelf.participantId)})`);
     results.push({ case: 'second participant joins by invite link and both discover each other' });
 
+    // Inside Meet's own panels (meet-panels.js): People lists the room, Meeting details shows the
+    // connection and tests it.
+    await a.page.locator('#people').click();
+    const people = a.page.locator('#meet-enhancer-people');
+    await people.getByText('Meet Enhancer · 2').waitFor();
+    await people.getByText('(You)').waitFor();
+    await a.page.locator('#details').click();
+    const details = a.page.locator('#meet-enhancer-details');
+    await details.getByText('1 participant connected').waitFor();
+    await details.getByRole('button', { name: 'Test connection' }).click();
+    const reach = await details.getByText(/Server reachable · \d+ ms/).textContent();
+    await a.page.locator('#details').click();
+    results.push({ case: 'People and Meeting details panels show the room and test the server', test: reach });
+
     // 3. Messages both ways, then acknowledged round trips for latency.
     await a.run(`MeetRoom.current().connection.send({ type:'test', message:'hello from A' });`);
     await b.waitFor(`__log.some((e) => e.t === 'message' && e.d.data?.message === 'hello from A' && e.d.from === ${JSON.stringify(aSelf.participantId)})`);

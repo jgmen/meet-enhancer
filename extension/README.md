@@ -108,3 +108,12 @@ Versão 0.32.0: o botão do assistente na barra do Meet, o painel e o botão **C
 
 Versão 0.33.0: verificação de compatibilidade com o Meet ([meet-health.js](meet-health.js)). Durante a chamada, o popup de configurações mostra se as partes do Meet das quais a extensão depende ainda são encontradas (**Meet compatibility**). [tests/extension/meet-health-live.cjs](../tests/extension/meet-health-live.cjs) faz a mesma verificação numa aba real pelo terminal. Os testes de layout por pixel contra a página de teste foram removidos; ficaram os de lógica (servidor, salas, Canvas, configurações).
 
+Versão 0.34.0: a extensão aparece dentro dos painéis do próprio Meet ([meet-panels.js](meet-panels.js)), no mesmo visual:
+
+- **Pessoas** (`div[data-panel-id="1"]`): seção **Meet Enhancer · N** com quem está conectado ao Canvas compartilhado (nome da conta Google, "You", dono), e os pedidos de entrada com **Allow/Deny**. Cada instância envia o próprio nome às outras pela sala (`{ t:'hello', name }`); o nome é mostrado como texto, limitado a 40 caracteres.
+- **Detalhes da reunião** (`div[data-panel-id="5"]`): estado do Canvas compartilhado, servidor, compatibilidade com o Meet e **Test connection** (ida e volta até o servidor pela própria conexão, ou `/health` se ainda não conectou).
+
+As seções ficam abaixo do título do painel, em Shadow DOM, e são recolocadas se o Meet redesenhar o painel. O popup continua com as mesmas opções. A verificação de compatibilidade agora também confere o botão de Detalhes da reunião e o título do painel Pessoas.
+
+Na mesma versão, ícone novo: a câmera colorida com brilhos, recortada do logo em [../store/logo-source.png](../store/logo-source.png) e sem o brilho de fundo, em 16, 32, 48 e 128 px (`assets/`). As imagens da Chrome Web Store estão em [../store/](../store/): `promo-small-440x280.png` e `promo-marquee-1400x560.png`.
+

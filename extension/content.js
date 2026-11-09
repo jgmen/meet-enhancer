@@ -1,12 +1,12 @@
 (() => {
   'use strict';
   const KEY = '__meetEnhancerSupportController';
-  const VERSION = '0.33.0';
+  const VERSION = '0.34.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
   let ready = false;
-  let room = null, bridge = null, roomUI = null, follow = null;
+  let room = null, bridge = null, roomUI = null, follow = null, panels = null;
   // The canvas app (built from canvas-clone) runs in an extension page; an iframe keeps it
   // isolated from Meet's Trusted Types policy and styles.
   const canvas = document.createElement('iframe');
@@ -28,7 +28,7 @@
     onOpenNative:openNative,
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-    onDestroy() { clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
+    onDestroy() { clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
   });
   mainWindow.body.style.padding = '0';
   // AI assistant (canvas/assistant.html): its own window and toolbar entry, docked right. Private:
@@ -64,6 +64,8 @@
   roomUI = MeetRoomUI.start();
   // Opening/closing the Canvas is mirrored for the others in the room (canvas-follow.js).
   follow = MeetCanvasFollow.start({ window:mainWindow, bridge, notify:(text) => roomUI.notify(text) });
+  // Room people and connection details inside Meet's People and Meeting details panels.
+  panels = MeetPanels.start({ rooms:room });
   // Load the app on first open so joining a call stays light; notes are kept per meeting code.
   mainWindow.on('open', () => {
     if (canvas.src) return;
@@ -108,8 +110,9 @@
         if (!server) return respond({ ok: false, error: 'no_server' });
         const local = /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(server + '/');
         try {
+          const started = performance.now();
           const res = await fetch(`${server}/health`, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
-          respond({ ok: res.ok, status: res.ok ? undefined : res.status });
+          respond({ ok: res.ok, status: res.ok ? undefined : res.status, ms: Math.round(performance.now() - started) });
         } catch (error) { respond({ ok: false, error: error.name === 'TimeoutError' ? 'timeout' : 'network', local }); }
       });
       return true;
@@ -143,6 +146,6 @@
   window.addEventListener('pageshow', onPageShow);
   // Bound now: a later injection replaces the MeetUI global with a module that does not know these windows.
   const destroyAll = MeetUI.destroyAll;
-  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
+  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
   void connect();
 })();

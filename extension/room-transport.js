@@ -23,6 +23,7 @@
       this.requests = new Map();     // requestId -> { requestId, verification, at }: people asking to join
       this.listeners = new Map();
       this.pending = new Map();      // message id -> { resolve, reject, timer, sentAt }
+      this.pongs = [];               // server round-trip measurements waiting for a "pong"
       this.attempt = 0;
       this.ws = null; this.retryTimer = 0; this.heartbeat = 0; this.lastSeen = 0; this.stopped = false;
       this.ready = new Promise((resolve, reject) => { this.resolveReady = resolve; this.rejectReady = reject; });
@@ -59,7 +60,8 @@
 
     receive(raw) {
       this.lastSeen = Date.now();
-      if (raw === 'pong' || typeof raw !== 'string') return;
+      if (raw === 'pong') { const now = performance.now(); for (const p of this.pongs.splice(0)) { clearTimeout(p.timer); p.resolve(now - p.sentAt); } return; }
+      if (typeof raw !== 'string') return;
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       switch (msg.type) {
@@ -179,6 +181,16 @@
     /** Lets someone who asked to join in (they receive their own credential), or turns them away. */
     approve(requestId) { this.raw({ type: 'approve', id: requestId }); }
     deny(requestId) { this.raw({ type: 'deny', id: requestId }); }
+
+    /** Round trip to the server itself (the runtime answers "ping"), in milliseconds. */
+    measure(timeout = 5000) {
+      if (this.status !== 'open' || !this.ws) return Promise.reject(Object.assign(new Error('not_connected'), { code: 'not_connected' }));
+      return new Promise((resolve, reject) => {
+        const entry = { resolve, sentAt: performance.now(), timer: setTimeout(() => { this.pongs = this.pongs.filter((p) => p !== entry); reject(Object.assign(new Error('timeout'), { code: 'timeout' })); }, timeout) };
+        this.pongs.push(entry);
+        try { this.ws.send('ping'); } catch (error) { clearTimeout(entry.timer); this.pongs = this.pongs.filter((p) => p !== entry); reject(error); }
+      });
+    }
 
     /** Round trip to a peer through the server, in milliseconds. */
     async ping(to) { return (await this.sendWithAck({ type: 'ping' }, { to })).rtt; }

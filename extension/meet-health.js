@@ -32,6 +32,8 @@
     add('panel-nav', 'Panel buttons bar', !!anchor?.closest('nav,[role="navigation"]'), 'meeting-sidebar.js: closest(nav,[role="navigation"])');
     const entry = document.querySelector('#meet-support-sidebar-entry');
     add('entry', 'Canvas button placed in the bar', !!entry?.isConnected && !!entry.closest('nav,[role="navigation"]'), 'meeting-sidebar.js: #meet-support-sidebar-entry inside the panel bar');
+    // meet-panels.js: the Meeting details button, and the People panel while it is open.
+    add('details-button', 'Meeting details button (data-panel-id 5)', !!document.querySelector('button[data-panel-id="5"]'), 'meet-panels.js: button[data-panel-id="5"]');
     // presentation-layout.js / meeting-sidebar.js: video area and tiles.
     const main = [...document.querySelectorAll('main,[role="main"]')].find((e) => e.querySelector('[data-layout]'));
     add('video-area', 'Video area (main with [data-layout])', !!main, 'presentation-layout.js, meeting-sidebar.js: main,[role="main"] with [data-layout]');
@@ -41,6 +43,8 @@
     if (panelOpen) add('side-panel', 'Meet side panel (aside)', [...document.querySelectorAll('aside')].some(visible), 'meeting-sidebar.js: aside');
     else add('side-panel', 'Meet side panel (open chat to check)', false, 'meeting-sidebar.js: aside', false);
 
+    const people = [...document.querySelectorAll('div[data-panel-id="1"]')].find(visible);
+    if (people) add('people-panel', 'People panel heading', !!people.querySelector('[role="heading"]'), 'meet-panels.js: div[data-panel-id="1"] [role="heading"]');
     const ok = results.every((r) => r.status !== 'fail');
     return { inCall: true, ok, results };
   }
