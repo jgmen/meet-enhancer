@@ -14,6 +14,7 @@
     "@excalidraw/excalidraw": "^0.18.1",
     "@fontsource/roboto": "^5.3.0",
     "@material-symbols/svg-400": "^0.48.3",
+    "@tiptap/extension-collaboration": "^3.33.0",
     "@tiptap/extension-highlight": "^3.33.0",
     "@tiptap/extension-image": "^3.33.0",
     "@tiptap/extension-mathematics": "^3.33.0",
@@ -23,9 +24,11 @@
     "@tiptap/pm": "^3.33.0",
     "@tiptap/react": "^3.33.0",
     "@tiptap/starter-kit": "^3.33.0",
+    "@tiptap/y-tiptap": "^3.2.0",
     "katex": "^0.18.10",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

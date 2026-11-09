@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
+import Collaboration from '@tiptap/extension-collaboration'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Icon } from './icons'
 import 'katex/dist/katex.min.css'
@@ -12,6 +13,7 @@ import { PagesSidebar } from './PagesSidebar'
 import { Popover } from './Popover'
 import { FormulaDialog, RateDialog } from './Dialogs'
 import { DEFAULT_PLACEHOLDER } from './constants'
+import { useCollabPages, type CanvasCollab } from './collab'
 import type { CanvasPage, CanvasPerson, WhiteboardScene } from './types'
 
 const Whiteboard = lazy(() => import('./Whiteboard'))
@@ -42,6 +44,12 @@ export interface LessonCanvasProps {
   showRating?: boolean
   onRate?: (rating: number, comment: string) => void
 
+  /**
+   * Shared document (see collab.ts). Pages, text and whiteboards then live in it and merge
+   * edits from other people; `pages`, `defaultPages` and `onPagesChange` are ignored.
+   */
+  collab?: CanvasCollab
+
   placeholder?: string
   editable?: boolean
   className?: string
@@ -58,11 +66,12 @@ export function LessonCanvas({
   onHome, joinLessonLabel = 'Join lesson', joinLessonDisabled = true, onJoinLesson,
   onUploadPdf, uploadMedia = readAsDataUrl,
   showRating, onRate,
-  placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
+  collab, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
 }: LessonCanvasProps) {
   // ----- pages (controlled or uncontrolled) -----
   const [innerPages, setInnerPages] = useState<CanvasPage[]>(() => defaultPages?.length ? defaultPages : [{ id: uid(), content: null }])
-  const pages = pagesProp ?? innerPages
+  const sharedPages = useCollabPages(collab)
+  const pages = collab ? sharedPages : pagesProp ?? innerPages
   const pagesRef = useRef(pages); pagesRef.current = pages
   const setPages = useCallback((next: CanvasPage[]) => {
     if (!pagesProp) setInnerPages(next)
@@ -84,37 +93,52 @@ export function LessonCanvas({
   // ----- editor -----
   const editMath = useRef<(n: PMNode, pos: number, kind: 'inline' | 'block') => void>(() => {})
   editMath.current = (n, pos, kind) => setFormula({ latex: String(n.attrs.latex ?? ''), pos, kind })
-  const extensions = useMemo(() => buildExtensions({ placeholder, onEditMath: (n, p, k) => editMath.current(n, p, k) }), [placeholder])
+  const extensions = useMemo(() => buildExtensions({ placeholder, onEditMath: (n, p, k) => editMath.current(n, p, k), history: !collab }), [placeholder, collab])
+  // A shared text page binds the editor to its Yjs fragment (which also provides undo/redo).
+  // Behind a whiteboard the (hidden) editor keeps ProseMirror's history: the toolbar renders once
+  // with the previous editor when switching to a text page, and needs undo/redo to exist.
+  const localExtensions = useMemo(() => (collab ? buildExtensions({ placeholder, onEditMath: (n, p, k) => editMath.current(n, p, k) }) : extensions), [collab, extensions, placeholder])
+  const editorExtensions = useMemo(() => (collab
+    ? whiteboard ? localExtensions : [...extensions, Collaboration.configure({ fragment: collab.text(active.id) })]
+    : extensions), [extensions, localExtensions, collab, whiteboard, active.id])
 
   // One editor instance per page: undo/redo history is isolated per page.
   const currentIdRef = useRef(active.id)
   currentIdRef.current = active.id
   const editor = useEditor({
-    extensions,
+    extensions: editorExtensions,
     editable,
     // Whiteboard pages keep their scene apart; the text editor only sees text pages.
-    content: whiteboard ? '' : active.content ?? '',
+    // Shared pages take their content from the Yjs fragment.
+    ...(collab ? {} : { content: whiteboard ? '' : active.content ?? '' }),
     immediatelyRender: true,
     autofocus: 'end',
     editorProps: { attributes: { 'aria-label': 'Page content', spellcheck: 'true' } },
     onUpdate: ({ editor: e }) => {
+      if (collab) return
       const json: JSONContent = e.getJSON()
       const id = currentIdRef.current
       setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, content: json } : p)))
     },
-  }, [extensions, active.id])
+  }, [editorExtensions, active.id])
 
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __lcEditor?: unknown }).__lcEditor = editor }, [editor])
   useEffect(() => { editor?.setEditable(editable) }, [editor, editable])
 
   // ----- actions -----
   const addPage = (kind: 'text' | 'whiteboard' = 'text') => {
+    if (collab) { setActive(collab.addPage(kind)); return }
     const page: CanvasPage = kind === 'whiteboard' ? { id: uid(), kind, content: null, scene: null } : { id: uid(), kind, content: null }
     setPages([...pages, page]); setActive(page.id)
   }
   const saveScene = (id: string, scene: WhiteboardScene) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, scene } : p)))
   const deletePage = (id: string) => {
     if (pages.length <= 1) return
+    if (collab) {
+      if (id === activeId) setActive(pages[Math.max(0, pages.findIndex((p) => p.id === id) - 1)].id)
+      collab.deletePage(id)
+      return
+    }
     const i = pages.findIndex((p) => p.id === id)
     const next = pages.filter((p) => p.id !== id)
     setPages(next)
@@ -181,7 +205,9 @@ export function LessonCanvas({
         <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : ''}`}>
           {whiteboard ? (
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
-              <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />
+              {collab
+                ? <Whiteboard key={active.id} board={collab.board(active.id)} />
+                : <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />}
             </Suspense>
           ) : (
             <>

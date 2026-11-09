@@ -27,7 +27,9 @@ async function browser(name) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), `meet-room-${name}-`));
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: process.env.CHROMIUM_EXECUTABLE || '/usr/bin/chromium', headless: false, viewport: { width: 1200, height: 800 },
-    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
+    // The local Worker is on 127.0.0.1: skip Chrome's "local network access" prompt, which
+    // nobody clicks in an automated run (with a deployed https Worker there is no prompt).
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--disable-features=LocalNetworkAccessChecks'],
   });
   context.setDefaultTimeout(10000);
   await context.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));

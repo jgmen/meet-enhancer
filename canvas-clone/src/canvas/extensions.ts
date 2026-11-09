@@ -39,12 +39,14 @@ export const Media = Node.create({
 
 export interface ExtensionOptions {
   placeholder: string
+  /** ProseMirror's undo history. Off when Collaboration provides its own (Yjs) undo. */
+  history?: boolean
   onEditMath: (node: PMNode, pos: number, kind: 'inline' | 'block') => void
 }
 
-export function buildExtensions({ placeholder, onEditMath }: ExtensionOptions) {
+export function buildExtensions({ placeholder, onEditMath, history = true }: ExtensionOptions) {
   return [
-    StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] } }),
+    StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] }, ...(history ? {} : { undoRedo: false }) }),
     TextStyle,
     Color,
     FontSize,

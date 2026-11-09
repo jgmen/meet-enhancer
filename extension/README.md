@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.19.0
+# Meet Enhancer — versão 0.20.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -71,4 +71,6 @@ await connection.sendWithAck(data, { to });      // { id, from, rtt }
 await connection.ping(to);                       // ida e volta em ms
 connection.peers; connection.self; connection.status;          // 'open' | 'reconnecting' | ...
 ```
+
+Versão 0.20.0: o Canvas é compartilhado entre os participantes da sala: texto (com edição simultânea), páginas e quadros do Excalidraw. [room-bridge.js](room-bridge.js) entrega a sala ao iframe do Canvas por `chrome.tabs.connect`, aceitando só páginas da extensão. O documento é Yjs e é salvo por reunião. Detalhes em [../canvas-clone/README.md](../canvas-clone/README.md). Frames da sala passam a ter até 64 KiB e 60 mensagens/s.
 

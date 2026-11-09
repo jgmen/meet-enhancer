@@ -21,7 +21,7 @@ O servidor guarda apenas hashes SHA-256 de tokens e convites. O `participantId`,
 
 **Isolamento:** cada código tem um Durable Object próprio. Tokens são procurados só no SQLite daquela sala e as mensagens só circulam entre os sockets dela. Um token da sala A é recusado na sala B (`4401`), e destinatários de outra sala são tratados como inexistentes (`peer_not_found`).
 
-**Limites:** frames de até 16 KiB, somente texto JSON. Corpos HTTP de até 1 KiB. 30 mensagens por segundo por conexão. Tipos aceitos: `msg` e `ack`. `id` com `[A-Za-z0-9_-]{1,64}` e `to` no formato UUID. Origens de navegador fora de `ALLOWED_ORIGINS` recebem `403`. Esse filtro é higiene contra outros sites, não autorização, porque clientes fora do navegador forjam `Origin`.
+**Limites:** frames de até 64 KiB, somente texto JSON. Corpos HTTP de até 1 KiB. 60 mensagens por segundo por conexão. O Canvas divide atualizações maiores (imagens, por exemplo) em pedaços e envia no máximo 40 por segundo. Tipos aceitos: `msg` e `ack`. `id` com `[A-Za-z0-9_-]{1,64}` e `to` no formato UUID. Origens de navegador fora de `ALLOWED_ORIGINS` recebem `403`. Esse filtro é higiene contra outros sites, não autorização, porque clientes fora do navegador forjam `Origin`.
 
 **Limitações conhecidas:** qualquer pessoa que conheça o código pode criar a sala antes dos participantes legítimos e ocupá-la até ela esvaziar por 30 min. Isso nega o serviço, mas não dá acesso às mensagens de ninguém. Não há limite de taxa nos endpoints HTTP: para produção, adicione uma regra de Rate Limiting da Cloudflare em `/rooms/*`. Quem tem o convite pode repassá-lo. As mensagens passam em claro pelo Worker (TLS no transporte, sem criptografia ponta a ponta).
 
@@ -50,6 +50,10 @@ npx wrangler login     # ou: export CLOUDFLARE_API_TOKEN=... (permissão "Worker
 Não há segredos a configurar: o Worker não usa chaves, e o endereço dele na extensão é público. Se quiser aceitar outras origens, edite `ALLOWED_ORIGINS` em [wrangler.jsonc](wrangler.jsonc).
 
 ## Executar localmente
+
+**Não precisa de conta na Cloudflare:** o `wrangler dev` executa o Worker e o Durable Object na sua máquina.
+
+**Aviso de rede local:** a página do Meet é `https://` e o servidor local é `127.0.0.1`, então o Chrome mostra um pedido de **acesso à rede local** na primeira conexão. Clique em **Permitir**. Enquanto ninguém responde, a requisição fica parada: a extensão desiste depois de 15 s e tenta de novo. Os testes automáticos iniciam o Chromium com `--disable-features=LocalNetworkAccessChecks`. Com o Worker publicado em `https://…workers.dev`, o pedido não aparece.
 
 ```sh
 cd server
@@ -100,11 +104,13 @@ Use dois perfis do Chrome, ou Chrome e Chromium, porque cada perfil é uma inst�
    ```
 5. Desconexão e reconexão: feche a aba B (A recebe `peer-left`) e reabra a reunião em B. Ela reconecta sozinha com a credencial salva, sem convite. Desligar a rede ou parar o `wrangler dev` mostra o backoff (`c.status === 'reconnecting'`) e a volta automática.
 6. Isolamento: abra outra reunião em B. Sem convite daquela sala, B fica em `MeetRoom.current().state === 'needs-invite'` e não conecta.
+7. Canvas compartilhado: abra o **Canvas** nos dois navegadores. Texto, páginas e quadros do Excalidraw aparecem no outro em menos de meio segundo. Se um dos dois fechar a aba e voltar, ao abrir o Canvas ele recebe o que mudou enquanto esteve fora.
 
-Os mesmos cenários são automatizados com três perfis Chromium e o fixture do Meet em [tests/extension/room-smoke.cjs](../tests/extension/room-smoke.cjs):
+Os mesmos cenários são automatizados com perfis Chromium e o fixture do Meet em [tests/extension/room-smoke.cjs](../tests/extension/room-smoke.cjs) (sala) e [tests/extension/canvas-sync-smoke.cjs](../tests/extension/canvas-sync-smoke.cjs) (Canvas):
 
 ```sh
 REA_PLAYWRIGHT_MODULE=/caminho/para/playwright-core node tests/extension/room-smoke.cjs
+REA_PLAYWRIGHT_MODULE=/caminho/para/playwright-core node tests/extension/canvas-sync-smoke.cjs
 ```
 
 O resultado mais recente fica em [artifacts/extension/room-test-results.json](../artifacts/extension/room-test-results.json).

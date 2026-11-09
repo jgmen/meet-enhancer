@@ -147,7 +147,7 @@ test('validation and size limits', async () => {
     [{ type: 'msg', id: 'x', to: 'nope', data: 1 }, 'invalid_recipient'],
     [{ type: 'msg', id: 'x', to: crypto.randomUUID(), data: 1 }, 'peer_not_found'],
     [{ type: 'msg', id: 'x', ack: true, data: 1 }, 'ack_requires_recipient'],
-    [{ type: 'msg', id: 'big', data: 'x'.repeat(17 * 1024) }, 'message_too_large'],
+    [{ type: 'msg', id: 'big', data: 'x'.repeat(65 * 1024) }, 'message_too_large'],
   ];
   for (const [frame, error] of cases) {
     a.send(frame);
@@ -160,7 +160,7 @@ test('validation and size limits', async () => {
 test('rate limit', async () => {
   const { meeting, owner } = await twoMembers();
   const a = connect(meeting, owner.token); await a.welcome;
-  for (let i = 0; i < 40; i++) a.send({ type: 'msg', id: `r${i}`, data: i });
+  for (let i = 0; i < 80; i++) a.send({ type: 'msg', id: `r${i}`, data: i });
   assert.equal((await a.next((m) => m.type === 'error')).code, 'rate_limited');
   a.ws.close();
 });

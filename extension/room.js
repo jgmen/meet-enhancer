@@ -16,6 +16,9 @@
   const INVITE = /^([a-z]{3}-[a-z]{4}-[a-z]{3})\.([A-Za-z0-9_-]{43})$/;
   const HASH_PARAM = 'mex-invite';
   const log = (...args) => console.info('[Meet Enhancer]', ...args);
+  // Told whenever the tab's connection object is created or dropped (room-bridge.js).
+  const connectionListeners = new Set();
+  const announce = (connection) => { for (const fn of [...connectionListeners]) { try { fn(connection); } catch (error) { console.error(error); } } };
 
   function meetingFromUrl(href = location.href) {
     const url = new URL(href);
@@ -63,6 +66,9 @@
       try {
         res = await fetch(this.server + path, {
           method: 'POST', credentials: 'omit', cache: 'no-store',
+          // A request can wait indefinitely (e.g. Chrome's local network prompt for a
+          // 127.0.0.1 server): give up and let the setup retry instead of hanging.
+          signal: AbortSignal.timeout(15000),
           headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify(body || {}),
         });
@@ -126,6 +132,7 @@
       const url = `${this.server.replace(/^http/, 'ws')}/rooms/${this.meeting}/ws`;
       const connection = MeetRoomTransport.connect({ url, token: c.token });
       this.connection = connection;
+      announce(connection);
       this.state = 'connecting';
       connection.on('status', ({ status }) => { if (this.connection === connection) this.state = status === 'open' ? 'connected' : status === 'closed' ? 'closed' : 'connecting'; });
       connection.on('closed', ({ reason }) => {
@@ -139,7 +146,10 @@
       return connection;
     }
 
-    disconnect() { this.connection?.close(); this.connection = null; if (this.state !== 'needs-invite') this.state = 'idle'; }
+    disconnect() {
+      if (this.connection) { this.connection.close(); this.connection = null; announce(null); }
+      if (this.state !== 'needs-invite') this.state = 'idle';
+    }
 
     /** Invite from the URL hash, then credential, then (optionally) room creation; then connect. */
     async auto({ autoCreate, hashInvite }) {
@@ -245,5 +255,7 @@
     return controller;
   }
 
-  globalThis.MeetRoom = { start, current: () => controller?.room ?? null, create: (o) => new MeetRoom(o), meetingFromUrl, parseInvite, settings };
+  function onConnection(fn) { connectionListeners.add(fn); return () => connectionListeners.delete(fn); }
+
+  globalThis.MeetRoom = { start, onConnection, current: () => controller?.room ?? null, create: (o) => new MeetRoom(o), meetingFromUrl, parseInvite, settings };
 })();

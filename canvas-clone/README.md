@@ -46,4 +46,15 @@ O componente ocupa 100% do contêiner pai: dê altura a ele.
 
 [src/meet.tsx](src/meet.tsx) é a entrada usada pela extensão: a janela principal (`MeetUI`) carrega `canvas/meet.html?meeting=<código>` num iframe na primeira abertura. O iframe isola o editor da política de Trusted Types e dos estilos do Meet. As páginas são salvas por reunião em `chrome.storage.local`, neste dispositivo.
 
-Sincronização em tempo real entre participantes não está incluída: o componente expõe `onPagesChange` com o JSON de cada página. Para colaboração, adicione Yjs (`@tiptap/extension-collaboration`).
+### Canvas compartilhado (0.20.0)
+
+No Meet, o Canvas é um documento [Yjs](https://yjs.dev) (CRDT): edições simultâneas de várias pessoas se juntam sem conflito.
+
+- **Modelo ([src/canvas/collab.ts](src/canvas/collab.ts)):** `pages` (id → tipo e ordem); `text:<id>` (fragmento ligado ao TipTap pela extensão Collaboration, que também fornece desfazer/refazer só das próprias edições); `board:<id>`, `files:<id>` e `boardmeta:<id>` para cada quadro.
+- **Quadros ([Whiteboard.tsx](src/canvas/Whiteboard.tsx)):** cada elemento do Excalidraw é uma entrada. Vence a versão maior; no empate, o menor `versionNonce`, a mesma regra do Excalidraw. Mudanças remotas passam por `reconcileElements`, que não mexe no elemento que você está editando, e não entram no seu desfazer. Elementos apagados ficam como lápides para o apagamento se propagar.
+- **Página vazia inicial:** é um rascunho local que só entra no documento quando recebe conteúdo, para que cada pessoa que abre um Canvas vazio não crie uma página em branco.
+- **Transporte ([src/sync/](src/sync/)):** `room-channel.ts` conecta o iframe ao content script da aba (`chrome.tabs.connect`, aceito só de páginas da extensão). `provider.ts` troca vetores de estado a cada conexão e a cada 30 s, junta edições locais a cada 50 ms, divide atualizações grandes em pedaços de 48 KB e limita o envio a 40 mensagens/s.
+- **Armazenamento ([meet.tsx](src/meet.tsx)):** o estado Yjs vai para `canvas-doc:<código>` e uma cópia em JSON, no formato antigo, para `canvas:<código>`. Na primeira abertura, páginas da 0.18 são importadas.
+- **Fora da demo:** em `npm run dev` (sem extensão), o canvas funciona localmente, sem sincronização. `LessonCanvas` continua aceitando `pages`/`onPagesChange` sem `collab`.
+
+Limites: a sincronização só acontece com o Canvas aberto (ele carrega na primeira abertura). Quem nunca abriu o Canvas na reunião não envia nem recebe nada até abrir. Não há cursores ou presença dos outros participantes. Imagens viajam como data URL dentro do documento: funcionam, mas deixam o documento e o armazenamento pesados.

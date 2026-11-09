@@ -1,0 +1,70 @@
+/* Relays the meeting room to extension frames in this tab (the Canvas iframe), one named
+   channel per port. Frames connect with chrome.tabs.connect(tabId, { name: 'room:<channel>' });
+   only extension pages are accepted, so Meet's page never sees room traffic. Messages travel
+   in the room as { ch, body } and reach only ports of the same channel. */
+(() => {
+  'use strict';
+  const PREFIX = 'room:';
+  const CHANNEL = /^[a-z][a-z0-9-]{0,31}$/;
+
+  function start() {
+    const ports = new Set();
+    let connection = null, unsubscribe = [];
+    const post = (entry, message) => { try { entry.port.postMessage(message); } catch {} };
+    const state = () => ({
+      type: 'state',
+      connected: connection?.status === 'open',
+      self: connection?.self?.participantId ?? null,
+      peers: connection && connection.status === 'open' ? [...connection.peers.keys()] : [],
+    });
+    const broadcast = (message) => { for (const entry of ports) post(entry, message); };
+
+    function attach(next) {
+      for (const off of unsubscribe) off();
+      unsubscribe = [];
+      connection = next;
+      if (next) {
+        unsubscribe = [
+          next.on('status', () => broadcast(state())),
+          next.on('peer-joined', (p) => broadcast({ type: 'peer-joined', peer: p.participantId })),
+          next.on('peer-left', (p) => broadcast({ type: 'peer-left', peer: p.participantId })),
+          next.on('message', ({ from, data }) => {
+            if (!data || typeof data !== 'object' || typeof data.ch !== 'string') return;
+            for (const entry of ports) if (entry.channel === data.ch) post(entry, { type: 'message', from, body: data.body });
+          }),
+        ];
+      }
+      broadcast(state());
+    }
+
+    const onConnect = (port) => {
+      if (!port.name.startsWith(PREFIX)) return;
+      const channel = port.name.slice(PREFIX.length);
+      const fromExtension = port.sender?.id === chrome.runtime.id && String(port.sender?.url || '').startsWith(chrome.runtime.getURL(''));
+      if (!fromExtension || !CHANNEL.test(channel)) { port.disconnect(); return; }
+      const entry = { port, channel };
+      ports.add(entry);
+      port.onMessage.addListener((message) => {
+        if (message?.type !== 'send' || connection?.status !== 'open') return;
+        try { connection.send({ ch: channel, body: message.body }, typeof message.to === 'string' ? { to: message.to } : {}); }
+        catch (error) { if (error.code !== 'not_connected') console.warn('[Meet Enhancer] room relay:', error.code || error.message); }
+      });
+      port.onDisconnect.addListener(() => ports.delete(entry));
+      post(entry, state());
+    };
+
+    const offConnection = MeetRoom.onConnection(attach);
+    attach(MeetRoom.current()?.connection ?? null);
+    chrome.runtime.onConnect.addListener(onConnect);
+    return {
+      stop() {
+        offConnection(); attach(null);
+        try { chrome.runtime.onConnect.removeListener(onConnect); } catch {}
+        for (const entry of ports) { try { entry.port.disconnect(); } catch {} }
+        ports.clear();
+      },
+    };
+  }
+
+  globalThis.MeetRoomBridge = { start };
+})();

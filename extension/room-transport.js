@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const PROTOCOL = 'meet-enhancer.v1';
-  const MAX_FRAME_BYTES = 16 * 1024;
+  const MAX_FRAME_BYTES = 64 * 1024;
   const HEARTBEAT_MS = 20000;   // the Worker answers "ping" without waking the Durable Object
   const DEAD_AFTER_MS = 45000;  // no frame for this long: assume the socket is dead
   const ACK_TIMEOUT_MS = 5000;

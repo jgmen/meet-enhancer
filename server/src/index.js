@@ -5,12 +5,12 @@ import { DurableObject } from 'cloudflare:workers';
 
 const MEETING_CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
 const PROTOCOL = 'meet-enhancer.v1';
-const MAX_FRAME_BYTES = 16 * 1024;
+const MAX_FRAME_BYTES = 64 * 1024;
 const MAX_BODY_BYTES = 1024;
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const EMPTY_ROOM_TTL_MS = 30 * 60 * 1000;
 const RATE_WINDOW_MS = 1000;
-const RATE_MAX = 30;
+const RATE_MAX = 60;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
