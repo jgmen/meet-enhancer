@@ -11,7 +11,7 @@ interface ToolbarProps {
   onInsertFormula: () => void
 }
 
-function ToolButton({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+export function ToolButton({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" className="lc-icon-btn" aria-label={label} title={label} aria-pressed={active ?? undefined}
       disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>

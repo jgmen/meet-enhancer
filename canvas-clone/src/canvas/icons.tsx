@@ -27,11 +27,26 @@ import starFill from '@material-symbols/svg-400/rounded/star-fill.svg?raw'
 import strikethrough from '@material-symbols/svg-400/rounded/strikethrough_s.svg?raw'
 import table from '@material-symbols/svg-400/rounded/table.svg?raw'
 import undo from '@material-symbols/svg-400/rounded/undo.svg?raw'
+// Whiteboard tools
+import arrowSelector from '@material-symbols/svg-400/rounded/arrow_selector_tool.svg?raw'
+import panTool from '@material-symbols/svg-400/rounded/pan_tool.svg?raw'
+import square from '@material-symbols/svg-400/rounded/crop_square.svg?raw'
+import circle from '@material-symbols/svg-400/rounded/circle.svg?raw'
+import northEast from '@material-symbols/svg-400/rounded/north_east.svg?raw'
+import line from '@material-symbols/svg-400/rounded/pen_size_2.svg?raw'
+import stylus from '@material-symbols/svg-400/rounded/stylus.svg?raw'
+import title from '@material-symbols/svg-400/rounded/title.svg?raw'
+import image from '@material-symbols/svg-400/rounded/image.svg?raw'
+import eraser from '@material-symbols/svg-400/rounded/ink_eraser.svg?raw'
+import laser from '@material-symbols/svg-400/rounded/stylus_laser_pointer.svg?raw'
+import lock from '@material-symbols/svg-400/rounded/lock.svg?raw'
+import lockOpen from '@material-symbols/svg-400/rounded/lock_open.svg?raw'
 
 const ICONS = {
   add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
   moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo,
+  arrowSelector, panTool, square, circle, northEast, line, stylus, title, image, eraser, laser, lock, lockOpen,
 }
 export type IconName = keyof typeof ICONS
 

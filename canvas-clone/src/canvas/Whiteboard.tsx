@@ -1,17 +1,38 @@
 // Excalidraw page. Loaded on demand (React.lazy) so text-only canvases stay light.
 // With `board`, the scene lives in the shared Yjs document; otherwise in `scene`/`onChange`.
 import { useEffect, useRef, useState } from 'react'
-import { CaptureUpdateAction, Excalidraw, getSceneVersion, reconcileElements, restoreElements } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, Excalidraw, MainMenu, getSceneVersion, reconcileElements, restoreElements } from '@excalidraw/excalidraw'
 import type { Collaborator, ExcalidrawImperativeAPI, SocketId } from '@excalidraw/excalidraw/types'
 import '@excalidraw/excalidraw/index.css'
 import { LOCAL_ORIGIN, type BoardDoc, type ExcalidrawLike } from './collab'
 import type { WhiteboardScene } from './types'
 import type { Presence } from '../sync/presence'
+import { applyExcalidrawTheme } from './excalidraw-theme'
+import { WhiteboardToolbar, useWhiteboardToolState } from './WhiteboardToolbar'
+
+applyExcalidrawTheme()
+// New boards are transparent, so the board shows the Canvas card surface exactly (a color would be
+// passed through Excalidraw's dark-mode inversion filter). A color picked in the menu still applies.
+const BOARD_BACKGROUND = 'transparent'
 
 type Elements = Parameters<typeof getSceneVersion>[0]
 type Remote = Parameters<typeof reconcileElements>[1]
 type Files = Parameters<ExcalidrawImperativeAPI['addFiles']>[0]
 const UI = { canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: false } } as const
+
+// Excalidraw's menu without its own links (GitHub, socials) and file saving.
+function CanvasMenu() {
+  return (
+    <MainMenu>
+      <MainMenu.DefaultItems.SaveAsImage />
+      <MainMenu.DefaultItems.SearchMenu />
+      <MainMenu.DefaultItems.Help />
+      <MainMenu.DefaultItems.ClearCanvas />
+      <MainMenu.Separator />
+      <MainMenu.DefaultItems.ChangeCanvasBackground />
+    </MainMenu>
+  )
+}
 
 export default function Whiteboard({ scene, onChange, board, pageId, presence }: {
   scene?: WhiteboardScene | null; onChange?: (scene: WhiteboardScene) => void
@@ -21,6 +42,8 @@ export default function Whiteboard({ scene, onChange, board, pageId, presence }:
 }
 
 function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; onChange: (scene: WhiteboardScene) => void }) {
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
+  const tools = useWhiteboardToolState()
   // Excalidraw reports every pointer move; only content changes are passed on.
   const last = useRef({
     version: getSceneVersion((scene?.elements ?? []) as Elements),
@@ -29,23 +52,30 @@ function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; 
   })
   return (
     <div className="lc-whiteboard">
+      <WhiteboardToolbar api={api} state={tools.state} container={tools.container} />
+      <div className="lc-whiteboard__board" ref={tools.ref}>
       <Excalidraw
         theme="dark"
+        excalidrawAPI={setApi}
         initialData={{
           elements: (scene?.elements ?? []) as Elements,
           files: (scene?.files ?? {}) as never,
-          appState: scene?.viewBackgroundColor ? { viewBackgroundColor: scene.viewBackgroundColor } : {},
+          appState: { viewBackgroundColor: scene?.viewBackgroundColor ?? BOARD_BACKGROUND },
           scrollToContent: true,
         }}
         UIOptions={UI}
         onChange={(elements, appState, files) => {
+          tools.update(appState)
           const next = { version: getSceneVersion(elements), files: Object.keys(files).length, background: appState.viewBackgroundColor }
           const prev = last.current
           if (next.version === prev.version && next.files === prev.files && next.background === prev.background) return
           last.current = next
           onChange({ elements: elements.filter((e) => !e.isDeleted), files, viewBackgroundColor: appState.viewBackgroundColor })
         }}
-      />
+      >
+        <CanvasMenu />
+      </Excalidraw>
+      </div>
     </div>
   )
 }
@@ -56,6 +86,8 @@ const beats = (a: ExcalidrawLike, b: ExcalidrawLike) => a.version > b.version ||
 function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId: string; presence?: Presence }) {
   const api = useRef<ExcalidrawImperativeAPI | null>(null)
   const [collaborating, setCollaborating] = useState(false)
+  const [toolbarApi, setToolbarApi] = useState<ExcalidrawImperativeAPI | null>(null)
+  const tools = useWhiteboardToolState()
 
   // Live cursors of the people on this same board, drawn by Excalidraw itself (collaborators).
   const showPeers = useRef<() => void>(() => {})
@@ -80,7 +112,7 @@ function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId
   const [initialData] = useState(() => ({
     elements: restoreElements([...board.elements.values()] as never, null),
     files: Object.fromEntries(board.files.entries()) as never,
-    appState: board.meta.get('bg') ? { viewBackgroundColor: board.meta.get('bg') } : {},
+    appState: { viewBackgroundColor: board.meta.get('bg') ?? BOARD_BACKGROUND },
     scrollToContent: true,
   }))
 
@@ -129,10 +161,12 @@ function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId
 
   return (
     <div className="lc-whiteboard">
+      <WhiteboardToolbar api={toolbarApi} state={tools.state} container={tools.container} />
+      <div className="lc-whiteboard__board" ref={tools.ref}>
       <Excalidraw
         theme="dark"
         initialData={initialData}
-        excalidrawAPI={(a) => { api.current = a; (window as unknown as { __excalidrawAPI?: unknown }).__excalidrawAPI = a; applyRemote.current(); showPeers.current() }}
+        excalidrawAPI={(a) => { api.current = a; (window as unknown as { __excalidrawAPI?: unknown }).__excalidrawAPI = a; applyRemote.current(); showPeers.current(); setToolbarApi(a) }}
         isCollaborating={collaborating}
         onPointerUpdate={({ pointer, button }) => presence?.update({
           page: pageId, x: pointer.x, y: pointer.y, tool: pointer.tool, button,
@@ -140,10 +174,14 @@ function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId
         })}
         UIOptions={UI}
         onChange={(elements, appState, files) => {
+          tools.update(appState)
           pending.current = { elements: elements as unknown as ExcalidrawLike[], files: files as never, bg: appState.viewBackgroundColor }
           if (!timer.current) timer.current = window.setTimeout(flush, 80)
         }}
-      />
+      >
+        <CanvasMenu />
+      </Excalidraw>
+      </div>
     </div>
   )
 }

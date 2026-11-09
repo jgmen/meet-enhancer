@@ -37,6 +37,7 @@ O componente ocupa 100% do contêiner pai: dê altura a ele.
 
 - Toolbar: desfazer/refazer, tamanho do texto, negrito/itálico/sublinhado/tachado, listas numerada e com marcadores, cor do texto e realce (paletas do tema escuro do Google), tabela, imagem/vídeo/áudio e fórmula (KaTeX; clique na fórmula para editar).
 - Páginas: miniaturas ao vivo, menu "Delete page", menu "+" e botão para recolher a barra. O "+" cria uma **Text page** (TipTap) ou um **Whiteboard** ([Excalidraw](https://github.com/excalidraw/excalidraw), MIT, tema escuro); "Upload PDF file" aparece quando o app passa `onUploadPdf`.
+- Visual do Excalidraw ([src/canvas/excalidraw-theme.ts](src/canvas/excalidraw-theme.ts)): as variáveis de tema do Excalidraw recebem as cores e a fonte do Canvas, e os ícones dele são trocados por Material Symbols via máscara CSS no mesmo botão (sem API pública para ícones; se uma versão nova do Excalidraw mudar os `data-testid`, volta o ícone original). Quadros novos têm fundo transparente para mostrar a cor do cartão.
 - Quadros: carregados sob demanda (só quando um quadro é aberto). A cena (`page.scene`) guarda os elementos, os arquivos de imagem e a cor de fundo. Na extensão, as fontes do Excalidraw vêm de `extension/canvas/fonts/`; só a Xiaolai (CJK, 13 MB) fica de fora e, se usada, vem do CDN do Excalidraw.
 - Abaixo de 600px de largura (lateral do Meet), o layout fica compacto: páginas viram fichas numeradas, a toolbar quebra em linhas e o texto diminui.
 - Cada página tem o próprio editor e o próprio histórico de desfazer.

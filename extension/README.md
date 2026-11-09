@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.25.0
+# Meet Enhancer — versão 0.27.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -83,4 +83,10 @@ Versão 0.23.0: cursores ao vivo nos quadros. Cada participante vê o cursor, o 
 Versão 0.24.0: nas páginas de texto do Canvas, o cursor de escrita e a seleção dos outros participantes aparecem em tempo real, com nome e a mesma cor usada nos quadros.
 
 Versão 0.25.0: o nome no cursor vem da conta Google, lido do botão da conta na página do Meet ("Google Account: Nome (e-mail)"). Só o nome é guardado, nunca o e-mail.
+
+Versão 0.26.0: o Excalidraw segue o visual do Canvas: cores do Meet (tema escuro do Material 3) no lugar do roxo, fonte do Canvas, ícones Material Symbols na barra de ferramentas, desfazer/refazer, zoom, menu e biblioteca, e quadro novo com o mesmo fundo do cartão. O menu principal ficou só com exportar imagem, buscar, ajuda, limpar e cor de fundo. Os ajustes estão em [excalidraw-theme.ts](../canvas-clone/src/canvas/excalidraw-theme.ts).
+
+Versão 0.27.0: o quadro usa a mesma barra de ferramentas das páginas de texto (botões, ícones Material Symbols, divisores e quebra de linha no modo estreito), no topo do cartão. A barra flutuante do Excalidraw fica escondida; as ferramentas são escolhidas pela API dele (`setActiveTool`), e desfazer/refazer acionam os botões dele, então histórico e atalhos de teclado continuam os do Excalidraw ([WhiteboardToolbar.tsx](../canvas-clone/src/canvas/WhiteboardToolbar.tsx)).
+
+Na mesma versão, os controles próprios do Excalidraw também seguem o estilo Google do Canvas: botões redondos no painel de estilo com seleção azul, cores em círculos, menu e ajuda como botões redondos com contorno, "Library" e zoom como pílulas.
 
