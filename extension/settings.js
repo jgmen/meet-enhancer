@@ -48,7 +48,7 @@ async function ask(message) {
 }
 
 const STATES = {
-  off: ['', 'Sharing is off: set a server above.'],
+  off: ['', 'Sharing is off: set a server below.'],
   idle: ['warn', 'Not connected.'],
   connecting: ['warn', 'Connecting…'],
   connected: ['ok', null],
@@ -80,8 +80,8 @@ async function refresh() {
   $('meeting').replaceChildren('Meeting ', label);
   const [tone, text] = STATES[status.state] || ['warn', status.state];
   if (status.state === 'connected') {
-    const others = status.peers === 1 ? '1 other participant' : `${status.peers} other participants`;
-    showState(tone, `Connected as ${status.role === 'owner' ? 'owner' : 'participant'} · ${others}.`);
+    // Counts the other people in the room (this person is always connected when this shows).
+    showState(tone, status.peers === 0 ? 'No participants connected' : status.peers === 1 ? '1 participant connected' : `${status.peers} participants connected`);
   } else if (status.state === 'waiting-approval') {
     const code = document.createElement('span'); code.className = 'code'; code.textContent = status.code ?? '····';
     showState(tone, 'Waiting for approval · your code ', code);
@@ -108,21 +108,46 @@ function showHealth(health) {
   list.hidden = !missing.length;
 }
 
+// Result line with an animated icon: a spinner while testing, a green check that draws itself on
+// success, a red X with a short shake on failure.
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs) { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; }
+function resultIcon(kind) {
+  const icon = svg('svg', { viewBox: '0 0 24 24', class: `result-icon result-icon--${kind}`, 'aria-hidden': 'true' });
+  if (kind === 'testing') icon.append(svg('circle', { cx: 12, cy: 12, r: 9 }));
+  else {
+    icon.append(svg('circle', { class: 'disc', cx: 12, cy: 12, r: 11 }));
+    if (kind === 'ok') icon.append(svg('path', { class: 'mark', d: 'M7 12.5l3.2 3.2L17 9.3', pathLength: 20 }));
+    else icon.append(svg('path', { class: 'mark', d: 'M8.5 8.5l7 7', pathLength: 20 }), svg('path', { class: 'mark mark--late', d: 'M15.5 8.5l-7 7', pathLength: 20 }));
+  }
+  return icon;
+}
+/** kind: 'testing' | 'ok' | 'fail' | 'info' (text only). */
+function showResult(kind, text, detail = '') {
+  const result = $('result');
+  result.dataset.kind = kind;
+  const message = document.createElement('span'); message.className = 'result-text'; message.textContent = text;
+  if (detail) { const extra = document.createElement('span'); extra.className = 'result-detail'; extra.textContent = detail; message.append(' ', extra); }
+  result.replaceChildren(...(kind === 'info' ? [] : [resultIcon(kind)]), message);
+}
+
 $('test').addEventListener('click', async () => {
-  $('result').textContent = 'Testing from the Meet tab…';
+  $('test').disabled = true;
+  showResult('testing', 'Testing from the Meet tab…');
   const r = await ask({ type: 'MEET_ROOM_TEST' });
-  if (r?.ok) $('result').textContent = 'The Meet tab reaches the server.';
-  else if (r?.error === 'no_server') $('result').textContent = 'Set and save a server address first.';
-  else if (r?.status) $('result').textContent = `The server answered with an error (HTTP ${r.status}). Check the address.`;
-  else if (r?.local) $('result').textContent = 'Chrome blocked the Meet tab from reaching this computer. Click the icon at the left of the address bar on the Meet tab, allow “Local network access” (or answer Allow on its prompt), then reload the tab. Also check that “npm run dev” is running.';
-  else $('result').textContent = 'The Meet tab can’t reach the server. Check the address and that the server is running.';
+  $('test').disabled = false;
+  if (r?.ok) showResult('ok', 'The Meet tab reaches the server.', Number.isFinite(r.ms) ? `${r.ms} ms` : '');
+  else if (r?.error === 'no_server') showResult('fail', 'Set and save a server address first.');
+  else if (r?.status) showResult('fail', `The server answered with an error (HTTP ${r.status}). Check the address.`);
+  else if (r?.local) showResult('fail', 'Chrome blocked the Meet tab from reaching this computer. Click the icon at the left of the address bar on the Meet tab, allow “Local network access” (or answer Allow on its prompt), then reload the tab. Also check that “npm run dev” is running.');
+  else showResult('fail', 'The Meet tab can’t reach the server. Check the address and that the server is running.');
 });
 
 $('invite').addEventListener('click', async () => {
   const r = await ask({ type: 'MEET_ROOM_INVITE' });
-  if (!r?.link) { $('result').textContent = 'Could not create an invite link.'; return; }
+  if (!r?.link) { showResult('fail', 'Could not create an invite link.'); return; }
   await navigator.clipboard.writeText(r.link);
-  $('result').textContent = 'Invite link copied. Whoever opens it joins without approval.';
+  showResult('ok', 'Invite link copied. Whoever opens it joins without approval.');
 });
 
 void load().then(refresh);

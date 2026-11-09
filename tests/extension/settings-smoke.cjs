@@ -34,7 +34,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const settings = await context.newPage();
     await settings.goto(`chrome-extension://${id}/settings.html`);
     const status = settings.locator('#state-text');
-    await settings.getByText('Sharing is off: set a server above.').waitFor();
+    await settings.getByText('Sharing is off: set a server below.').waitFor();
     assert.equal(await settings.locator('#meeting').innerText(), 'Meeting pop-upse-tts');
     results.push({ case: 'without a server, the popup says sharing is off for the Meet tab' });
 
@@ -48,7 +48,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await settings.getByRole('button', { name: 'Save' }).click();
     await settings.getByText('Saved. Meet tabs reconnect now.').waitFor();
     assert.equal(await settings.getByLabel('Rooms server address').inputValue(), SERVER);
-    await settings.getByText('Connected as owner · 0 other participants.').waitFor({ timeout: 15000 });
+    await settings.getByText('No participants connected').waitFor({ timeout: 15000 });
     results.push({ case: 'saving the address connects the open Meet tab, no reload', status: await status.innerText() });
     // Meet compatibility check (meet-health.js) runs on the fixture's Meet-like page during the call.
     await settings.getByText('Meet compatibility: all parts found').waitFor();
@@ -74,7 +74,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     await settings.getByLabel('Rooms server address').fill('');
     await settings.getByRole('button', { name: 'Save' }).click();
-    await settings.getByText('Sharing is off: set a server above.').waitFor();
+    await settings.getByText('Sharing is off: set a server below.').waitFor();
     results.push({ case: 'clearing the address turns sharing off' });
 
     fs.writeFileSync(path.resolve(__dirname, '../../artifacts/extension/settings-test-results.json'), JSON.stringify({ ok: true, results }, null, 2) + '\n');
