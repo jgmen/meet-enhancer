@@ -216,3 +216,86 @@ test('heartbeat is answered without application traffic', async () => {
   await pong;
   a.ws.close();
 });
+
+// Asking to join ("knock"): no credential, approved or denied by someone already in the room.
+function knock(meeting) {
+  const ws = new WebSocket(`${BASE.replace(/^http/, 'ws')}/rooms/${meeting}/ws`, ['meet-enhancer.v1', 'knock']);
+  const frames = [];
+  const client = { ws, frames };
+  client.closedWith = new Promise((resolve) => { ws.onclose = (e) => resolve(e.code); });
+  client.next = (type, ms = 3000) => new Promise((resolve, reject) => {
+    const found = frames.find((m) => m.type === type); if (found) return resolve(found);
+    const t = setTimeout(() => reject(new Error(`timeout waiting for ${type}`)), ms);
+    ws.addEventListener('message', function on(e) { const m = JSON.parse(e.data); if (m.type === type) { clearTimeout(t); ws.removeEventListener('message', on); resolve(m); } });
+  });
+  ws.addEventListener('message', (e) => { if (e.data !== 'pong') frames.push(JSON.parse(e.data)); });
+  return client;
+}
+
+test('knock: approval issues a credential to the requester only', async () => {
+  const { meeting, owner } = await twoMembers();
+  assert.equal(await knock(code()).closedWith, 4404, 'no room, nothing to knock on');
+  const a = connect(meeting, owner.token); await a.welcome;
+
+  const k = knock(meeting);
+  const pending = await k.next('knock-pending');
+  assert.match(pending.request.verification, /^\d{4}$/);
+  const seen = await a.next((m) => m.type === 'knock');
+  assert.deepEqual(seen.request, pending.request, 'members see the same request and code');
+
+  // A pending requester gets no room traffic and cannot send any.
+  a.send({ type: 'msg', id: 'secret', data: 'members only' });
+  k.ws.send(JSON.stringify({ type: 'msg', id: 'x', data: 'from outside' }));
+  await a.none((m) => m.type === 'msg');
+  assert.equal(k.frames.filter((m) => m.type === 'msg').length, 0);
+
+  a.send({ type: 'approve', id: pending.request.requestId });
+  const approved = await k.next('approved');
+  assert.equal(approved.role, 'guest');
+  assert.equal(await k.closedWith, 4002);
+  assert.equal((await a.next((m) => m.type === 'knock-resolved')).approved, true);
+
+  // The new credential works like any other.
+  const b = connect(meeting, approved.token);
+  assert.equal((await b.welcome).self.participantId, approved.participantId);
+  assert.equal((await a.next((m) => m.type === 'peer-joined')).peer.participantId, approved.participantId);
+
+  // Deciding again on a resolved request does nothing.
+  a.send({ type: 'deny', id: pending.request.requestId });
+  assert.equal((await a.next((m) => m.type === 'error')).code, 'request_not_found');
+  a.ws.close(); b.ws.close();
+});
+
+test('knock: deny, cancel, late members and the pending limit', async () => {
+  const { meeting, owner, guest } = await twoMembers();
+  // Requests made while nobody is connected are shown to whoever connects.
+  const k1 = knock(meeting);
+  const r1 = (await k1.next('knock-pending')).request;
+  const g = connect(meeting, guest.token);
+  assert.deepEqual((await g.welcome).requests, [r1]);
+
+  // Any participant can decide; denial closes the requester with 4003.
+  g.send({ type: 'deny', id: r1.requestId });
+  await k1.next('denied');
+  assert.equal(await k1.closedWith, 4003);
+  assert.equal((await g.next((m) => m.type === 'knock-resolved')).approved, false);
+
+  // A requester that goes away withdraws its request.
+  const k2 = knock(meeting);
+  const r2 = (await k2.next('knock-pending')).request;
+  await g.next((m) => m.type === 'knock' && m.request.requestId === r2.requestId);
+  k2.ws.close();
+  const cancelled = await g.next((m) => m.type === 'knock-resolved' && m.requestId === r2.requestId);
+  assert.equal(cancelled.cancelled, true);
+
+  // At most 10 requests wait at once; codes are distinct.
+  const many = Array.from({ length: 10 }, () => knock(meeting));
+  const codes = await Promise.all(many.map(async (k) => (await k.next('knock-pending')).request.verification));
+  assert.equal(new Set(codes).size, 10);
+  assert.equal(await knock(meeting).closedWith, 4429);
+  g.send({ type: 'approve', id: 'not-a-uuid' });
+  assert.equal((await g.next((m) => m.type === 'error')).code, 'invalid_id');
+  for (const k of many) k.ws.close();
+  g.ws.close();
+  void owner;
+});

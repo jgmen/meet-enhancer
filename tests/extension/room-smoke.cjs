@@ -66,7 +66,7 @@ async function open(b, url) {
     throw new Error(`${b.name}: timed out waiting for ${expr} (last: ${JSON.stringify(last)}; ${JSON.stringify(diag)})`);
   };
   // Record what this tab's connection sees, across reconnects.
-  await waitFor('!!MeetRoom.current()?.connection || MeetRoom.current()?.state === "needs-invite"');
+  await waitFor('!!MeetRoom.current()?.connection || ["needs-invite","waiting-approval"].includes(MeetRoom.current()?.state)');
   await run(`
     globalThis.__log = [];
     let seen = null;
@@ -135,12 +135,19 @@ async function open(b, url) {
     assert.equal(await b.run('return MeetRoom.current().state;'), 'connected', 'a refused invite keeps the current connection');
     results.push({ case: 'rooms are isolated', crossed, otherRoomInviteReuse: err });
 
-    // 5. Uninvited third profile: room exists, no invite, no connection.
+    // 5. Uninvited third profile asks to join on its own; A denies it from the prompt.
     const c = await open(C, `https://meet.google.com/${MEETING}`);
-    await c.waitFor('MeetRoom.current()?.state === "needs-invite"');
+    await c.waitFor('MeetRoom.current()?.state === "waiting-approval" && !!MeetRoom.current().request');
+    const codeC = await c.run('return MeetRoom.current().request.verification;');
+    const prompt = a.page.locator('#meet-enhancer-room-notices [data-request]');
+    assert.equal(await prompt.locator('.code').textContent(), codeC);
+    await prompt.getByRole('button', { name: 'Deny' }).click();
+    await c.waitFor('MeetRoom.current()?.state === "denied"');
+    await c.page.locator('#meet-enhancer-room-notices [data-denied]').waitFor();
+    await prompt.waitFor({ state: 'detached' });
     assert.equal(await c.run('return MeetRoom.current().connection;'), null);
     assert.equal(await a.run('return MeetRoom.current().connection.peers.size;'), 1);
-    results.push({ case: 'uninvited instance stays out' });
+    results.push({ case: 'uninvited instance asks to join and stays out when denied', code: codeC });
 
     // 6. Dropped socket on A: B sees leave/join, A reconnects on its own, messages flow again.
     await a.run('MeetRoom.current().connection.ws.close(4000, "test drop");');

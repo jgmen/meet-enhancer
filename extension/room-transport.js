@@ -20,6 +20,7 @@
       this.status = 'idle';          // idle | connecting | open | reconnecting | closed
       this.self = null;              // { participantId, role, connectionId }, assigned by the server
       this.peers = new Map();        // participantId -> peer
+      this.requests = new Map();     // requestId -> { requestId, verification, at }: people asking to join
       this.listeners = new Map();
       this.pending = new Map();      // message id -> { resolve, reject, timer, sentAt }
       this.attempt = 0;
@@ -66,6 +67,8 @@
           this.attempt = 0;
           this.self = msg.self;
           this.peers = new Map((msg.peers || []).map((p) => [p.participantId, p]));
+          this.requests = new Map((msg.requests || []).map((r) => [r.requestId, r]));
+          this.emit('requests', [...this.requests.values()]);
           this.startHeartbeat();
           this.setStatus('open');
           this.emit('open', { self: this.self, peers: [...this.peers.values()], meeting: msg.meeting });
@@ -78,6 +81,14 @@
         case 'peer-left':
           this.peers.delete(msg.peer.participantId);
           this.emit('peer-left', msg.peer);
+          break;
+        case 'knock':
+          this.requests.set(msg.request.requestId, msg.request);
+          this.emit('requests', [...this.requests.values()]);
+          break;
+        case 'knock-resolved':
+          this.requests.delete(msg.requestId);
+          this.emit('requests', [...this.requests.values()]);
           break;
         case 'msg':
           // Confirm receipt before handing over, so slow listeners do not inflate latency.
@@ -103,6 +114,7 @@
       clearInterval(this.heartbeat);
       const hadPeers = this.peers.size > 0;
       this.peers = new Map();
+      if (this.requests.size) { this.requests = new Map(); this.emit('requests', []); }
       this.failPending('disconnected');
       if (hadPeers) this.emit('peers-reset', {});
       if (this.stopped) return;
@@ -163,6 +175,10 @@
         catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
       });
     }
+
+    /** Lets someone who asked to join in (they receive their own credential), or turns them away. */
+    approve(requestId) { this.raw({ type: 'approve', id: requestId }); }
+    deny(requestId) { this.raw({ type: 'deny', id: requestId }); }
 
     /** Round trip to a peer through the server, in milliseconds. */
     async ping(to) { return (await this.sendWithAck({ type: 'ping' }, { to })).rtt; }

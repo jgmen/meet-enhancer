@@ -84,8 +84,21 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
     browsers.push(A, B);
 
     const a = await join(A, `https://meet.google.com/${MEETING}`);
-    const link = await a.room('MeetRoom.current().inviteLink()');
-    const b = await join(B, link);
+    // B only opens the same meeting: it asks to join, and A allows it after comparing codes.
+    B.page = await B.context.newPage();
+    const joiningB = join(B, `https://meet.google.com/${MEETING}`);
+    const codeB = await B.page.locator('#meet-enhancer-room-notices [data-waiting] .code').textContent();
+    const request = a.page.locator('#meet-enhancer-room-notices [data-request]');
+    assert.equal(await request.locator('.code').textContent(), codeB, 'A sees the code shown to B');
+    await a.page.waitForTimeout(400); // entrance animation
+    await a.page.screenshot({ path: path.resolve(__dirname, '../../artifacts/extension/canvas-join-request-preview.png') });
+    await B.page.screenshot({ path: path.resolve(__dirname, '../../artifacts/extension/canvas-join-waiting-preview.png') });
+    const tAllow = Date.now();
+    await request.getByRole('button', { name: 'Allow' }).click();
+    const b = await joiningB;
+    await B.page.locator('#meet-enhancer-room-notices [data-notice]').waitFor();
+    await request.waitFor({ state: 'detached' });
+    results.push({ case: 'second participant asks to join from the meeting code; first allows after matching codes', code: codeB, canvasOpenAfterAllowMs: Date.now() - tAllow });
     assert.equal(await a.app.locator('.lc-thumb').count(), 1);
     assert.equal(await b.app.locator('.lc-thumb').count(), 1);
     results.push({ case: 'two empty canvases join without contributing two blank pages', pages: 1 });

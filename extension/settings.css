@@ -1,0 +1,38 @@
+:root { color-scheme: dark; --surface: #202124; --card: #292a2d; --line: #ffffff14; --text: #e8eaed; --muted: #a8adb5; --accent: #a8c7fa; --on-accent: #062e6f; --ok: #81c995; --warn: #fdd663; --bad: #f28b82; }
+* { box-sizing: border-box; }
+body { margin: 0; width: 360px; max-width: 100%; background: var(--surface); color: var(--text); font: 13px/1.5 "Google Sans Text", "Google Sans", Roboto, Arial, sans-serif; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 16px 16px 14px; border-bottom: 1px solid var(--line); }
+.mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; color: #c2e7ff; background: #303d4b; flex: none; }
+.mark svg { width: 22px; height: 22px; }
+h1 { margin: 0; font: 500 15px/20px "Google Sans", Roboto, Arial, sans-serif; }
+.topbar p { margin: 0; font-size: 12px; color: var(--muted); }
+main { padding: 12px; display: grid; gap: 12px; }
+.card { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+h2 { margin: 0 0 10px; font: 500 11px/16px "Google Sans", Roboto, Arial, sans-serif; letter-spacing: .8px; text-transform: uppercase; color: #aeb7c4; }
+label { display: block; margin-bottom: 6px; color: var(--text); }
+input[type="url"] { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #5f6368; border-radius: 8px; background: #1b1c1e; color: var(--text); font: inherit; }
+input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+input[aria-invalid="true"] { border-color: var(--bad); }
+.help { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.error { margin: 6px 0 0; color: var(--bad); font-size: 12px; }
+.check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+.check input { margin: 2px 0 0; accent-color: var(--accent); }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button { height: 36px; padding: 0 16px; border: 1px solid #5f6368; border-radius: 18px; background: transparent; color: var(--accent); font: 500 13px/1 "Google Sans", Roboto, Arial, sans-serif; cursor: pointer; }
+button:hover { background: #a8c7fa14; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+button.primary:hover { background: #b9d3fb; }
+button.link { height: auto; padding: 0; border: 0; border-radius: 0; color: var(--accent); font: inherit; text-decoration: underline; }
+button.link:hover { background: none; }
+button:disabled { opacity: .5; cursor: default; }
+.saved { color: var(--ok); font-size: 12px; }
+.meeting { margin: 0; color: var(--muted); }
+.meeting strong { color: var(--text); font-weight: 500; font-family: "Google Sans Mono", "Roboto Mono", monospace; }
+.state { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.state:empty, .state:has(#state-text:empty) { display: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.state[data-tone="ok"] .dot { background: var(--ok); }
+.state[data-tone="warn"] .dot { background: var(--warn); }
+.state[data-tone="bad"] .dot { background: var(--bad); }
+.code { padding: 0 6px; border-radius: 6px; background: #004a77; color: #c2e7ff; font-family: "Google Sans Mono", "Roboto Mono", monospace; letter-spacing: .1em; }

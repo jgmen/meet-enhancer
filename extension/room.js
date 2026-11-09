@@ -1,6 +1,10 @@
 /* Meeting room: maps the current Meet code to a room on the rooms Worker, keeps this
    instance's credential, and connects automatically. Transport lives in room-transport.js;
-   no UI here.
+   prompts live in room-ui.js.
+
+   Getting in: the first instance in a meeting creates the room. Later ones ask to join
+   (knock) automatically; anyone already in the room approves them, after comparing the
+   4-digit code both see. An invite (link or "<code>.<secret>") skips the approval.
 
      const room = MeetRoom.current();          // room for this tab, once started by content.js
      const invite = await room.inviteLink();   // owner: share with the other participant
@@ -19,23 +23,30 @@
   // Told whenever the tab's connection object is created or dropped (room-bridge.js).
   const connectionListeners = new Set();
   const announce = (connection) => { for (const fn of [...connectionListeners]) { try { fn(connection); } catch (error) { console.error(error); } } };
+  // Told whenever a room's state (or pending request) changes (room-ui.js).
+  const stateListeners = new Set();
+  const announceState = (room) => { for (const fn of [...stateListeners]) { try { fn(room); } catch (error) { console.error(error); } } };
 
   function meetingFromUrl(href = location.href) {
     const url = new URL(href);
     if (url.origin !== 'https://meet.google.com') return null;
-    const segment = url.pathname.split('/').filter(Boolean)[0] || '';
-    return CODE.test(segment) ? segment : null;
+    // The code is not always first: Meet also opens calls as /_meet/<code> (and may add more).
+    return url.pathname.split('/').find((segment) => CODE.test(segment)) ?? null;
   }
 
   function roomError(code, status) { return Object.assign(new Error(code), { code, status }); }
 
   async function settings() {
     const defaults = globalThis.MEET_ROOM_CONFIG || {};
-    const stored = await chrome.storage.local.get(['meetRoomServer', 'meetRoomAutoCreate']);
+    const stored = await chrome.storage.local.get(['meetRoomServer', 'meetRoomAutoCreate', 'meetRoomAutoKnock']);
     const server = String(stored.meetRoomServer ?? defaults.server ?? '').trim().replace(/\/+$/, '');
     let valid = false;
     try { const u = new URL(server); valid = u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)); } catch {}
-    return { server: valid ? server : '', autoCreate: stored.meetRoomAutoCreate ?? defaults.autoCreate ?? false };
+    return {
+      server: valid ? server : '',
+      autoCreate: stored.meetRoomAutoCreate ?? defaults.autoCreate ?? false,
+      autoKnock: stored.meetRoomAutoKnock ?? defaults.autoKnock ?? false,
+    };
   }
 
   class MeetRoom {
@@ -44,9 +55,14 @@
       this.server = server; this.meeting = meeting;
       this.key = `meetRoom:${server}|${meeting}`;
       this.connection = null;
-      this.state = 'idle'; // idle | needs-invite | connecting | connected | closed | error
+      this._state = 'idle'; // idle | needs-invite | waiting-approval | denied | connecting | connected | closed | error
+      this.request = null;  // { requestId, verification, at } while asking to join
+      this.knockSocket = null; this.knockDelay = 2000; this.autoKnock = false;
       this.lastError = null; this.failures = 0; this.retryAt = 0;
     }
+
+    get state() { return this._state; }
+    set state(value) { if (this._state !== value) { this._state = value; announceState(this); } }
 
     async credential() {
       const value = (await chrome.storage.local.get(this.key))[this.key];
@@ -60,7 +76,7 @@
     /** Removes this instance's credential for the meeting and disconnects. */
     async forget() { this.disconnect(); await chrome.storage.local.remove(this.key); }
 
-    async request(action, { body, token } = {}) {
+    async api(action, { body, token } = {}) {
       const path = `/rooms/${this.meeting}${action ? `/${action}` : ''}`;
       let res;
       try {
@@ -80,7 +96,7 @@
 
     /** Creates the meeting's room; this instance becomes its owner. Fails with `room_exists`. */
     async create() {
-      const r = await this.request('');
+      const r = await this.api('');
       await this.save({ participantId: r.participantId, token: r.token, role: r.role, expiresAt: r.expiresAt, invite: r.invite });
       return `${this.meeting}.${r.invite}`;
     }
@@ -92,7 +108,7 @@
       const parsed = parseInvite(invite);
       if (!parsed) throw roomError('invalid_invite');
       if (parsed.meeting !== this.meeting) throw roomError('invite_for_other_meeting');
-      const r = await this.request('join', { body: { invite: parsed.secret } });
+      const r = await this.api('join', { body: { invite: parsed.secret } });
       // Only a successful join replaces the current credential and connection.
       this.disconnect();
       await this.save({ participantId: r.participantId, token: r.token, role: r.role, expiresAt: r.expiresAt });
@@ -116,7 +132,7 @@
     async rotateInvite() {
       const c = await this.credential();
       if (c?.role !== 'owner') throw roomError('owner_only');
-      const r = await this.request('invite', { token: c.token });
+      const r = await this.api('invite', { token: c.token });
       await this.save({ ...c, invite: r.invite });
       return `${this.meeting}.${r.invite}`;
     }
@@ -136,8 +152,13 @@
       this.state = 'connecting';
       connection.on('status', ({ status }) => { if (this.connection === connection) this.state = status === 'open' ? 'connected' : status === 'closed' ? 'closed' : 'connecting'; });
       connection.on('closed', ({ reason }) => {
-        // The server no longer accepts the token (room expired or deleted): drop it.
-        if (reason === 'unauthorized') { void chrome.storage.local.remove(this.key); this.state = 'needs-invite'; }
+        // The server no longer accepts the token (room expired or deleted): drop it and ask again.
+        if (reason === 'unauthorized') {
+          void chrome.storage.local.remove(this.key);
+          this.state = 'needs-invite';
+          if (this.connection === connection) { this.connection = null; announce(null); }
+          if (this.autoKnock) this.knock();
+        }
         log(`room ${this.meeting}: connection closed (${reason})`);
       });
       connection.on('open', ({ self, peers }) => log(`room ${this.meeting}: connected as ${self.role} ${self.participantId}, ${peers.length} peer(s)`));
@@ -146,13 +167,62 @@
       return connection;
     }
 
+    /**
+     * Asks the people already in the room to let this instance in. Resolves nothing: follow
+     * `state` ('waiting-approval' -> 'connecting' | 'denied') and `request.verification`.
+     */
+    knock() {
+      if (this.knockSocket || this.connection) return;
+      const url = `${this.server.replace(/^http/, 'ws')}/rooms/${this.meeting}/ws`;
+      const ws = new WebSocket(url, [MeetRoomTransport.PROTOCOL, 'knock']);
+      let granted = null;
+      const heartbeat = setInterval(() => { try { ws.send('ping'); } catch {} }, 20000);
+      this.knockSocket = ws;
+      this.state = 'waiting-approval';
+      ws.onmessage = (event) => {
+        if (event.data === 'pong') return;
+        let m; try { m = JSON.parse(event.data); } catch { return; }
+        if (m.type === 'knock-pending') { this.knockDelay = 2000; this.request = m.request; announceState(this); log(`room ${this.meeting}: asked to join, code ${m.request.verification}`); }
+        if (m.type === 'approved' && m.token) granted = m;
+      };
+      ws.onclose = async (event) => {
+        clearInterval(heartbeat);
+        if (this.knockSocket !== ws) return; // cancelled or replaced
+        this.knockSocket = null;
+        this.request = null;
+        if (event.code === 4002 && granted) {
+          await this.save({ participantId: granted.participantId, token: granted.token, role: granted.role, expiresAt: granted.expiresAt });
+          log(`room ${this.meeting}: request approved`);
+          this.open().catch((error) => log(`room ${this.meeting}: ${error.code || error.message}`));
+          return;
+        }
+        if (event.code === 4003) { this.state = 'denied'; return; }
+        if (event.code === 4404) { this.state = 'error'; this.retryAt = 0; return; } // room gone: setup creates it
+        // Network trouble or too many waiting requests: ask again later.
+        this.state = 'waiting-approval';
+        this.knockTimer = setTimeout(() => { if (this.state === 'waiting-approval' && !this.knockSocket) this.knock(); }, event.code === 4429 ? 30000 : this.knockDelay);
+        this.knockDelay = Math.min(this.knockDelay * 2, 30000);
+      };
+    }
+
+    /** Withdraws a pending request. */
+    cancelKnock() {
+      clearTimeout(this.knockTimer);
+      const ws = this.knockSocket;
+      this.knockSocket = null; this.request = null;
+      try { ws?.close(1000, 'cancelled'); } catch {}
+      if (this.state === 'waiting-approval') this.state = 'needs-invite';
+    }
+
     disconnect() {
+      this.cancelKnock();
       if (this.connection) { this.connection.close(); this.connection = null; announce(null); }
       if (this.state !== 'needs-invite') this.state = 'idle';
     }
 
     /** Invite from the URL hash, then credential, then (optionally) room creation; then connect. */
-    async auto({ autoCreate, hashInvite }) {
+    async auto({ autoCreate, autoKnock, hashInvite }) {
+      this.autoKnock = autoKnock;
       if (hashInvite) {
         try { return await this.redeem(hashInvite); }
         catch (error) { log(`room ${this.meeting}: invite rejected (${error.code})`); }
@@ -161,6 +231,7 @@
         try { await this.create(); log(`room ${this.meeting}: created; share await MeetRoom.current().inviteLink()`); }
         catch (error) {
           if (error.code !== 'room_exists') throw error;
+          if (autoKnock) { this.knock(); return null; }
           this.state = 'needs-invite';
           log(`room ${this.meeting}: already exists; waiting for an invite`);
           return null;
@@ -196,7 +267,7 @@
   // A failed setup (server unreachable, unexpected response) is retried with backoff by sync().
   async function setup(room, config, hashInvite) {
     try {
-      await room.auto({ autoCreate: config.autoCreate, hashInvite });
+      await room.auto({ autoCreate: config.autoCreate, autoKnock: config.autoKnock, hashInvite });
       room.failures = 0;
     } catch (error) {
       room.lastError = error.code || error.message;
@@ -233,7 +304,7 @@
     };
     const onStorage = (changes, area) => {
       if (area !== 'local') return;
-      if ('meetRoomServer' in changes || 'meetRoomAutoCreate' in changes) { room?.disconnect(); room = null; }
+      if ('meetRoomServer' in changes || 'meetRoomAutoCreate' in changes || 'meetRoomAutoKnock' in changes) { room?.disconnect(); room = null; }
       void sync();
     };
     // Meet is a single-page app: the code can change without a new document.
@@ -256,6 +327,7 @@
   }
 
   function onConnection(fn) { connectionListeners.add(fn); return () => connectionListeners.delete(fn); }
+  function onState(fn) { stateListeners.add(fn); return () => stateListeners.delete(fn); }
 
-  globalThis.MeetRoom = { start, onConnection, current: () => controller?.room ?? null, create: (o) => new MeetRoom(o), meetingFromUrl, parseInvite, settings };
+  globalThis.MeetRoom = { start, onConnection, onState, current: () => controller?.room ?? null, create: (o) => new MeetRoom(o), meetingFromUrl, parseInvite, settings };
 })();

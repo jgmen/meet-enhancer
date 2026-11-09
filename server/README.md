@@ -13,8 +13,8 @@ extensão (content script)                          Cloudflare
 O código da reunião **só nomeia a sala**. Entrar exige um token de participante emitido pelo servidor:
 
 1. **Criar** (`POST /rooms/:code`): a primeira instância cria a sala e vira `owner`. Recebe um token próprio e um **convite** (segredo de 256 bits). Se a sala já existe, responde `409 room_exists`.
-2. **Convidar**: o dono compartilha o convite (`<código>.<segredo>`) ou o link `https://meet.google.com/<código>#mex-invite=…`, por exemplo no chat do Meet.
-3. **Entrar** (`POST /rooms/:code/join` com `{ invite }`): quem tem o convite recebe um token `guest`.
+2. **Pedir para entrar (padrão):** quem chega a uma sala que já existe abre um WebSocket com o subprotocolo `knock`, sem credencial. O servidor sorteia um código de 4 dígitos, mostrado a quem pede e a todos os participantes conectados, inclusive os que se conectarem depois. Na extensão, aparece um aviso no canto inferior esquerdo com **Permitir** e **Recusar**. Qualquer participante decide, e vale a primeira decisão. Ao permitir, o servidor cria um token `guest` e o entrega por esse mesmo socket, então só quem pediu o recebe. O socket fecha com `4002`. Ao recusar, fecha com `4003`. Se quem pediu sair antes, o pedido desaparece para todos. O código serve para conferir na chamada quem está pedindo ("seu código é 4821?"): quem só sabe o código da reunião também consegue pedir, mas aparece com outro número. Ficam no máximo 10 pedidos pendentes por sala; o 11º fecha com `4429`.
+3. **Convite (dispensa a aprovação):** o dono pode compartilhar o convite (`<código>.<segredo>`) ou o link `https://meet.google.com/<código>#mex-invite=…`. Com `POST /rooms/:code/join` e `{ invite }`, quem tem o convite recebe um token `guest` direto. Para desligar o pedido automático e exigir convite, use `autoKnock: false` em `room-config.js` ou `chrome.storage.local.set({ meetRoomAutoKnock: false })`.
 4. **Conectar** (`GET /rooms/:code/ws`): o token vai no subprotocolo `auth.<token>`, nunca na URL. Um token inválido ou expirado fecha a conexão com o código `4401`, e o cliente apaga a credencial.
 
 O servidor guarda apenas hashes SHA-256 de tokens e convites. O `participantId`, o papel e o remetente (`from`) de cada mensagem saem do socket autenticado: campos enviados pelo cliente são descartados. Tokens valem 12 h, renovadas a cada conexão. O dono pode trocar o convite (`POST /rooms/:code/invite`), o que invalida o anterior sem desconectar ninguém. Uma sala vazia por 30 min é apagada, com convite e tokens.
@@ -35,7 +35,9 @@ Cliente → servidor (texto JSON; `"ping"` puro é respondido com `"pong"` pelo 
 { "type": "ack", "id": "a1b3", "to": "<remetente>" }
 ```
 
-Servidor → cliente: `welcome { self, peers, meeting }`, `peer-joined { peer }`, `peer-left { peer }`, `msg { id, from, data, ack, ts }`, `ack { id, from }`, `error { code, id? }`. Fechamentos: `4401` (não autorizado, não reconectar) e `4001` (substituída por outra aba com a mesma credencial).
+Participantes também enviam `{ "type": "approve" | "deny", "id": "<requestId>" }`.
+
+Servidor → cliente: `welcome { self, peers, requests, meeting }`, `knock { request }`, `knock-resolved { requestId, approved, cancelled? }`, `peer-joined { peer }`, `peer-left { peer }`, `msg { id, from, data, ack, ts }`, `ack { id, from }`, `error { code, id? }`. Fechamentos: `4401` (não autorizado, não reconectar) e `4001` (substituída por outra aba com a mesma credencial). Quem pede para entrar recebe `knock-pending { request }` e depois `approved { participantId, token, role, expiresAt }` ou `denied`.
 
 ## Configurar a Cloudflare
 
@@ -61,11 +63,7 @@ npm run dev            # http://127.0.0.1:8787, estado em server/.wrangler/ (ign
 npm test               # sobe um wrangler dev temporário e roda os testes de protocolo
 ```
 
-Para apontar uma instância da extensão para o servidor local sem editar arquivos, abra o service worker da extensão em `chrome://extensions` → **Inspecionar visualizações: service worker** e execute:
-
-```js
-chrome.storage.local.set({ meetRoomServer: 'http://127.0.0.1:8787' })
-```
+Para apontar a extensão para o servidor local, clique no **ícone da extensão** na barra do Chrome, escreva `http://127.0.0.1:8787` em **Rooms server address** (ou clique no link com esse endereço) e clique em **Save**. As abas do Meet reconectam na hora. O botão **Test connection** testa o caminho real, a partir da aba do Meet, e avisa se o Chrome bloqueou o acesso à rede local.
 
 `chrome.storage.local.remove('meetRoomServer')` volta ao valor de [room-config.js](../extension/room-config.js), que vem vazio. Vazio desativa o tempo real: nenhuma requisição sai da extensão.
 
@@ -83,12 +81,10 @@ Depois, coloque esse endereço em `server` de [extension/room-config.js](../exte
 
 Use dois perfis do Chrome, ou Chrome e Chromium, porque cada perfil é uma instância com credencial própria.
 
-1. Nos dois, carregue [extension/](../extension/) em `chrome://extensions` (modo do desenvolvedor → **Carregar sem compactação**) e configure o servidor (`room-config.js` ou `meetRoomServer`, como acima).
-2. **Navegador A:** entre na reunião. A extensão cria a sala e conecta como `owner`. No DevTools da aba, escolha o contexto **Meet Enhancer** no seletor do console (canto superior esquerdo) e execute:
-   ```js
-   await MeetRoom.current().inviteLink()
-   ```
-3. **Navegador B:** abra esse link. O Meet abre a mesma reunião, a extensão resgata o convite, remove-o da barra de endereços e conecta. Alternativa: na aba já aberta, `await MeetRoom.current().join('<convite ou link>')`.
+1. Nos dois, carregue [extension/](../extension/) em `chrome://extensions` (modo do desenvolvedor → **Carregar sem compactação**) e configure o servidor pelo ícone da extensão, como acima.
+2. **Navegador A:** entre na reunião. A extensão cria a sala e conecta como `owner`.
+3. **Navegador B:** entre na mesma reunião. Aparece **"Asking to edit the shared Canvas"**, com um código de 4 dígitos. Em A, aparece **"Someone wants to edit the shared Canvas"** com o mesmo código: confira e clique em **Allow**. B conecta, e o Canvas passa a sincronizar.
+   Pelo convite, sem aprovação: no DevTools de A, contexto **Meet Enhancer**, rode `await MeetRoom.current().inviteLink()` e abra o link em B (ou `await MeetRoom.current().join('<link>')` na aba de B).
 4. Troque mensagens. Em B (contexto Meet Enhancer):
    ```js
    const c = MeetRoom.current().connection;

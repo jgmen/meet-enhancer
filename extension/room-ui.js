@@ -1,0 +1,112 @@
+/* Prompts for the shared Canvas, bottom-left like Meet's own notices:
+   - to people in the room: "Someone wants to edit the shared Canvas · code 4821 · Deny / Allow"
+   - to the person asking: their code while waiting, then approved or declined.
+   Isolated in Shadow DOM and built without HTML parsing (Meet enforces Trusted Types). */
+(() => {
+  'use strict';
+  const CSS = `
+    :host { all: initial; }
+    .stack { position: fixed; z-index: 2147483000; left: 16px; bottom: 96px; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 32px)); }
+    .card { box-sizing: border-box; padding: 16px 16px 10px; border-radius: 16px; background: #2d2e31; color: #e3e3e3; box-shadow: 0 4px 8px 3px #00000026, 0 1px 3px #0000004d;
+      font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; letter-spacing: .01em; animation: enter 200ms cubic-bezier(0.4,0,0.2,1); }
+    .title { margin: 0 0 4px; font: 500 16px/24px "Google Sans",Roboto,Arial,sans-serif; color: #e3e3e3; }
+    .text { margin: 0; color: #c4c7c5; }
+    .code { display: inline-block; margin-left: 2px; padding: 0 8px; border-radius: 8px; background: #004a77; color: #c2e7ff; font: 500 15px/24px "Google Sans Mono","Roboto Mono",monospace; letter-spacing: .12em; }
+    .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    button { all: unset; box-sizing: border-box; cursor: pointer; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; color: #a8c7fa; }
+    button:hover { background: #a8c7fa14; }
+    button:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
+    button.primary { background: #a8c7fa; color: #062e6f; }
+    button.primary:hover { background: #b9d3fb; }
+    @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
+    @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+  `;
+
+  function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key === 'class') node.className = value;
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value);
+    }
+    node.append(...children);
+    return node;
+  }
+
+  function start() {
+    const host = el('div', { id: 'meet-enhancer-room-notices' });
+    const shadow = host.attachShadow({ mode: 'open' });
+    const style = document.createElement('style'); style.textContent = CSS;
+    const stack = el('div', { class: 'stack', role: 'region', 'aria-label': 'Shared Canvas', 'aria-live': 'polite' });
+    shadow.append(style, stack);
+
+    let room = null, lastState = null, connection = null, requests = [], hiddenWaiting = false, notice = null, noticeTimer = 0, offConnection = () => {};
+    const busy = new Set(); // requests being answered
+
+    function mount() { if (!host.isConnected) (document.body || document.documentElement).append(host); }
+
+    function render() {
+      const cards = [];
+      for (const r of requests) {
+        const decide = (approve) => {
+          busy.add(r.requestId);
+          try { approve ? connection.approve(r.requestId) : connection.deny(r.requestId); }
+          catch { busy.delete(r.requestId); }
+          render();
+        };
+        const waiting = busy.has(r.requestId);
+        cards.push(el('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Request to edit the shared Canvas', 'data-request': r.requestId },
+          el('p', { class: 'title' }, 'Someone wants to edit the shared Canvas'),
+          el('p', { class: 'text' }, 'Their code is ', el('span', { class: 'code' }, r.verification), '. Allow only if it matches the code on their screen.'),
+          el('div', { class: 'actions' },
+            el('button', { type: 'button', onclick: () => decide(false), ...(waiting ? { disabled: '' } : {}) }, 'Deny'),
+            el('button', { type: 'button', class: 'primary', onclick: () => decide(true), ...(waiting ? { disabled: '' } : {}) }, 'Allow'))));
+      }
+      if (room?.state === 'waiting-approval' && room.request && !hiddenWaiting) {
+        cards.push(el('div', { class: 'card', 'data-waiting': '' },
+          el('p', { class: 'title' }, 'Asking to edit the shared Canvas'),
+          el('p', { class: 'text' }, 'Your code is ', el('span', { class: 'code' }, room.request.verification), '. People already in this meeting’s Canvas will be asked to let you in.'),
+          el('div', { class: 'actions' }, el('button', { type: 'button', onclick: () => { hiddenWaiting = true; render(); } }, 'Hide'))));
+      }
+      if (room?.state === 'denied') {
+        cards.push(el('div', { class: 'card', 'data-denied': '' },
+          el('p', { class: 'title' }, 'Request declined'),
+          el('p', { class: 'text' }, 'You can’t edit the shared Canvas of this meeting yet.'),
+          el('div', { class: 'actions' },
+            el('button', { type: 'button', onclick: () => { room.state = 'needs-invite'; } }, 'Dismiss'),
+            el('button', { type: 'button', class: 'primary', onclick: () => { hiddenWaiting = false; room.knock(); } }, 'Ask again'))));
+      }
+      if (notice) cards.push(el('div', { class: 'card', 'data-notice': '' }, el('p', { class: 'text' }, notice)));
+      stack.replaceChildren(...cards);
+      if (cards.length) mount(); else host.remove();
+    }
+
+    function flash(text) {
+      notice = text; clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { notice = null; render(); }, 5000);
+    }
+
+    const offState = MeetRoom.onState((r) => {
+      const was = room === r ? lastState : null;
+      room = r; lastState = r.state;
+      if (was === 'waiting-approval' && (r.state === 'connecting' || r.state === 'connected')) flash('You can now edit the shared Canvas.');
+      if (r.state !== 'waiting-approval') hiddenWaiting = false;
+      render();
+    });
+
+    const offConn = MeetRoom.onConnection((c) => {
+      offConnection();
+      connection = c; requests = c ? [...c.requests.values()] : [];
+      busy.clear();
+      offConnection = c ? c.on('requests', (list) => { requests = list; for (const id of [...busy]) if (!list.some((r) => r.requestId === id)) busy.delete(id); render(); }) : () => {};
+      if (c) room = MeetRoom.current() ?? room;
+      render();
+    });
+
+    return {
+      stop() { offState(); offConn(); offConnection(); clearTimeout(noticeTimer); host.remove(); },
+    };
+  }
+
+  globalThis.MeetRoomUI = { start };
+})();

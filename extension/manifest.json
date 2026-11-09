@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Enhancer",
-  "version": "0.20.0",
+  "version": "0.22.0",
   "description": "A window for Google Meet: docked on the right or left side, floating, or expanded over the stage with native thumbnails.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -13,11 +13,16 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open Meet Enhancer side panel",
+    "default_title": "Meet Enhancer settings",
+    "default_popup": "settings.html",
     "default_icon": {
       "16": "assets/icon-16.png",
       "32": "assets/icon-32.png"
     }
+  },
+  "options_ui": {
+    "page": "settings.html",
+    "open_in_tab": false
   },
   "side_panel": {
     "default_path": "panel.html"
@@ -37,6 +42,7 @@
         "room-transport.js",
         "room.js",
         "room-bridge.js",
+        "room-ui.js",
         "content.js"
       ],
       "run_at": "document_idle"

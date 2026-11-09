@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Meet Enhancer settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M15 4v16" stroke="currentColor" stroke-width="1.7"/></svg></span>
+    <div><h1>Meet Enhancer</h1><p>Shared Canvas settings</p></div>
+  </header>
+
+  <main>
+    <form id="settings" class="card" novalidate>
+      <h2>Server</h2>
+      <label for="server">Rooms server address</label>
+      <input id="server" name="server" type="url" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://meet-enhancer-rooms.you.workers.dev" aria-describedby="server-help server-error">
+      <p id="server-help" class="help">Your Cloudflare Worker, or <button type="button" class="link" id="use-local">http://127.0.0.1:8787</button> for local tests. Leave empty to turn sharing off.</p>
+      <p id="server-error" class="error" hidden></p>
+      <label class="check"><input id="auto-knock" type="checkbox"> <span>Ask to join automatically when the meeting already has a shared Canvas</span></label>
+      <div class="row"><button type="submit" class="primary">Save</button><span id="saved" class="saved" role="status"></span></div>
+    </form>
+
+    <section class="card" aria-labelledby="meeting-title">
+      <h2 id="meeting-title">This meeting</h2>
+      <p id="meeting" class="meeting">Open a Google Meet meeting in this tab to see its status.</p>
+      <p id="state" class="state" role="status"><span class="dot" aria-hidden="true"></span><span id="state-text"></span></p>
+      <div class="row" id="meeting-actions" hidden>
+        <button type="button" id="test">Test connection</button>
+        <button type="button" id="invite" hidden>Copy invite link</button>
+      </div>
+      <p id="result" class="help" role="status"></p>
+    </section>
+  </main>
+  <script src="room-config.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.20.0
+# Meet Enhancer — versão 0.22.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -74,3 +74,6 @@ connection.peers; connection.self; connection.status;          // 'open' | 'reco
 
 Versão 0.20.0: o Canvas é compartilhado entre os participantes da sala: texto (com edição simultânea), páginas e quadros do Excalidraw. [room-bridge.js](room-bridge.js) entrega a sala ao iframe do Canvas por `chrome.tabs.connect`, aceitando só páginas da extensão. O documento é Yjs e é salvo por reunião. Detalhes em [../canvas-clone/README.md](../canvas-clone/README.md). Frames da sala passam a ter até 64 KiB e 60 mensagens/s.
 
+Versão 0.21.0: entrar no Canvas compartilhado não precisa mais de link. Quem chega a uma reunião cuja sala já existe pede para entrar sozinho; quem já está conectado vê um aviso com **Allow** e **Deny** e um código de 4 dígitos, que também aparece na tela de quem pediu, para conferir na chamada. Os avisos estão em [room-ui.js](room-ui.js). O convite (link ou `<código>.<segredo>`) continua entrando sem aprovação; `autoKnock: false` em [room-config.js](room-config.js) volta a exigir convite.
+
+Versão 0.22.0: o ícone da extensão abre as configurações ([settings.html](settings.html)): endereço do servidor de salas, pedido automático de entrada, estado da sala na aba do Meet, **Test connection** (feito a partir da aba do Meet) e **Copy invite link** para o dono. A mesma página fica em *Detalhes → Opções da extensão*. O painel lateral do navegador continua abrindo pelo botão na página do Meet.
