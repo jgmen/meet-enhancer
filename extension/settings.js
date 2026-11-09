@@ -18,9 +18,10 @@ function normalize(value) {
 }
 
 async function load() {
-  const stored = await chrome.storage.local.get(['meetRoomServer', 'meetRoomAutoKnock']);
+  const stored = await chrome.storage.local.get(['meetRoomServer', 'meetRoomAutoKnock', 'meetFollowCanvas']);
   $('server').value = stored.meetRoomServer ?? defaults.server ?? '';
   $('auto-knock').checked = stored.meetRoomAutoKnock ?? defaults.autoKnock ?? true;
+  $('follow').checked = stored.meetFollowCanvas ?? true;
 }
 
 $('use-local').addEventListener('click', () => { $('server').value = LOCAL; $('server').focus(); });
@@ -34,7 +35,7 @@ $('settings').addEventListener('submit', async (event) => {
   if (error) { $('server').focus(); return; }
   $('server').value = server;
   // Open Meet tabs pick this up at once and reconnect (room.js watches these keys).
-  await chrome.storage.local.set({ meetRoomServer: server, meetRoomAutoKnock: $('auto-knock').checked });
+  await chrome.storage.local.set({ meetRoomServer: server, meetRoomAutoKnock: $('auto-knock').checked, meetFollowCanvas: $('follow').checked });
   $('saved').textContent = server ? 'Saved. Meet tabs reconnect now.' : 'Saved. Sharing is off.';
   setTimeout(() => { $('saved').textContent = ''; }, 4000);
   void refresh();

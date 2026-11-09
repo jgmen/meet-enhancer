@@ -104,6 +104,8 @@
     });
 
     return {
+      /** A short notice in the same place as the prompts. */
+      notify(text) { flash(text); render(); },
       stop() { offState(); offConn(); offConnection(); clearTimeout(noticeTimer); host.remove(); },
     };
   }

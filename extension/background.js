@@ -14,7 +14,7 @@ async function initialize() {
   // Installing into an already open call must not force a meeting reload.
   const tabs = await chrome.tabs.query({ url:'https://meet.google.com/*' });
   await Promise.allSettled(tabs.map((tab) => chrome.scripting.executeScript({
-    target:{ tabId:tab.id }, files:['layout.js','presentation-layout.js','meeting-sidebar.js','meet-window.js','ui.js','room-config.js','room-transport.js','room.js','room-bridge.js','room-ui.js','content.js'], world:'ISOLATED',
+    target:{ tabId:tab.id }, files:['layout.js','presentation-layout.js','meeting-sidebar.js','meet-window.js','ui.js','room-config.js','room-transport.js','room.js','room-bridge.js','room-ui.js','canvas-follow.js','content.js'], world:'ISOLATED',
   })));
 }
 chrome.runtime.onInstalled.addListener(() => { void initialize().catch(() => {}); });

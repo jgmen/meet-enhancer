@@ -8,6 +8,8 @@ export type ChannelEvent =
   | { type: 'peer-joined'; peer: string }
   | { type: 'peer-left'; peer: string }
   | { type: 'message'; from: string; body: unknown }
+  /** A note from this tab's content script (not from the room), e.g. whom to follow. */
+  | { type: 'local'; body: unknown }
 
 export interface RoomChannel {
   /** Sends to every peer, or to one. Dropped while the room is not connected. */

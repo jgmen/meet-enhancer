@@ -1,12 +1,12 @@
 (() => {
   'use strict';
   const KEY = '__meetEnhancerSupportController';
-  const VERSION = '0.28.0';
+  const VERSION = '0.29.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
   let ready = false;
-  let room = null, bridge = null, roomUI = null;
+  let room = null, bridge = null, roomUI = null, follow = null;
   // The canvas app (built from canvas-clone) runs in an extension page; an iframe keeps it
   // isolated from Meet's Trusted Types policy and styles.
   const canvas = document.createElement('iframe');
@@ -28,7 +28,7 @@
     onOpenNative:openNative,
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-    onDestroy() { clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
+    onDestroy() { clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
   });
   mainWindow.body.style.padding = '0';
   // Realtime room for this meeting (room.js); inactive until a rooms server is configured.
@@ -37,6 +37,8 @@
   bridge = MeetRoomBridge.start();
   // Join requests and approvals for the shared Canvas (room-ui.js).
   roomUI = MeetRoomUI.start();
+  // Opening/closing the Canvas is mirrored for the others in the room (canvas-follow.js).
+  follow = MeetCanvasFollow.start({ window:mainWindow, bridge, notify:(text) => roomUI.notify(text) });
   // Load the app on first open so joining a call stays light; notes are kept per meeting code.
   mainWindow.on('open', () => {
     if (canvas.src) return;
@@ -115,6 +117,6 @@
   window.addEventListener('pageshow', onPageShow);
   // Bound now: a later injection replaces the MeetUI global with a module that does not know these windows.
   const destroyAll = MeetUI.destroyAll;
-  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
+  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
   void connect();
 })();

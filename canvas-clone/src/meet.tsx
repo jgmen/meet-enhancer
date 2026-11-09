@@ -4,7 +4,7 @@
 // Excalidraw fetches its fonts at runtime; serve them from the extension instead of its CDN.
 // The path must be absolute: a relative one is resolved against the extension root.
 ;(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = new URL('./', location.href).href
-import { StrictMode, useEffect, useState } from 'react'
+import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Y from 'yjs'
 import './index.css'
@@ -15,6 +15,7 @@ import { connectRoomChannel } from './sync/room-channel'
 import { syncDoc } from './sync/provider'
 import { Presence, colorFor } from './sync/presence'
 import { syncAwareness } from './sync/awareness'
+import { followPages } from './sync/follow'
 import type { Awareness } from 'y-protocols/awareness'
 
 type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
@@ -77,6 +78,11 @@ function MeetCanvas() {
   const [presence, setPresence] = useState<Presence | undefined>(undefined)
   const [awareness, setAwareness] = useState<Awareness | undefined>(undefined)
   const [me, setMe] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
+  // Active page, controlled here so it can follow another participant's (sync/follow.ts).
+  const [active, setActive] = useState<string | undefined>(undefined)
+  const activeRef = useRef<string | undefined>(undefined)
+  activeRef.current = active
+  const pagesFollow = useRef<ReturnType<typeof followPages> | null>(null)
   useEffect(() => {
     let alive = true, cleanup = () => {}
     void load().then((c) => {
@@ -85,9 +91,14 @@ function MeetCanvas() {
       const channel = connectRoomChannel('canvas')
       const sync = channel ? syncDoc(c.doc, channel) : null
       const live = channel ? new Presence(channel) : undefined
-      // The name on this participant's cursor, from the settings popup.
+      const following = channel ? followPages(channel, {
+        // Before any change, LessonCanvas shows the last page.
+        current: () => activeRef.current ?? c.pages().at(-1)?.id ?? null,
+        show: (page) => setActive(page),
+      }) : null
+      pagesFollow.current = following
       const carets = channel ? syncAwareness(c.doc, channel) : null
-      // This participant's id (room-assigned) sets its color; the name comes from the settings.
+      // This participant's id (room-assigned) sets its color; the name is the Google account's.
       const offSelf = channel?.on((event) => { if (event.type === 'state' && event.self) setMe((m) => (m.id === event.self ? m : { ...m, id: event.self })) })
       const setName = (value: unknown) => {
         const name = typeof value === 'string' ? value.trim() : ''
@@ -97,7 +108,7 @@ function MeetCanvas() {
       void read(ACCOUNT_KEY).then(setName)
       const onStorage = (changes: Record<string, { newValue?: unknown }>, where: string) => { if (where === 'local' && ACCOUNT_KEY in changes) setName(changes[ACCOUNT_KEY].newValue) }
       storage?.onChanged.addListener(onStorage)
-      cleanup = () => { storage?.onChanged.removeListener(onStorage); offSelf?.(); carets?.destroy(); live?.destroy(); sync?.destroy(); channel?.close(); stopSaving() }
+      cleanup = () => { storage?.onChanged.removeListener(onStorage); offSelf?.(); following?.destroy(); carets?.destroy(); live?.destroy(); sync?.destroy(); channel?.close(); stopSaving() }
       setPresence(live)
       setAwareness(carets?.awareness)
       ;(window as unknown as { __canvasCollab?: CanvasCollab }).__canvasCollab = c // for tests and debugging
@@ -110,7 +121,8 @@ function MeetCanvas() {
     name: me.name.trim() || (me.id ? `Participant ${me.id.slice(0, 4)}` : 'Participant'),
     color: me.id ? colorFor(me.id).stroke : '#4285f4',
   }
-  return <LessonCanvas collab={collab} presence={presence} awareness={awareness} caretUser={caretUser} placeholder={PLACEHOLDER} />
+  return <LessonCanvas collab={collab} presence={presence} awareness={awareness} caretUser={caretUser} placeholder={PLACEHOLDER}
+    activePageId={active} onActivePageChange={(id) => { setActive(id); pagesFollow.current?.moved(id) }} />
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><MeetCanvas /></StrictMode>)

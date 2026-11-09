@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.28.0
+# Meet Enhancer — versão 0.29.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -91,4 +91,6 @@ Versão 0.27.0: o quadro usa a mesma barra de ferramentas das páginas de texto 
 Na mesma versão, os controles próprios do Excalidraw também seguem o estilo Google do Canvas: botões redondos no painel de estilo com seleção azul, cores em círculos, menu e ajuda como botões redondos com contorno, "Library" e zoom como pílulas.
 
 Versão 0.28.0: uma entrada só para o Canvas, o botão na barra do Meet ao lado do chat, com o ícone Material Symbols *stylus_note*. Saíram o botão flutuante e o atalho do canto inferior esquerdo; a lateral esquerda continua no menu da janela. O Canvas abre em **Meeting full screen**; o botão minimiza quando aberto e reabre no último layout usado. Ele fica aceso enquanto a janela está aberta, em qualquer modo.
+
+Versão 0.29.0: seguir quem abriu o Canvas. Quando um participante abre o Canvas pelo botão, ele abre para os outros conectados (em tela cheia, com um aviso), e eles acompanham a página em que essa pessoa está. Quando ela fecha, o Canvas de quem só estava acompanhando fecha também. Quem muda de página por conta própria para de acompanhar, e um Canvas que a pessoa abriu sozinha nunca é fechado pelos outros. Dá para desligar em *Open the Canvas when another participant opens it* nas configurações. Arquivos: [canvas-follow.js](canvas-follow.js) (abrir/fechar, canal `ui` da sala) e [follow.ts](../canvas-clone/src/sync/follow.ts) (página).
 

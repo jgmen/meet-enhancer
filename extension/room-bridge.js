@@ -9,6 +9,7 @@
 
   function start() {
     const ports = new Set();
+    const sticky = new Map(); // channel -> last local note, replayed to frames that connect later
     let connection = null, unsubscribe = [];
     const post = (entry, message) => { try { entry.port.postMessage(message); } catch {} };
     const state = () => ({
@@ -51,12 +52,18 @@
       });
       port.onDisconnect.addListener(() => ports.delete(entry));
       post(entry, state());
+      if (sticky.has(channel)) post(entry, { type: 'local', body: sticky.get(channel) });
     };
 
     const offConnection = MeetRoom.onConnection(attach);
     attach(MeetRoom.current()?.connection ?? null);
     chrome.runtime.onConnect.addListener(onConnect);
     return {
+      /** A note from this tab (not the room) to the frames of a channel; the latest is kept for late frames. */
+      notify(channel, body) {
+        sticky.set(channel, body);
+        for (const entry of ports) if (entry.channel === channel) post(entry, { type: 'local', body });
+      },
       stop() {
         offConnection(); attach(null);
         try { chrome.runtime.onConnect.removeListener(onConnect); } catch {}
