@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Enhancer",
-  "version": "0.22.0",
+  "version": "0.25.0",
   "description": "A window for Google Meet: docked on the right or left side, floating, or expanded over the stage with native thumbnails.",
   "minimum_chrome_version": "116",
   "permissions": [

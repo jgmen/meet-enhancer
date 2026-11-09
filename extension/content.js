@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const KEY = '__meetEnhancerSupportController';
-  const VERSION = '0.22.0';
+  const VERSION = '0.25.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
@@ -23,7 +23,7 @@
     onOpenNative:openNative,
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-    onDestroy() { window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
+    onDestroy() { clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
   });
   mainWindow.body.style.padding = '0';
   // Realtime room for this meeting (room.js); inactive until a rooms server is configured.
@@ -89,11 +89,27 @@
     }
   }
   chrome.runtime.onMessage.addListener(onSettingsMessage);
+
+  // The name on this participant's Canvas cursor: the Google account name, read from Meet's
+  // account button ("Google Account: Name (email)"). Only the name is kept, never the email.
+  const ACCOUNT_LABEL = /^\s*(?:Google Account|Conta do Google|Cuenta de Google)\s*:\s*([^(\n]+?)\s*(?:\(|\n|$)/i;
+  let accountName = null;
+  function readAccountName() {
+    for (const el of document.querySelectorAll('[aria-label*="Google Account" i],[aria-label*="Conta do Google" i],[aria-label*="Cuenta de Google" i]')) {
+      const name = el.getAttribute('aria-label').match(ACCOUNT_LABEL)?.[1]?.trim();
+      if (!name || name.includes('@') || name.length > 60) continue;
+      if (name !== accountName) { accountName = name; void chrome.storage.local.set({ meetAccountName: name }).catch(() => {}); }
+      return;
+    }
+  }
+  readAccountName();
+  // The bar is shown before joining and may be gone in the call: look again for a while.
+  const accountTimer = setInterval(readAccountName, 5000);
   // On BFCache restore, pageshow re-registers the tab without retaining call state.
   function onPageShow() { mainWindow.schedule(); void connect(); }
   window.addEventListener('pageshow', onPageShow);
   // Bound now: a later injection replaces the MeetUI global with a module that does not know these windows.
   const destroyAll = MeetUI.destroyAll;
-  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { chrome.runtime.onMessage.removeListener(onSettingsMessage); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
+  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
   void connect();
 })();

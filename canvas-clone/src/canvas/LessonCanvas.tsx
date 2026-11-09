@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import Collaboration from '@tiptap/extension-collaboration'
+import CollaborationCaret from '@tiptap/extension-collaboration-caret'
+import type { Awareness } from 'y-protocols/awareness'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Icon } from './icons'
 import 'katex/dist/katex.min.css'
@@ -14,6 +16,7 @@ import { Popover } from './Popover'
 import { FormulaDialog, RateDialog } from './Dialogs'
 import { DEFAULT_PLACEHOLDER } from './constants'
 import { useCollabPages, type CanvasCollab } from './collab'
+import type { Presence } from '../sync/presence'
 import type { CanvasPage, CanvasPerson, WhiteboardScene } from './types'
 
 const Whiteboard = lazy(() => import('./Whiteboard'))
@@ -49,6 +52,12 @@ export interface LessonCanvasProps {
    * edits from other people; `pages`, `defaultPages` and `onPagesChange` are ignored.
    */
   collab?: CanvasCollab
+  /** Live cursors of other participants on shared whiteboards (needs `collab`). */
+  presence?: Presence
+  /** Carets and selections of other participants on shared text pages (needs `collab`). */
+  awareness?: Awareness
+  /** Name and color on this participant's caret. */
+  caretUser?: { name: string; color: string }
 
   placeholder?: string
   editable?: boolean
@@ -66,7 +75,7 @@ export function LessonCanvas({
   onHome, joinLessonLabel = 'Join lesson', joinLessonDisabled = true, onJoinLesson,
   onUploadPdf, uploadMedia = readAsDataUrl,
   showRating, onRate,
-  collab, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
+  collab, presence, awareness, caretUser, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
 }: LessonCanvasProps) {
   // ----- pages (controlled or uncontrolled) -----
   const [innerPages, setInnerPages] = useState<CanvasPage[]>(() => defaultPages?.length ? defaultPages : [{ id: uid(), content: null }])
@@ -98,9 +107,15 @@ export function LessonCanvas({
   // Behind a whiteboard the (hidden) editor keeps ProseMirror's history: the toolbar renders once
   // with the previous editor when switching to a text page, and needs undo/redo to exist.
   const localExtensions = useMemo(() => (collab ? buildExtensions({ placeholder, onEditMath: (n, p, k) => editMath.current(n, p, k) }) : extensions), [collab, extensions, placeholder])
+  // Read when an editor is created; later name changes go through updateUser (below).
+  const caretUserRef = useRef(caretUser); caretUserRef.current = caretUser
   const editorExtensions = useMemo(() => (collab
-    ? whiteboard ? localExtensions : [...extensions, Collaboration.configure({ fragment: collab.text(active.id) })]
-    : extensions), [extensions, localExtensions, collab, whiteboard, active.id])
+    ? whiteboard ? localExtensions : [
+      ...extensions,
+      Collaboration.configure({ fragment: collab.text(active.id) }),
+      ...(awareness ? [CollaborationCaret.configure({ provider: { awareness }, user: caretUserRef.current ?? { name: 'Participant', color: '#4285f4' } })] : []),
+    ]
+    : extensions), [extensions, localExtensions, collab, whiteboard, active.id, awareness])
 
   // One editor instance per page: undo/redo history is isolated per page.
   const currentIdRef = useRef(active.id)
@@ -124,6 +139,9 @@ export function LessonCanvas({
 
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __lcEditor?: unknown }).__lcEditor = editor }, [editor])
   useEffect(() => { editor?.setEditable(editable) }, [editor, editable])
+  useEffect(() => {
+    if (caretUser && editor && !editor.isDestroyed && editor.extensionManager.extensions.some((e) => e.name === 'collaborationCaret')) editor.commands.updateUser(caretUser)
+  }, [editor, caretUser?.name, caretUser?.color])
 
   // ----- actions -----
   const addPage = (kind: 'text' | 'whiteboard' = 'text') => {
@@ -206,7 +224,7 @@ export function LessonCanvas({
           {whiteboard ? (
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
               {collab
-                ? <Whiteboard key={active.id} board={collab.board(active.id)} />
+                ? <Whiteboard key={active.id} board={collab.board(active.id)} pageId={active.id} presence={presence} />
                 : <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />}
             </Suspense>
           ) : (

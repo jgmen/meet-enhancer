@@ -13,9 +13,15 @@ import { CanvasCollab } from './canvas/collab'
 import { buildExtensions } from './canvas/extensions'
 import { connectRoomChannel } from './sync/room-channel'
 import { syncDoc } from './sync/provider'
+import { Presence, colorFor } from './sync/presence'
+import { syncAwareness } from './sync/awareness'
+import type { Awareness } from 'y-protocols/awareness'
 
 type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
-const area = (globalThis as { chrome?: { storage?: { local?: StorageArea } } }).chrome?.storage?.local
+type StorageEvents = { onChanged: { addListener(fn: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void; removeListener(fn: unknown): void } }
+const storage = (globalThis as { chrome?: { storage?: { local?: StorageArea } & StorageEvents } }).chrome?.storage
+const area = storage?.local
+const ACCOUNT_KEY = 'meetAccountName' // Google account name, read from Meet's account button (content.js)
 
 const meeting = new URLSearchParams(location.search).get('meeting') || 'default'
 const PAGES_KEY = `canvas:${meeting}`    // plain JSON pages: format up to 0.18, kept as a readable backup
@@ -68,6 +74,9 @@ function persist(collab: CanvasCollab) {
 
 function MeetCanvas() {
   const [collab, setCollab] = useState<CanvasCollab | null>(null)
+  const [presence, setPresence] = useState<Presence | undefined>(undefined)
+  const [awareness, setAwareness] = useState<Awareness | undefined>(undefined)
+  const [me, setMe] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
   useEffect(() => {
     let alive = true, cleanup = () => {}
     void load().then((c) => {
@@ -75,14 +84,33 @@ function MeetCanvas() {
       const stopSaving = persist(c)
       const channel = connectRoomChannel('canvas')
       const sync = channel ? syncDoc(c.doc, channel) : null
-      cleanup = () => { sync?.destroy(); channel?.close(); stopSaving() }
+      const live = channel ? new Presence(channel) : undefined
+      // The name on this participant's cursor, from the settings popup.
+      const carets = channel ? syncAwareness(c.doc, channel) : null
+      // This participant's id (room-assigned) sets its color; the name comes from the settings.
+      const offSelf = channel?.on((event) => { if (event.type === 'state' && event.self) setMe((m) => (m.id === event.self ? m : { ...m, id: event.self })) })
+      const setName = (value: unknown) => {
+        const name = typeof value === 'string' ? value.trim() : ''
+        if (live) live.name = name
+        setMe((m) => ({ ...m, name }))
+      }
+      void read(ACCOUNT_KEY).then(setName)
+      const onStorage = (changes: Record<string, { newValue?: unknown }>, where: string) => { if (where === 'local' && ACCOUNT_KEY in changes) setName(changes[ACCOUNT_KEY].newValue) }
+      storage?.onChanged.addListener(onStorage)
+      cleanup = () => { storage?.onChanged.removeListener(onStorage); offSelf?.(); carets?.destroy(); live?.destroy(); sync?.destroy(); channel?.close(); stopSaving() }
+      setPresence(live)
+      setAwareness(carets?.awareness)
       ;(window as unknown as { __canvasCollab?: CanvasCollab }).__canvasCollab = c // for tests and debugging
       setCollab(c)
     })
     return () => { alive = false; cleanup() }
   }, [])
   if (!collab) return null
-  return <LessonCanvas collab={collab} placeholder={PLACEHOLDER} />
+  const caretUser = {
+    name: me.name.trim() || (me.id ? `Participant ${me.id.slice(0, 4)}` : 'Participant'),
+    color: me.id ? colorFor(me.id).stroke : '#4285f4',
+  }
+  return <LessonCanvas collab={collab} presence={presence} awareness={awareness} caretUser={caretUser} placeholder={PLACEHOLDER} />
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><MeetCanvas /></StrictMode>)

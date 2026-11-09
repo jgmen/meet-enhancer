@@ -2,18 +2,22 @@
 // With `board`, the scene lives in the shared Yjs document; otherwise in `scene`/`onChange`.
 import { useEffect, useRef, useState } from 'react'
 import { CaptureUpdateAction, Excalidraw, getSceneVersion, reconcileElements, restoreElements } from '@excalidraw/excalidraw'
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type { Collaborator, ExcalidrawImperativeAPI, SocketId } from '@excalidraw/excalidraw/types'
 import '@excalidraw/excalidraw/index.css'
 import { LOCAL_ORIGIN, type BoardDoc, type ExcalidrawLike } from './collab'
 import type { WhiteboardScene } from './types'
+import type { Presence } from '../sync/presence'
 
 type Elements = Parameters<typeof getSceneVersion>[0]
 type Remote = Parameters<typeof reconcileElements>[1]
 type Files = Parameters<ExcalidrawImperativeAPI['addFiles']>[0]
 const UI = { canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: false } } as const
 
-export default function Whiteboard({ scene, onChange, board }: { scene?: WhiteboardScene | null; onChange?: (scene: WhiteboardScene) => void; board?: BoardDoc }) {
-  return board ? <SharedWhiteboard board={board} /> : <LocalWhiteboard scene={scene} onChange={onChange ?? (() => {})} />
+export default function Whiteboard({ scene, onChange, board, pageId, presence }: {
+  scene?: WhiteboardScene | null; onChange?: (scene: WhiteboardScene) => void
+  board?: BoardDoc; pageId?: string; presence?: Presence
+}) {
+  return board ? <SharedWhiteboard board={board} pageId={pageId ?? ''} presence={presence} /> : <LocalWhiteboard scene={scene} onChange={onChange ?? (() => {})} />
 }
 
 function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; onChange: (scene: WhiteboardScene) => void }) {
@@ -49,8 +53,30 @@ function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; 
 // Excalidraw's own rule: the higher version wins; on a tie, the lower versionNonce.
 const beats = (a: ExcalidrawLike, b: ExcalidrawLike) => a.version > b.version || (a.version === b.version && a.versionNonce < b.versionNonce)
 
-function SharedWhiteboard({ board }: { board: BoardDoc }) {
+function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId: string; presence?: Presence }) {
   const api = useRef<ExcalidrawImperativeAPI | null>(null)
+  const [collaborating, setCollaborating] = useState(false)
+
+  // Live cursors of the people on this same board, drawn by Excalidraw itself (collaborators).
+  const showPeers = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!presence) return
+    let frame = 0, latest: Parameters<Parameters<Presence['subscribe']>[0]>[0] = []
+    showPeers.current = () => {
+      const a = api.current
+      if (!a) return
+      const here = latest.filter((p) => p.page === pageId)
+      const collaborators = new Map<SocketId, Collaborator>(here.map((p) => [p.id as SocketId, {
+        id: p.id, socketId: p.id as SocketId, username: p.name, color: p.color, button: p.button,
+        pointer: { x: p.x, y: p.y, tool: p.tool },
+        selectedElementIds: Object.fromEntries(p.selected.map((id) => [id, true])),
+      }]))
+      a.updateScene({ collaborators, captureUpdate: CaptureUpdateAction.NEVER })
+      setCollaborating(here.length > 0)
+    }
+    const off = presence.subscribe((peers) => { latest = peers; if (!frame) frame = requestAnimationFrame(() => { frame = 0; showPeers.current() }) })
+    return () => { off(); cancelAnimationFrame(frame); presence.update(null) }
+  }, [presence, pageId])
   const [initialData] = useState(() => ({
     elements: restoreElements([...board.elements.values()] as never, null),
     files: Object.fromEntries(board.files.entries()) as never,
@@ -106,7 +132,12 @@ function SharedWhiteboard({ board }: { board: BoardDoc }) {
       <Excalidraw
         theme="dark"
         initialData={initialData}
-        excalidrawAPI={(a) => { api.current = a; (window as unknown as { __excalidrawAPI?: unknown }).__excalidrawAPI = a; applyRemote.current() }}
+        excalidrawAPI={(a) => { api.current = a; (window as unknown as { __excalidrawAPI?: unknown }).__excalidrawAPI = a; applyRemote.current(); showPeers.current() }}
+        isCollaborating={collaborating}
+        onPointerUpdate={({ pointer, button }) => presence?.update({
+          page: pageId, x: pointer.x, y: pointer.y, tool: pointer.tool, button,
+          selected: Object.keys(api.current?.getAppState().selectedElementIds ?? {}),
+        })}
         UIOptions={UI}
         onChange={(elements, appState, files) => {
           pending.current = { elements: elements as unknown as ExcalidrawLike[], files: files as never, bg: appState.viewBackgroundColor }

@@ -454,3 +454,9 @@
   .lc-toolbar { column-gap: 4px; }
   .lc-editor-scroll .ProseMirror { padding: 16px; font-size: 15px; line-height: 22px; }
 }
+
+/* Other participants' carets and selections on shared text pages (CollaborationCaret). */
+.collaboration-carets__caret { position: relative; margin-left: -1px; margin-right: -1px; border-left: 1px solid; border-right: 1px solid; word-break: normal; pointer-events: none; }
+.collaboration-carets__label { position: absolute; top: -1.45em; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; font: 500 11px/1.4 "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
+.ProseMirror .collaboration-carets__selection { opacity: .35; }
+

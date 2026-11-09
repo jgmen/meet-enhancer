@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.22.0
+# Meet Enhancer — versão 0.25.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -77,3 +77,10 @@ Versão 0.20.0: o Canvas é compartilhado entre os participantes da sala: texto 
 Versão 0.21.0: entrar no Canvas compartilhado não precisa mais de link. Quem chega a uma reunião cuja sala já existe pede para entrar sozinho; quem já está conectado vê um aviso com **Allow** e **Deny** e um código de 4 dígitos, que também aparece na tela de quem pediu, para conferir na chamada. Os avisos estão em [room-ui.js](room-ui.js). O convite (link ou `<código>.<segredo>`) continua entrando sem aprovação; `autoKnock: false` em [room-config.js](room-config.js) volta a exigir convite.
 
 Versão 0.22.0: o ícone da extensão abre as configurações ([settings.html](settings.html)): endereço do servidor de salas, pedido automático de entrada, estado da sala na aba do Meet, **Test connection** (feito a partir da aba do Meet) e **Copy invite link** para o dono. A mesma página fica em *Detalhes → Opções da extensão*. O painel lateral do navegador continua abrindo pelo botão na página do Meet.
+
+Versão 0.23.0: cursores ao vivo nos quadros. Cada participante vê o cursor, o nome e a seleção dos outros que estão no mesmo quadro, desenhados pelo próprio Excalidraw (`collaborators`).
+
+Versão 0.24.0: nas páginas de texto do Canvas, o cursor de escrita e a seleção dos outros participantes aparecem em tempo real, com nome e a mesma cor usada nos quadros.
+
+Versão 0.25.0: o nome no cursor vem da conta Google, lido do botão da conta na página do Meet ("Google Account: Nome (e-mail)"). Só o nome é guardado, nunca o e-mail.
+

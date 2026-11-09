@@ -10,8 +10,8 @@ main { padding: 12px; display: grid; gap: 12px; }
 .card { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 h2 { margin: 0 0 10px; font: 500 11px/16px "Google Sans", Roboto, Arial, sans-serif; letter-spacing: .8px; text-transform: uppercase; color: #aeb7c4; }
 label { display: block; margin-bottom: 6px; color: var(--text); }
-input[type="url"] { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #5f6368; border-radius: 8px; background: #1b1c1e; color: var(--text); font: inherit; }
-input[type="url"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+input[type="url"], input[type="text"] { width: 100%; height: 40px; padding: 0 12px; border: 1px solid #5f6368; border-radius: 8px; background: #1b1c1e; color: var(--text); font: inherit; }
+input[type="url"]:focus, input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 input[aria-invalid="true"] { border-color: var(--bad); }
 .help { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
 .error { margin: 6px 0 0; color: var(--bad); font-size: 12px; }
