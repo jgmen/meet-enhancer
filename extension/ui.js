@@ -24,12 +24,13 @@
    * @param {number} [options.width] Floating width (default 340).
    * @param {number} [options.height] Floating height (default 500).
    * @param {boolean} [options.launcher] Show the floating launcher button for this window.
+   * @param {string} [options.iconPath] SVG path (viewBox 0 -960 960 960, Material Symbols) for the launcher and Meet toolbar entry.
    * @param {boolean} [options.toolbar] Meet toolbar entries toggle this window (first one wins).
    * @param {() => void} [options.onOpenNative] Adds "Open in browser side panel" to the menu.
    * @param {() => boolean} [options.isValid] Checked on every layout pass; false destroys the window.
    * @param {() => void} [options.onDestroy]
    */
-  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, onOpenNative, isValid, onDestroy } = {}) {
+  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, iconPath = null, onOpenNative, isValid, onDestroy } = {}) {
     if (!MODES.includes(mode)) throw new TypeError(`Unknown window mode: ${mode}`);
     id ??= [...shared.windows].some(w => w.id === DEFAULT_ID) ? `meet-enhancer-window-${shared.count + 1}` : DEFAULT_ID;
     const cascade = 32 * (shared.count++ % 8);
@@ -67,7 +68,8 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('aria-hidden', 'true');
-    const shapes = [
+    if (iconPath) svg.setAttribute('viewBox', '0 -960 960 960');
+    const shapes = iconPath ? [['path', {d:iconPath, fill:'currentColor'}]] : [
       ['rect', {x:3,y:4,width:18,height:16,rx:3,stroke:'currentColor','stroke-width':1.7}],
       ['path', {d:'M15 4v16',stroke:'currentColor','stroke-width':1.7}],
       ['rect', {x:5.5,y:7,width:6.5,height:6.5,rx:1.5,fill:'currentColor',opacity:.7}],
@@ -135,9 +137,15 @@
     const self = {
       id, host, schedule:() => schedule(), reconcile:() => reconcile(),
       toolbarToggle(side) {
-        const target = side === 'left' ? 'docked-left' : 'docked';
-        if (state === 'open' && layoutValue === target) { transition('minimized','user'); reconcile(); return; }
-        sidebarWidth = null; applyMode(target); transition('open','user'); reconcile();
+        if (side === 'left') {
+          if (state === 'open' && layoutValue === 'docked-left') { transition('minimized','user'); reconcile(); return; }
+          sidebarWidth = null; applyMode('docked-left'); transition('open','user'); reconcile(); return;
+        }
+        // The Meet toolbar entry opens the window in its creation mode, hides it when open,
+        // and brings a minimized window back as it was.
+        if (state === 'open') { transition('minimized','user'); reconcile(); return; }
+        if (state === 'closed') { sidebarWidth = null; applyMode(mode); }
+        transition('open','user'); reconcile();
       },
       nativeOpened() { transition('minimized','meet-panel',false); schedule(); },
       yieldDock() { host.dataset.sidebar = 'false'; panel.dataset.sidebar = 'false'; applyMode('floating'); },
@@ -185,6 +193,7 @@
       setPanelOpen(next === 'open', focus);
       if (next === 'open') raise();
       if (next === 'closed') resetLayout();
+      if (shared.toolbar === self) shared.sidebar.setOpen(next === 'open');
       emit(next === 'open' ? 'open' : next === 'minimized' ? 'minimize' : 'close', {reason, from});
     }
     // Back to the creation options; runs on close() so the next open() starts fresh.

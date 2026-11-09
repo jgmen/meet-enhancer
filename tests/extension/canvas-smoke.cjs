@@ -31,8 +31,8 @@ const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-co
 
     let { win, editor, frame } = await open();
     assert.match(frame().url(), /canvas\/meet\.html\?meeting=abc-defg-hij$/);
-    assert.equal(await win.getAttribute('data-sidebar'), 'true', 'Canvas opens docked on the right');
-    results.push({ case: 'canvas loads lazily in the docked main window, keyed by meeting code', passed: true });
+    assert.equal(await win.getAttribute('data-mode'), 'stage', 'Canvas opens over the stage (Meeting full screen)');
+    results.push({ case: 'canvas loads lazily in the main window over the stage, keyed by meeting code', passed: true });
 
     // Key input goes through the locator: page.keyboard does not reach out-of-process extension frames here.
     await editor.click();

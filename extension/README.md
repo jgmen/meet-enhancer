@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.27.0
+# Meet Enhancer — versão 0.28.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -89,4 +89,6 @@ Versão 0.26.0: o Excalidraw segue o visual do Canvas: cores do Meet (tema escur
 Versão 0.27.0: o quadro usa a mesma barra de ferramentas das páginas de texto (botões, ícones Material Symbols, divisores e quebra de linha no modo estreito), no topo do cartão. A barra flutuante do Excalidraw fica escondida; as ferramentas são escolhidas pela API dele (`setActiveTool`), e desfazer/refazer acionam os botões dele, então histórico e atalhos de teclado continuam os do Excalidraw ([WhiteboardToolbar.tsx](../canvas-clone/src/canvas/WhiteboardToolbar.tsx)).
 
 Na mesma versão, os controles próprios do Excalidraw também seguem o estilo Google do Canvas: botões redondos no painel de estilo com seleção azul, cores em círculos, menu e ajuda como botões redondos com contorno, "Library" e zoom como pílulas.
+
+Versão 0.28.0: uma entrada só para o Canvas, o botão na barra do Meet ao lado do chat, com o ícone Material Symbols *stylus_note*. Saíram o botão flutuante e o atalho do canto inferior esquerdo; a lateral esquerda continua no menu da janela. O Canvas abre em **Meeting full screen**; o botão minimiza quando aberto e reabre no último layout usado. Ele fica aceso enquanto a janela está aberta, em qualquer modo.
 

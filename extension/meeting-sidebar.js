@@ -4,12 +4,13 @@
   // moveBefore keeps the host's state (an iframe would otherwise reload) when both ends are connected.
   const moveInto=(parent,node)=>{if(node.isConnected&&parent.isConnected&&parent.moveBefore){try{parent.moveBefore(node,null);return;}catch{}}parent.append(node);};
   globalThis.MeetSupportMove=moveInto;
-  function create({host,icon,label='Window',onToggle,onNativeOpen,schedule,refresh}) {
+  // leftShortcut: also show a mirrored entry at the bottom-left that docks the window on the left.
+  function create({host,icon,label='Window',onToggle,onNativeOpen,schedule,refresh,leftShortcut=false}) {
     const key=`support-${crypto.randomUUID()}`;
     for(const stale of document.querySelectorAll('#meet-support-sidebar-entry'))stale.remove();
     const entry=document.createElement('span');entry.id='meet-support-sidebar-entry';
     const shadow=entry.attachShadow({mode:'open'}),style=document.createElement('style');
-    style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#e8eaed;cursor:pointer}button:hover{background:#ffffff14}button[aria-expanded="true"]{background:#c2e7ff;color:#17344b}button:focus-visible{outline:3px solid #a8c7fa;outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
+    style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#e8eaed;cursor:pointer}button:hover{background:#ffffff14}button[aria-expanded="true"],button[data-open="true"]{background:#c2e7ff;color:#17344b}button:focus-visible{outline:3px solid #a8c7fa;outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
     const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-expanded','false');button.append(icon.cloneNode(true));shadow.append(style,button);
     for(const stale of document.querySelectorAll('#meet-support-left-nav'))stale.remove();
     const leftNav=document.createElement('nav');leftNav.id='meet-support-left-nav';leftNav.dataset.meetEnhancerOwned='left-nav';leftNav.setAttribute('aria-label',`${label}: left shortcuts`);
@@ -47,7 +48,7 @@
       if(nav){const parent=[...nav.children].find(e=>getComputedStyle(e).display.includes('flex'))||nav;if(entry.parentElement!==parent)parent.append(entry);}
       else entry.remove();
       const leave=[...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(e=>rect(e).width>0);
-      if(nav&&leave){
+      if(leftShortcut&&nav&&leave){
         const r=rect(nav),appearance=getComputedStyle(nav),height=r.height||56,width=48+(parseFloat(appearance.paddingLeft)||4)+(parseFloat(appearance.paddingRight)||4);
         const x=Math.max(8,innerWidth-r.x-r.width);let y=r.y;
         const controls=leave.closest('[role="region"]');if(controls){const c=rect(controls);if(c.x<x+width+8&&c.x+c.width>x&&c.y<y+height&&c.y+c.height>y)y=c.y-height-8;}
@@ -355,7 +356,9 @@
     }
 
     // The native slot is shared; MeetUI hands it to whichever window owns it.
-    return {sync,release,commitSize,setHost(next){host=next;},mount:()=>active?aside:null,destroy(){release();clearClosing();wrapperMove?.cancel();entry.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
+    // Lit while the window is open in any mode (stage and floating do not use the native drawer).
+    function setOpen(value){button.dataset.open=String(!!value);}
+    return {sync,release,commitSize,setOpen,setHost(next){host=next;},mount:()=>active?aside:null,destroy(){release();clearClosing();wrapperMove?.cancel();entry.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
   }
   globalThis.MeetSupportSidebar={create};
 })();
