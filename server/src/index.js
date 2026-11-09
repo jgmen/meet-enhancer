@@ -89,9 +89,10 @@ export class Room extends DurableObject {
   }
 
   async rotateInvite(token) {
+    // Every participant is equal: anyone in the room can issue a new invite (they can already
+    // approve join requests). The new invite replaces the previous one.
     const member = await this.authenticate(token);
     if (!member) return { status: 401, body: { error: 'unauthorized' } };
-    if (member.role !== 'owner') return { status: 403, body: { error: 'owner_only' } };
     const invite = randomToken();
     this.sql.exec('UPDATE meta SET value = ? WHERE key = ?', await sha256(invite), 'invite_hash');
     return { status: 200, body: { invite } };

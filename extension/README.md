@@ -117,3 +117,5 @@ As seções ficam abaixo do título do painel, em Shadow DOM, e são recolocadas
 
 Na mesma versão, ícone novo: a câmera colorida com brilhos, recortada do logo em [../store/logo-source.png](../store/logo-source.png) e sem o brilho de fundo, em 16, 32, 48 e 128 px (`assets/`). As imagens da Chrome Web Store estão em [../store/](../store/): `promo-small-440x280.png` e `promo-marquee-1400x560.png`.
 
+Todos iguais na sala: não há mais diferença de "dono". Qualquer participante copia o link de convite (o servidor aceita `POST /rooms/:code/invite` de qualquer participante) e o painel Pessoas não mostra mais "owner". Abrir ou fechar o Canvas vale para todos, venha de quem vier. A opção **Open the Canvas together** nas configurações desliga os dois sentidos para quem a desligar: não abre o Canvas dos outros e não segue o deles.
+

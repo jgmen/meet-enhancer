@@ -7,7 +7,7 @@
    4-digit code both see. An invite (link or "<code>.<secret>") skips the approval.
 
      const room = MeetRoom.current();          // room for this tab, once started by content.js
-     const invite = await room.inviteLink();   // owner: share with the other participant
+     const invite = await room.inviteLink();   // any participant: share with someone else
      await room.join(invite);                  // guest: accepts "<code>.<secret>" or the link
      const connection = await room.connect();
      connection.send({ type:'test', message:'hello' });
@@ -115,10 +115,10 @@
       return this.open();
     }
 
-    /** Owner only: invite string for the room. */
+    /** Invite string for the room (any participant). */
     async invite() {
       const c = await this.credential();
-      if (c?.role !== 'owner') throw roomError('owner_only');
+      if (!c) throw roomError('not_authorized');
       if (!c.invite) return this.rotateInvite();
       return `${this.meeting}.${c.invite}`;
     }
@@ -128,10 +128,10 @@
       return `https://meet.google.com/${this.meeting}#${HASH_PARAM}=${encodeURIComponent(await this.invite())}`;
     }
 
-    /** Owner only: replaces the invite; the old one stops working, members stay. */
+    /** Replaces the invite (any participant); the old one stops working, members stay. */
     async rotateInvite() {
       const c = await this.credential();
-      if (c?.role !== 'owner') throw roomError('owner_only');
+      if (!c) throw roomError('not_authorized');
       const r = await this.api('invite', { token: c.token });
       await this.save({ ...c, invite: r.invite });
       return `${this.meeting}.${r.invite}`;

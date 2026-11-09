@@ -78,11 +78,11 @@ test('meeting code alone is not a credential', async () => {
   assert.equal((await api(`/rooms/${meeting}`, { origin: 'https://evil.example' })).status, 403, 'foreign browser origins refused');
 });
 
-test('invite rotation is owner only and invalidates the old invite', async () => {
+test('any participant can issue a new invite, which invalidates the old one', async () => {
   const { meeting, owner, guest } = await twoMembers();
-  assert.equal((await api(`/rooms/${meeting}/invite`, { token: guest.token })).status, 403);
   assert.equal((await api(`/rooms/${meeting}/invite`)).status, 401);
-  const rotated = await api(`/rooms/${meeting}/invite`, { token: owner.token });
+  assert.equal((await api(`/rooms/${meeting}/invite`, { token: 'not-a-member' })).status, 401);
+  const rotated = await api(`/rooms/${meeting}/invite`, { token: guest.token });
   assert.equal(rotated.status, 200);
   const old = await api(`/rooms/${meeting}/join`, { body: { invite: owner.invite } });
   assert.equal(old.status, 403);

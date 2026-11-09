@@ -140,8 +140,8 @@
       if (c?.status === 'open' && c.self) {
         const peers = [...c.peers.values()];
         parts.push(el('p', { class: 'title' }, `Meet Enhancer · ${peers.length + 1}`));
-        parts.push(person(c.self.participantId, myName(), c.self.role === 'owner' ? 'Shared Canvas · owner' : 'Shared Canvas', true));
-        for (const p of peers) parts.push(person(p.participantId, names.get(p.participantId), p.role === 'owner' ? 'Shared Canvas · owner' : 'Shared Canvas', false));
+        parts.push(person(c.self.participantId, myName(), 'Shared Canvas', true));
+        for (const p of peers) parts.push(person(p.participantId, names.get(p.participantId), 'Shared Canvas', false));
         const requests = [...(c.requests?.values() ?? [])];
         if (requests.length) {
           parts.push(el('p', { class: 'title', style: 'margin-top:8px' }, 'Asking to edit the Canvas'));

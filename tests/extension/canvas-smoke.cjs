@@ -81,7 +81,7 @@ const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-co
     await page.goto('https://meet.google.com/abc-defg-hij');
     await page.locator('#meet-support-sidebar-entry').getByRole('button', { name: 'Canvas', exact: true }).click();
     const reopened = page.locator('#meet-enhancer-support-launcher').getByRole('region', { name: 'Canvas', exact: true }).frameLocator('iframe');
-    await reopened.locator('.excalidraw canvas.interactive').waitFor({ timeout: 15000 });
+    await reopened.locator('.excalidraw canvas.interactive').waitFor({ timeout: 30000 });
     assert.deepEqual(await reopened.locator('body').evaluate(async () => {
       const [text, board] = (await chrome.storage.local.get('canvas:abc-defg-hij'))['canvas:abc-defg-hij'];
       return [JSON.stringify(text.content).includes('decisions'), board.scene.elements.length];

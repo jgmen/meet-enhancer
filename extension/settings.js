@@ -90,7 +90,7 @@ async function refresh() {
   } else {
     showState(tone, text);
   }
-  $('invite').hidden = status.role !== 'owner';
+  $('invite').hidden = status.state !== 'connected';
   $('test').disabled = !status.server;
 }
 

@@ -20,10 +20,13 @@
     // The Canvas (iframe) follows this participant's page while set; null stops following.
     const follow = (peer) => { following = peer; bridge.notify('canvas', { t: 'follow', peer }); };
 
+    // Everyone is equal: whoever opens or closes the Canvas does it for the others too. The
+    // setting turns both directions off for this person (nothing sent, nothing followed).
+    const share = (t) => { follow(null); if (enabled) send({ t }); };
     const offWindow = [
-      win.on('open', ({ reason }) => { if (reason === 'user') { follow(null); send({ t: 'canvas-open' }); } }),
-      win.on('minimize', ({ reason }) => { if (reason === 'user') { follow(null); send({ t: 'canvas-close' }); } }),
-      win.on('close', ({ reason }) => { if (reason === 'user') { follow(null); send({ t: 'canvas-close' }); } }),
+      win.on('open', ({ reason }) => { if (reason === 'user') share('canvas-open'); }),
+      win.on('minimize', ({ reason }) => { if (reason === 'user') share('canvas-close'); }),
+      win.on('close', ({ reason }) => { if (reason === 'user') share('canvas-close'); }),
     ];
 
     function receive(from, m) {
