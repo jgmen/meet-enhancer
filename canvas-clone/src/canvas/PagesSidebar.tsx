@@ -11,7 +11,7 @@ interface PagesSidebarProps {
   collapsed: boolean
   extensions: AnyExtension[]
   onSelect: (id: string) => void
-  onAdd: () => void
+  onAdd: (kind: 'text' | 'whiteboard') => void
   onDelete: (id: string) => void
   onUploadPdf?: () => void
   onToggle: () => void
@@ -23,10 +23,11 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
 }) {
   const [menu, setMenu] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
+  const whiteboard = page.kind === 'whiteboard'
   const html = useMemo(() => {
-    if (!page.content) return ''
+    if (whiteboard || !page.content) return ''
     try { return generateHTML(page.content, extensions) } catch { return '' }
-  }, [page.content, extensions])
+  }, [whiteboard, page.content, extensions])
 
   return (
     <a
@@ -37,10 +38,14 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
       onClick={(e) => { e.preventDefault(); onSelect(page.id) }}
     >
       <div className="lc-thumb__preview" aria-hidden="true">
-        <div className="lc-thumb__page" dangerouslySetInnerHTML={{ __html: html }} />
+        {whiteboard
+          ? <div className="lc-thumb__board"><Icon name="draw" size={24} /></div>
+          : <div className="lc-thumb__page" dangerouslySetInnerHTML={{ __html: html }} />}
       </div>
       <div className="lc-thumb__footer">
-        <p className="lc-thumb__num" style={{ margin: 0 }}>{index + 1}</p>
+        <p className="lc-thumb__num" style={{ margin: 0 }} aria-label={`Page ${index + 1}${whiteboard ? ', whiteboard' : ''}`}>
+          {whiteboard && <Icon name="draw" size={14} className="lc-thumb__kind" />}{index + 1}
+        </p>
         <button ref={btn} type="button" className="lc-icon-btn lc-icon-btn--sm lc-thumb__actions" aria-label="Page actions"
           aria-haspopup="menu" aria-expanded={menu}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMenu((v) => !v) }}>
@@ -71,13 +76,22 @@ export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect,
                 canDelete={pages.length > 1} onSelect={onSelect} onDelete={onDelete} />
             ))}
           </div>
-          <button ref={addRef} type="button" className="lc-icon-btn lc-pages__add" aria-label="Add page options"
-            aria-haspopup="menu" aria-expanded={addMenu} onClick={() => (onUploadPdf ? setAddMenu((v) => !v) : onAdd())}>
+          <button ref={addRef} type="button" className="lc-icon-btn lc-pages__add" aria-label="Add page"
+            aria-haspopup="menu" aria-expanded={addMenu} onClick={() => setAddMenu((v) => !v)}>
             <Icon name="add" />
           </button>
-          <Popover anchorRef={addRef} open={addMenu} onClose={() => setAddMenu(false)} role="menu" ariaLabel="Add page options" className="lc-menu" placement="top-start">
-            <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onAdd(); setAddMenu(false) }}>Add page</button>
-            <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onUploadPdf?.(); setAddMenu(false) }}>Upload PDF file</button>
+          <Popover anchorRef={addRef} open={addMenu} onClose={() => setAddMenu(false)} role="menu" ariaLabel="Add page" className="lc-menu" placement="bottom-start">
+            <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onAdd('text'); setAddMenu(false) }}>
+              <Icon name="notes" />Text page
+            </button>
+            <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onAdd('whiteboard'); setAddMenu(false) }}>
+              <Icon name="draw" />Whiteboard
+            </button>
+            {onUploadPdf && (
+              <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onUploadPdf(); setAddMenu(false) }}>
+                <Icon name="pdf" />Upload PDF file
+              </button>
+            )}
           </Popover>
         </>
       )}

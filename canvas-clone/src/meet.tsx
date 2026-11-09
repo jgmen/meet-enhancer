@@ -1,5 +1,8 @@
 // Entry embedded in Google Meet: the extension loads canvas/meet.html?meeting=<code> in an
 // iframe inside a MeetUI window. Pages are saved per meeting in the extension's storage.
+// Excalidraw fetches its fonts at runtime; serve them from the extension instead of its CDN.
+// The path must be absolute: a relative one is resolved against the extension root.
+;(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = new URL('./', location.href).href
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
@@ -13,9 +16,13 @@ const KEY = `canvas:${meeting}`
 
 async function load(): Promise<CanvasPage[] | undefined> {
   try {
-    if (area) return (await area.get(KEY))[KEY] as CanvasPage[] | undefined
     const raw = localStorage.getItem(KEY)
-    return raw ? JSON.parse(raw) : undefined
+    const local = raw ? (JSON.parse(raw) as CanvasPage[]) : undefined
+    if (!area) return local
+    const stored = (await area.get(KEY))[KEY] as CanvasPage[] | undefined
+    // Versions before 0.18 saved to localStorage; move those pages into extension storage once.
+    if (!stored && local) { await area.set({ [KEY]: local }); localStorage.removeItem(KEY) }
+    return stored ?? local
   } catch { return undefined }
 }
 function save(pages: CanvasPage[]) {

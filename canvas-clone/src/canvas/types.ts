@@ -1,9 +1,20 @@
 import type { JSONContent } from '@tiptap/react'
 
+/** Excalidraw scene as stored with a whiteboard page. */
+export interface WhiteboardScene {
+  elements: readonly unknown[]
+  files?: Record<string, unknown>
+  viewBackgroundColor?: string
+}
+
 export interface CanvasPage {
   id: string
-  /** Documento TipTap (ProseMirror JSON). */
+  /** Missing on pages saved before whiteboards existed: those are text pages. */
+  kind?: 'text' | 'whiteboard'
+  /** TipTap document (ProseMirror JSON) of a text page. */
   content: JSONContent | null
+  /** Excalidraw scene of a whiteboard page. */
+  scene?: WhiteboardScene | null
 }
 
 export interface CanvasPerson {

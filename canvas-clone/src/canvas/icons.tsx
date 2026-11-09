@@ -14,6 +14,9 @@ import functions from '@material-symbols/svg-400/rounded/functions.svg?raw'
 import highlighter from '@material-symbols/svg-400/rounded/format_ink_highlighter.svg?raw'
 import home from '@material-symbols/svg-400/rounded/home.svg?raw'
 import keyboardArrowDown from '@material-symbols/svg-400/rounded/keyboard_arrow_down.svg?raw'
+import draw from '@material-symbols/svg-400/rounded/draw.svg?raw'
+import notes from '@material-symbols/svg-400/rounded/notes.svg?raw'
+import pdf from '@material-symbols/svg-400/rounded/picture_as_pdf.svg?raw'
 import collapseLeft from '@material-symbols/svg-400/rounded/keyboard_double_arrow_left.svg?raw'
 import expandRight from '@material-symbols/svg-400/rounded/keyboard_double_arrow_right.svg?raw'
 import moreHoriz from '@material-symbols/svg-400/rounded/more_horiz.svg?raw'
@@ -28,7 +31,7 @@ import undo from '@material-symbols/svg-400/rounded/undo.svg?raw'
 const ICONS = {
   add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
-  moreHoriz, rateReview, redo, star, starFill, strikethrough, table, undo,
+  moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo,
 }
 export type IconName = keyof typeof ICONS
 

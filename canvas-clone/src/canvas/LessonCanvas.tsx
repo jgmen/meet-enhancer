@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Icon } from './icons'
@@ -12,7 +12,9 @@ import { PagesSidebar } from './PagesSidebar'
 import { Popover } from './Popover'
 import { FormulaDialog, RateDialog } from './Dialogs'
 import { DEFAULT_PLACEHOLDER } from './constants'
-import type { CanvasPage, CanvasPerson } from './types'
+import type { CanvasPage, CanvasPerson, WhiteboardScene } from './types'
+
+const Whiteboard = lazy(() => import('./Whiteboard'))
 
 export interface LessonCanvasProps {
   /** Controlled pages. Omit to use `defaultPages` (uncontrolled mode). */
@@ -70,6 +72,7 @@ export function LessonCanvas({
   const [innerActive, setInnerActive] = useState(() => pages[pages.length - 1].id)
   const activeId = activePageId ?? innerActive
   const active = pages.find((p) => p.id === activeId) ?? pages[0]
+  const whiteboard = active.kind === 'whiteboard'
   const setActive = useCallback((id: string) => { setInnerActive(id); onActivePageChange?.(id) }, [onActivePageChange])
 
   const [collapsed, setCollapsed] = useState(false)
@@ -89,7 +92,8 @@ export function LessonCanvas({
   const editor = useEditor({
     extensions,
     editable,
-    content: active.content ?? '',
+    // Whiteboard pages keep their scene apart; the text editor only sees text pages.
+    content: whiteboard ? '' : active.content ?? '',
     immediatelyRender: true,
     autofocus: 'end',
     editorProps: { attributes: { 'aria-label': 'Page content', spellcheck: 'true' } },
@@ -104,10 +108,11 @@ export function LessonCanvas({
   useEffect(() => { editor?.setEditable(editable) }, [editor, editable])
 
   // ----- actions -----
-  const addPage = () => {
-    const page: CanvasPage = { id: uid(), content: null }
+  const addPage = (kind: 'text' | 'whiteboard' = 'text') => {
+    const page: CanvasPage = kind === 'whiteboard' ? { id: uid(), kind, content: null, scene: null } : { id: uid(), kind, content: null }
     setPages([...pages, page]); setActive(page.id)
   }
+  const saveScene = (id: string, scene: WhiteboardScene) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, scene } : p)))
   const deletePage = (id: string) => {
     if (pages.length <= 1) return
     const i = pages.findIndex((p) => p.id === id)
@@ -173,13 +178,21 @@ export function LessonCanvas({
         <PagesSidebar pages={pages} activeId={active.id} collapsed={collapsed} extensions={extensions}
           onSelect={setActive} onAdd={addPage} onDelete={deletePage} onUploadPdf={onUploadPdf} onToggle={() => setCollapsed((v) => !v)} />
 
-        <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}`}>
-          {editor && editable && (
-            <Toolbar editor={editor} onInsertMedia={() => fileRef.current?.click()} onInsertFormula={() => setFormula({ latex: '', kind: 'inline' })} />
+        <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : ''}`}>
+          {whiteboard ? (
+            <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
+              <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />
+            </Suspense>
+          ) : (
+            <>
+              {editor && editable && (
+                <Toolbar editor={editor} onInsertMedia={() => fileRef.current?.click()} onInsertFormula={() => setFormula({ latex: '', kind: 'inline' })} />
+              )}
+              <div className="lc-editor-scroll" onClick={(e) => { if (e.target === e.currentTarget) editor?.commands.focus('end') }}>
+                <EditorContent editor={editor} />
+              </div>
+            </>
           )}
-          <div className="lc-editor-scroll" onClick={(e) => { if (e.target === e.currentTarget) editor?.commands.focus('end') }}>
-            <EditorContent editor={editor} />
-          </div>
           {rateVisible && (
             <div className="lc-rate">
               <button type="button" className="lc-btn lc-rate__main" onClick={() => setRateOpen(true)}>

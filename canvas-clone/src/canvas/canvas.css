@@ -205,6 +205,7 @@
 .lc-thumb[data-active='true'] .lc-thumb__footer { background: var(--lc-accent); color: var(--lc-on-accent); }
 .lc-thumb__num { padding: 2px 8px; font: 500 12px/16px var(--lc-font-display); }
 .lc-thumb__actions:hover:not(:disabled) { background: rgba(0, 0, 0, 0.12); }
+.lc-thumb__kind { display: none; }
 
 /* ---------- Editor card ---------- */
 .lc-card {
@@ -306,6 +307,13 @@
 .lc-editor-scroll .ProseMirror.resize-cursor { cursor: col-resize; }
 .lc-editor-scroll .ProseMirror .tiptap-mathematics-render { cursor: pointer; padding: 0 2px; border-radius: 4px; }
 .lc-editor-scroll .ProseMirror .tiptap-mathematics-render:hover { background: var(--lc-hover); }
+
+/* ---------- Whiteboard (Excalidraw) ---------- */
+.lc-whiteboard { position: relative; flex: 1; min-height: 0; }
+.lc-whiteboard--loading { display: grid; place-items: center; color: var(--lc-text-muted); }
+.lc-whiteboard .excalidraw { --ui-font: var(--lc-font); }
+.lc-thumb__board { display: grid; place-items: center; height: 100%; color: var(--lc-text-muted); }
+.lc-thumb__num { display: inline-flex; align-items: center; gap: 2px; }
 
 /* ---------- Rating (optional) ---------- */
 .lc-rate { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: inline-flex; }
@@ -436,6 +444,7 @@
   .lc-thumb__preview { display: none; }
   .lc-thumb__footer, .lc-thumb[data-active='true'] .lc-thumb__footer { position: static; height: 32px; background: transparent; color: inherit; }
   .lc-thumb__num { padding: 0 12px; }
+  .lc-thumb__kind { display: inline-flex; margin-left: -4px; }
   .lc-thumb__actions { display: none; }
   .lc-thumb[data-active='true'] .lc-thumb__num { padding-right: 0; }
   .lc-thumb[data-active='true'] .lc-thumb__actions { display: inline-flex; width: 28px; height: 28px; margin: 0 2px; }

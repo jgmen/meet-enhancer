@@ -1,14 +1,29 @@
-import { defineConfig } from 'vite'
+import { cpSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+const outDir = fileURLToPath(new URL('../extension/canvas', import.meta.url))
+
+// Excalidraw loads its fonts by URL; ship them next to the page. Xiaolai (CJK, 13 MB)
+// is left out: CJK text falls back to Excalidraw's CDN for that font only.
+const excalidrawFonts: Plugin = {
+  name: 'excalidraw-fonts',
+  apply: 'build',
+  closeBundle() {
+    const source = fileURLToPath(new URL('./node_modules/@excalidraw/excalidraw/dist/prod/fonts', import.meta.url))
+    cpSync(source, `${outDir}/fonts`, { recursive: true, filter: (path) => !path.includes('/Xiaolai') })
+  },
+}
 
 // `vite build --mode extension` emits the Meet entry (meet.html) into the extension,
 // with relative paths so it loads from chrome-extension://<id>/canvas/.
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), ...(mode === 'extension' ? [excalidrawFonts] : [])],
   ...(mode === 'extension' && {
     base: './',
     build: {
-      outDir: '../extension/canvas',
+      outDir,
       emptyOutDir: true,
       rollupOptions: { input: 'meet.html' },
     },
