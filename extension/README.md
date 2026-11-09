@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.29.0
+# Meet Enhancer — versão 0.30.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -93,4 +93,16 @@ Na mesma versão, os controles próprios do Excalidraw também seguem o estilo G
 Versão 0.28.0: uma entrada só para o Canvas, o botão na barra do Meet ao lado do chat, com o ícone Material Symbols *stylus_note*. Saíram o botão flutuante e o atalho do canto inferior esquerdo; a lateral esquerda continua no menu da janela. O Canvas abre em **Meeting full screen**; o botão minimiza quando aberto e reabre no último layout usado. Ele fica aceso enquanto a janela está aberta, em qualquer modo.
 
 Versão 0.29.0: seguir quem abriu o Canvas. Quando um participante abre o Canvas pelo botão, ele abre para os outros conectados (em tela cheia, com um aviso), e eles acompanham a página em que essa pessoa está. Quando ela fecha, o Canvas de quem só estava acompanhando fecha também. Quem muda de página por conta própria para de acompanhar, e um Canvas que a pessoa abriu sozinha nunca é fechado pelos outros. Dá para desligar em *Open the Canvas when another participant opens it* nas configurações. Arquivos: [canvas-follow.js](canvas-follow.js) (abrir/fechar, canal `ui` da sala) e [follow.ts](../canvas-clone/src/sync/follow.ts) (página).
+
+Versão 0.30.0: botão de assistente de IA. Um segundo botão na barra do Meet, com ícone de brilhos (Material Symbols *stars_2*), abre o painel **Assistant**, encaixado à direita por padrão. É privado: nada passa pela sala da reunião.
+
+Versão 0.31.0: **Continue with ChatGPT**. O assistente conversa com o ChatGPT usando o **plano da própria pessoa** (Go/Plus/Pro), sem chave de API, pelo *Sign in with ChatGPT* oficial da OpenAI para apps open source e projetos pessoais ([documentação](https://developers.openai.com/siwc/token-sharing-open-source)).
+
+- **Login ([chatgpt-auth.js](chatgpt-auth.js), no service worker):** OAuth 2.0 + PKCE, cliente público registrado na primeira entrada (`dynamic_agent_client` → `oaiapp_…`). O retorno vai para `http://127.0.0.1:1455/auth/callback`, como a OpenAI exige. Nada escuta nessa porta: a extensão lê o código no endereço da aba (`tabs.onUpdated`, por isso a permissão `http://127.0.0.1/*`), fecha a aba e volta ao Meet.
+- **Tokens:** criptografados com AES-GCM, com uma chave não exportável no IndexedDB da extensão. O access token dura 1 h e é renovado sozinho, uma renovação por vez, porque o refresh token troca a cada uso. Sair revoga o token. O login vale até sair, ou até a OpenAI recusar a renovação (30 dias sem uso).
+- **Chat ([../canvas-clone/src/assistant/](../canvas-clone/src/assistant/)):** Responses API (`store: false`, `stream: true`), modelos do plano em `/v1/models`, menu com modelo, **Manage usage** e **Sign out**, aviso "You're using your ChatGPT plan" no primeiro uso e mensagens para limite de uso, plano não elegível e login expirado. A conversa fica por reunião, neste dispositivo.
+- **Claude:** não há opção no painel; a Anthropic proíbe usar o plano Pro/Max em apps de terceiros desde 2026.
+- **Ressalvas:** a documentação da OpenAI pede para não guardar tokens em armazenamento do navegador, e não fala de extensões. Aqui eles ficam criptografados, mas no perfil do Chrome. Também não diz se uma extensão do Chrome se enquadra como "projeto pessoal local"; vale confirmar com a OpenAI antes de distribuir.
+
+Versão 0.32.0: o botão do assistente na barra do Meet, o painel e o botão **Continue with ChatGPT** usam o logo do ChatGPT (arquivo oficial do *Sign in with ChatGPT*, em [../canvas-clone/src/assistant/chatgpt-logo.svg](../canvas-clone/src/assistant/chatgpt-logo.svg)). `MeetUI.create` aceita `iconViewBox` para ícones fora do formato Material Symbols.
 

@@ -1,4 +1,6 @@
 'use strict';
+// "Continue with ChatGPT" for the assistant (sign-in, encrypted tokens, refresh).
+importScripts('chatgpt-auth.js');
 
 const PANEL = 'panel.html';
 const isMeetSender = (sender) => {

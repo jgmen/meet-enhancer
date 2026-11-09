@@ -16,7 +16,8 @@ const excalidrawFonts: Plugin = {
   },
 }
 
-// `vite build --mode extension` emits the Meet entry (meet.html) into the extension,
+// `vite build --mode extension` emits the Meet entries (meet.html: Canvas, assistant.html:
+// private AI assistant) into the extension,
 // with relative paths so it loads from chrome-extension://<id>/canvas/.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === 'extension' ? [excalidrawFonts] : [])],
@@ -25,7 +26,7 @@ export default defineConfig(({ mode }) => ({
     build: {
       outDir,
       emptyOutDir: true,
-      rollupOptions: { input: 'meet.html' },
+      rollupOptions: { input: ['meet.html', 'assistant.html'] },
     },
   }),
 }))

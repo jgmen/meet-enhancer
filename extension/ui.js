@@ -24,13 +24,14 @@
    * @param {number} [options.width] Floating width (default 340).
    * @param {number} [options.height] Floating height (default 500).
    * @param {boolean} [options.launcher] Show the floating launcher button for this window.
-   * @param {string} [options.iconPath] SVG path (viewBox 0 -960 960 960, Material Symbols) for the launcher and Meet toolbar entry.
+   * @param {string} [options.iconPath] SVG path for the launcher and Meet toolbar entry (Material Symbols by default).
+   * @param {string} [options.iconViewBox] viewBox for iconPath (default '0 -960 960 960', Material Symbols).
    * @param {boolean} [options.toolbar] Meet toolbar entries toggle this window (first one wins).
    * @param {() => void} [options.onOpenNative] Adds "Open in browser side panel" to the menu.
    * @param {() => boolean} [options.isValid] Checked on every layout pass; false destroys the window.
    * @param {() => void} [options.onDestroy]
    */
-  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, iconPath = null, onOpenNative, isValid, onDestroy } = {}) {
+  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, iconPath = null, iconViewBox = '0 -960 960 960', onOpenNative, isValid, onDestroy } = {}) {
     if (!MODES.includes(mode)) throw new TypeError(`Unknown window mode: ${mode}`);
     id ??= [...shared.windows].some(w => w.id === DEFAULT_ID) ? `meet-enhancer-window-${shared.count + 1}` : DEFAULT_ID;
     const cascade = 32 * (shared.count++ % 8);
@@ -68,7 +69,7 @@
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('aria-hidden', 'true');
-    if (iconPath) svg.setAttribute('viewBox', '0 -960 960 960');
+    if (iconPath) svg.setAttribute('viewBox', iconViewBox);
     const shapes = iconPath ? [['path', {d:iconPath, fill:'currentColor'}]] : [
       ['rect', {x:3,y:4,width:18,height:16,rx:3,stroke:'currentColor','stroke-width':1.7}],
       ['path', {d:'M15 4v16',stroke:'currentColor','stroke-width':1.7}],
@@ -160,6 +161,8 @@
       onToggle:(wasOpen,side='right') => shared.toolbar?.toolbarToggle(side),
       onNativeOpen:() => shared.dock?.nativeOpened(),
     });
+    // Further windows with toolbar:true get their own entry next to the first one's.
+    const toolbarEntry = toolbar && shared.toolbar !== self ? shared.sidebar.addEntry({icon:svg,label,onClick:() => self.toolbarToggle('right')}) : null;
     function claimDock() {
       if (shared.dock === self) return;
       const previous = shared.dock;
@@ -194,6 +197,7 @@
       if (next === 'open') raise();
       if (next === 'closed') resetLayout();
       if (shared.toolbar === self) shared.sidebar.setOpen(next === 'open');
+      toolbarEntry?.setOpen(next === 'open');
       emit(next === 'open' ? 'open' : next === 'minimized' ? 'minimize' : 'close', {reason, from});
     }
     // Back to the creation options; runs on close() so the next open() starts fresh.
@@ -479,6 +483,7 @@
       emit('destroy');
       shared.windows.delete(self);
       if (shared.toolbar === self) shared.toolbar = null;
+      toolbarEntry?.remove();
       if (!shared.windows.size) {
         shared.presentation.destroy(); shared.sidebar.destroy();
         shared.presentation = shared.sidebar = shared.dock = shared.stage = null;

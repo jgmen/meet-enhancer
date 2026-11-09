@@ -41,12 +41,19 @@ import eraser from '@material-symbols/svg-400/rounded/ink_eraser.svg?raw'
 import laser from '@material-symbols/svg-400/rounded/stylus_laser_pointer.svg?raw'
 import lock from '@material-symbols/svg-400/rounded/lock.svg?raw'
 import lockOpen from '@material-symbols/svg-400/rounded/lock_open.svg?raw'
+// Assistant
+import stars from '@material-symbols/svg-400/rounded/stars_2.svg?raw'
+// ChatGPT logo (OpenAI's Sign in with ChatGPT asset), filled with currentColor.
+import chatgpt from '../assistant/chatgpt-logo.svg?raw'
+import send from '@material-symbols/svg-400/rounded/send.svg?raw'
+import stop from '@material-symbols/svg-400/rounded/stop.svg?raw'
 
 const ICONS = {
   add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
   moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo,
   arrowSelector, panTool, square, circle, northEast, line, stylus, title, image, eraser, laser, lock, lockOpen,
+  stars, send, stop, chatgpt,
 }
 export type IconName = keyof typeof ICONS
 

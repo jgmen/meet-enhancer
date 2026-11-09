@@ -10,7 +10,7 @@
     for(const stale of document.querySelectorAll('#meet-support-sidebar-entry'))stale.remove();
     const entry=document.createElement('span');entry.id='meet-support-sidebar-entry';
     const shadow=entry.attachShadow({mode:'open'}),style=document.createElement('style');
-    style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#e8eaed;cursor:pointer}button:hover{background:#ffffff14}button[aria-expanded="true"],button[data-open="true"]{background:#c2e7ff;color:#17344b}button:focus-visible{outline:3px solid #a8c7fa;outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
+    style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#e8eaed;cursor:pointer}button:hover{background:#ffffff14}button[data-open="true"]{background:#c2e7ff;color:#17344b}button:focus-visible{outline:3px solid #a8c7fa;outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
     const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-expanded','false');button.append(icon.cloneNode(true));shadow.append(style,button);
     for(const stale of document.querySelectorAll('#meet-support-left-nav'))stale.remove();
     const leftNav=document.createElement('nav');leftNav.id='meet-support-left-nav';leftNav.dataset.meetEnhancerOwned='left-nav';leftNav.setAttribute('aria-label',`${label}: left shortcuts`);
@@ -45,8 +45,9 @@
       });
       const anchor=document.querySelector('button[data-panel-id="2"],button[data-panel-id="10"],button[aria-label="Chat with everyone"],button[aria-label="Conversar com todos"]');
       const nav=anchor?.closest('nav,[role="navigation"]');
-      if(nav){const parent=[...nav.children].find(e=>getComputedStyle(e).display.includes('flex'))||nav;if(entry.parentElement!==parent)parent.append(entry);}
-      else entry.remove();
+      if(nav){const parent=[...nav.children].find(e=>getComputedStyle(e).display.includes('flex'))||nav;if(entry.parentElement!==parent)parent.append(entry);
+        let previous=entry;for(const extra of extras){if(previous.nextElementSibling!==extra)previous.after(extra);previous=extra;}}
+      else{entry.remove();for(const extra of extras)extra.remove();}
       const leave=[...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(e=>rect(e).width>0);
       if(leftShortcut&&nav&&leave){
         const r=rect(nav),appearance=getComputedStyle(nav),height=r.height||56,width=48+(parseFloat(appearance.paddingLeft)||4)+(parseFloat(appearance.paddingRight)||4);
@@ -358,7 +359,17 @@
     // The native slot is shared; MeetUI hands it to whichever window owns it.
     // Lit while the window is open in any mode (stage and floating do not use the native drawer).
     function setOpen(value){button.dataset.open=String(!!value);}
-    return {sync,release,commitSize,setOpen,setHost(next){host=next;},mount:()=>active?aside:null,destroy(){release();clearClosing();wrapperMove?.cancel();entry.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
+    // More entries in Meet's toolbar, right after this one, for other windows (e.g. the assistant).
+    const extras=[];
+    function addEntry({icon:entryIcon,label:entryLabel,onClick:click}){
+      const extra=document.createElement('span');extra.dataset.meetEnhancerOwned='entry';
+      const extraShadow=extra.attachShadow({mode:'open'}),extraStyle=document.createElement('style');extraStyle.textContent=style.textContent;
+      const extraButton=document.createElement('button');extraButton.type='button';extraButton.title=entryLabel;extraButton.setAttribute('aria-label',entryLabel);
+      extraButton.append(entryIcon.cloneNode(true));extraButton.addEventListener('click',()=>click());extraShadow.append(extraStyle,extraButton);
+      extras.push(extra);
+      return {setOpen(value){extraButton.dataset.open=String(!!value);},remove(){extra.remove();const i=extras.indexOf(extra);if(i>=0)extras.splice(i,1);}};
+    }
+    return {sync,release,commitSize,setOpen,addEntry,setHost(next){host=next;},mount:()=>active?aside:null,destroy(){release();clearClosing();wrapperMove?.cancel();entry.remove();for(const extra of extras)extra.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
   }
   globalThis.MeetSupportSidebar={create};
 })();

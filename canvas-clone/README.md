@@ -59,3 +59,8 @@ No Meet, o Canvas é um documento [Yjs](https://yjs.dev) (CRDT): edições simul
 - **Fora da demo:** em `npm run dev` (sem extensão), o canvas funciona localmente, sem sincronização. `LessonCanvas` continua aceitando `pages`/`onPagesChange` sem `collab`.
 
 Limites: a sincronização só acontece com o Canvas aberto (ele carrega na primeira abertura). Quem nunca abriu o Canvas na reunião não envia nem recebe nada até abrir. Nos quadros, o cursor, o nome e a seleção de cada participante aparecem em tempo real ([src/sync/presence.ts](src/sync/presence.ts)). As posições são enviadas no máximo ~15 vezes por segundo e não ficam salvas; o nome vem da conta Google mostrada no Meet. Nas páginas de texto, o cursor de escrita e a seleção de cada participante aparecem com nome e cor ([CollaborationCaret](https://tiptap.dev/docs/editor/extensions/functionality/collaboration-caret) sobre o awareness do Yjs, em [src/sync/awareness.ts](src/sync/awareness.ts)). A cor é a mesma nos quadros e no texto. Imagens viajam como data URL dentro do documento: funcionam, mas deixam o documento e o armazenamento pesados.
+
+## Assistente (assistant.html)
+
+[src/assistant/](src/assistant/) é o chat privado do botão de IA, no visual do Canvas. Ele usa o ChatGPT com o plano da pessoa (**Continue with ChatGPT**): o service worker da extensão faz o login e guarda os tokens ([extension/chatgpt-auth.js](../extension/chatgpt-auth.js)), e [chatgpt.ts](src/assistant/chatgpt.ts) pede um access token a ele e chama a Responses API direto, com `store: false` e `stream: true`. [Markdown.tsx](src/assistant/Markdown.tsx) mostra as respostas como elementos React, sem HTML do modelo. A extensão o carrega em `canvas/assistant.html?meeting=<código>`; a conversa fica salva por reunião.
+
