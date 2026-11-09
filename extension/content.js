@@ -1,20 +1,35 @@
 (() => {
   'use strict';
   const KEY = '__meetEnhancerSupportController';
-  const VERSION = '0.16.0';
+  const VERSION = '0.17.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
   let ready = false;
+  // The canvas app (built from canvas-clone) runs in an extension page; an iframe keeps it
+  // isolated from Meet's Trusted Types policy and styles.
+  const canvas = document.createElement('iframe');
+  canvas.title = 'Canvas';
+  canvas.allow = 'clipboard-read; clipboard-write';
+  canvas.style.cssText = 'display:block;width:100%;height:100%;border:0;background:transparent;color-scheme:dark';
   // The main window owns the floating launcher and Meet's toolbar entries.
   const mainWindow = MeetUI.create({
-    label:'Window',
+    label:'Canvas',
+    title:'Canvas',
+    content:canvas,
     launcher:true,
     toolbar:true,
     onOpenNative:openNative,
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
     onDestroy() { window.removeEventListener('pageshow', onPageShow); delete globalThis[KEY]; MeetUI.destroyAll(); },
+  });
+  mainWindow.body.style.padding = '0';
+  // Load the app on first open so joining a call stays light; notes are kept per meeting code.
+  mainWindow.on('open', () => {
+    if (canvas.src) return;
+    const meeting = location.pathname.split('/').filter(Boolean).pop() || 'default';
+    canvas.src = chrome.runtime.getURL(`canvas/meet.html?meeting=${encodeURIComponent(meeting)}`);
   });
   async function connect() {
     try {

@@ -1,0 +1,38 @@
+// Material Symbols (Apache-2.0), the icon set Google Meet uses, inlined as SVG at build time.
+import add from '@material-symbols/svg-400/rounded/add.svg?raw'
+import addPhoto from '@material-symbols/svg-400/rounded/add_photo_alternate.svg?raw'
+import arrowDropDown from '@material-symbols/svg-400/rounded/arrow_drop_down.svg?raw'
+import check from '@material-symbols/svg-400/rounded/check.svg?raw'
+import close from '@material-symbols/svg-400/rounded/close.svg?raw'
+import formatBold from '@material-symbols/svg-400/rounded/format_bold.svg?raw'
+import formatColorText from '@material-symbols/svg-400/rounded/format_color_text.svg?raw'
+import formatItalic from '@material-symbols/svg-400/rounded/format_italic.svg?raw'
+import formatListBulleted from '@material-symbols/svg-400/rounded/format_list_bulleted.svg?raw'
+import formatListNumbered from '@material-symbols/svg-400/rounded/format_list_numbered.svg?raw'
+import formatUnderlined from '@material-symbols/svg-400/rounded/format_underlined.svg?raw'
+import functions from '@material-symbols/svg-400/rounded/functions.svg?raw'
+import highlighter from '@material-symbols/svg-400/rounded/format_ink_highlighter.svg?raw'
+import home from '@material-symbols/svg-400/rounded/home.svg?raw'
+import keyboardArrowDown from '@material-symbols/svg-400/rounded/keyboard_arrow_down.svg?raw'
+import collapseLeft from '@material-symbols/svg-400/rounded/keyboard_double_arrow_left.svg?raw'
+import expandRight from '@material-symbols/svg-400/rounded/keyboard_double_arrow_right.svg?raw'
+import moreHoriz from '@material-symbols/svg-400/rounded/more_horiz.svg?raw'
+import rateReview from '@material-symbols/svg-400/rounded/rate_review.svg?raw'
+import redo from '@material-symbols/svg-400/rounded/redo.svg?raw'
+import star from '@material-symbols/svg-400/rounded/star.svg?raw'
+import starFill from '@material-symbols/svg-400/rounded/star-fill.svg?raw'
+import strikethrough from '@material-symbols/svg-400/rounded/strikethrough_s.svg?raw'
+import table from '@material-symbols/svg-400/rounded/table.svg?raw'
+import undo from '@material-symbols/svg-400/rounded/undo.svg?raw'
+
+const ICONS = {
+  add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
+  formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
+  moreHoriz, rateReview, redo, star, starFill, strikethrough, table, undo,
+}
+export type IconName = keyof typeof ICONS
+
+/** Decorative icon; give the surrounding control its accessible name. */
+export function Icon({ name, size = 20, className = '' }: { name: IconName; size?: number; className?: string }) {
+  return <span className={`lc-icon ${className}`} style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />
+}

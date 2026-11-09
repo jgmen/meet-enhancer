@@ -7,8 +7,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  try{
   for(const p of browser.contexts().flatMap(c=>c.pages())){const s=await p.context().newCDPSession(p);if((await s.send('Target.getTargetInfo')).targetInfo.targetId===process.argv[2]){page=p;session=s;break;}await s.detach();}
   assert.ok(page,'Explicit authorized target required');page.setDefaultTimeout(10000);await page.bringToFront();
-  const panel=page.locator('#meet-enhancer-support-launcher').getByRole('region',{name:'Window',exact:true});
-  const entry=page.locator('#meet-support-sidebar-entry').getByRole('button',{name:'Window',exact:true});
+  const panel=page.locator('#meet-enhancer-support-launcher').getByRole('region',{name:'Canvas',exact:true});
+  const entry=page.locator('#meet-support-sidebar-entry').getByRole('button',{name:'Canvas',exact:true});
   async function close(){if(await panel.isVisible())await panel.getByRole('button',{name:'Close window'}).click();for(const id of ['2','10']){const control=page.locator(`button[data-panel-id="${id}"]`);for(let i=0;i<2&&await control.getAttribute('aria-expanded')==='true';i++)await control.click();}await page.waitForTimeout(750);}
   async function dialog(){await close();const d=page.getByRole('dialog').filter({hasText:'Adjust view'});if(!await d.isVisible()){await page.locator('button[aria-label="More options"]').click();await page.getByRole('menuitem').filter({hasText:'Adjust view'}).click();}await d.waitFor({state:'visible'});return d;}
   original=await(await dialog()).locator('input[name="preferences"]:checked').inputValue();
@@ -30,7 +30,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
   }
   await choose(original);restored=true;await entry.click();await panel.waitFor({state:'visible'});status='passed';
  }finally{
-  if(page&&original&&!restored){try{const own=page.locator('#meet-enhancer-support-launcher').getByRole('region',{name:'Window',exact:true});if(await own.isVisible())await own.getByRole('button',{name:'Close window'}).click();let d=page.getByRole('dialog').filter({hasText:'Adjust view'});if(!await d.isVisible()){await page.locator('button[aria-label="More options"]').click();await page.getByRole('menuitem').filter({hasText:'Adjust view'}).click();}await d.locator(`input[name="preferences"][value="${original}"]`).check();await d.getByRole('button',{name:'Close',exact:true}).click();restored=true;}catch{}}
+  if(page&&original&&!restored){try{const own=page.locator('#meet-enhancer-support-launcher').getByRole('region',{name:'Canvas',exact:true});if(await own.isVisible())await own.getByRole('button',{name:'Close window'}).click();let d=page.getByRole('dialog').filter({hasText:'Adjust view'});if(!await d.isVisible()){await page.locator('button[aria-label="More options"]').click();await page.getByRole('menuitem').filter({hasText:'Adjust view'}).click();}await d.locator(`input[name="preferences"][value="${original}"]`).check();await d.getByRole('button',{name:'Close',exact:true}).click();restored=true;}catch{}}
   fs.writeFileSync('artifacts/extension/native-layout-matrix-live-results.json',JSON.stringify({status,scope:'actual authorized Meet; support-first native host vs chat in all four view layouts',originalMeetLayoutRestored:restored,results,mediaOrParticipantActions:false},null,2)+'\n');console.log(JSON.stringify({status,layouts:results.length,maxTileGeometryError:Math.max(...results.map(r=>r.maxTileGeometryError)),originalMeetLayoutRestored:restored}));if(session)await session.detach();await browser.close();
  }
 })().catch(e=>{console.error(e.message.slice(0,900));process.exitCode=1});

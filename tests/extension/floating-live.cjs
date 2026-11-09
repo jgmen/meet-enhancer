@@ -5,7 +5,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
  const b=await chromium.connectOverCDP('http://127.0.0.1:9222');const results=[];let session;let status='failed';
  try{
   let p;for(const q of b.contexts().flatMap(c=>c.pages())){const s=await q.context().newCDPSession(q);if((await s.send('Target.getTargetInfo')).targetInfo.targetId===process.argv[2]){p=q;session=s;break;}await s.detach();}assert.ok(p,'Authorized target required');p.setDefaultTimeout(7000);
-  const host=p.locator('#meet-enhancer-support-launcher'),panel=host.getByRole('region',{name:'Window',exact:true}),open=host.getByRole('button',{name:'Open window',exact:true});
+  const host=p.locator('#meet-enhancer-support-launcher'),panel=host.getByRole('region',{name:'Canvas',exact:true}),open=host.getByRole('button',{name:'Open canvas',exact:true});
   if(!await panel.isVisible())await open.click();const modes=({selectOption:async v=>{await panel.getByRole('button',{name:'Window options'}).click();await panel.getByRole('menuitemradio',{name:{docked:'Right side','docked-left':'Left side',floating:'Floating window',stage:'Meeting full screen'}[v],exact:true}).click()},inputValue:async()=>panel.locator('[role=menuitemradio][aria-checked=true]').getAttribute('data-value')});await modes.selectOption('floating');await p.waitForTimeout(350);
   const move=panel.getByRole('button',{name:'Move window',exact:true}),resize=panel.getByRole('button',{name:'Resize window',exact:true});
 

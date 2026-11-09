@@ -7,7 +7,7 @@ async function record(name){await p.waitForTimeout(350);const data=await p.evalu
 let originalLayout=null;let restoreLayout=false;
 try{
  const before=await record('before-extension-panel');
- await p.locator('#meet-enhancer-support-launcher').getByRole('button',{name:'Open window'}).click();await p.locator('#meet-enhancer-support-launcher').getByRole('button',{name:'Open in browser side panel'}).click();await p.waitForTimeout(800);const after=await record('extension-panel-open');
+ await p.locator('#meet-enhancer-support-launcher').getByRole('button',{name:'Open canvas'}).click();await p.locator('#meet-enhancer-support-launcher').getByRole('button',{name:'Open in browser side panel'}).click();await p.waitForTimeout(800);const after=await record('extension-panel-open');
  const targets=await browserCDP.send('Target.getTargets');const panelPresent=targets.targetInfos.some(t=>t.url===`chrome-extension://${extensionId}/panel.html`);if(!panelPresent)throw Error('Native extension panel target missing');
  const more=p.locator('button[aria-label="More options"]');await more.click();await p.getByRole('menuitem').filter({hasText:'Adjust view'}).click();const dialog=p.getByRole('dialog').filter({hasText:'Adjust view'});await dialog.waitFor();
  const choices={XHgP6b:'Auto (dynamic)',ObfsIf:'Tiled (legacy)',mvZqyf:'Spotlight',PvRhvb:'Sidebar'};originalLayout=await dialog.locator('input[name="preferences"]:checked').inputValue();restoreLayout=true;

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { House, ChevronDown, X, MessageSquareMore } from 'lucide-react'
+import { Icon } from './icons'
 import 'katex/dist/katex.min.css'
-import '@fontsource/figtree/400.css'
-import '@fontsource/figtree/600.css'
+import '@fontsource/roboto/400.css'
+import '@fontsource/roboto/500.css'
 import './canvas.css'
 import { buildExtensions } from './extensions'
 import { Toolbar } from './Toolbar'
@@ -36,6 +36,7 @@ export interface LessonCanvasProps {
   /** Receives the chosen file and returns the URL inserted into the document. Default: data URL. */
   uploadMedia?: (file: File) => Promise<string>
 
+  /** Defaults to true when `onRate` is given. */
   showRating?: boolean
   onRate?: (rating: number, comment: string) => void
 
@@ -54,7 +55,7 @@ export function LessonCanvas({
   people = [], currentPersonId, onPersonChange,
   onHome, joinLessonLabel = 'Join lesson', joinLessonDisabled = true, onJoinLesson,
   onUploadPdf, uploadMedia = readAsDataUrl,
-  showRating = true, onRate,
+  showRating, onRate,
   placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
 }: LessonCanvasProps) {
   // ----- pages (controlled or uncontrolled) -----
@@ -72,7 +73,7 @@ export function LessonCanvas({
   const setActive = useCallback((id: string) => { setInnerActive(id); onActivePageChange?.(id) }, [onActivePageChange])
 
   const [collapsed, setCollapsed] = useState(false)
-  const [rateVisible, setRateVisible] = useState(showRating)
+  const [rateVisible, setRateVisible] = useState(showRating ?? Boolean(onRate))
   const [rateOpen, setRateOpen] = useState(false)
   const [formula, setFormula] = useState<null | { latex: string; pos?: number; kind: 'inline' | 'block' }>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -131,17 +132,19 @@ export function LessonCanvas({
     setFormula(null)
   }
 
-  // ----- pessoa -----
+  // ----- person -----
   const person = people.find((p) => p.id === currentPersonId) ?? people[0]
+  // The header only appears when the host app wires one of its actions.
+  const hasHeader = Boolean(onHome || person || onJoinLesson)
   const [personMenu, setPersonMenu] = useState(false)
   const personRef = useRef<HTMLButtonElement>(null)
 
   return (
-    <div className={`lc-root ${className}`}>
-      <header className="lc-header">
-        <button type="button" className="lc-icon-btn lc-icon-btn--outlined" aria-label="Home" onClick={onHome}>
-          <House size={20} strokeWidth={2.25} />
-        </button>
+    <div className={`lc-root${hasHeader ? ' lc-root--header' : ''} ${className}`}>
+      {hasHeader && <header className="lc-header">
+        {onHome && <button type="button" className="lc-icon-btn lc-icon-btn--outlined" aria-label="Home" onClick={onHome}>
+          <Icon name="home" />
+        </button>}
         {person && (
           <>
             <button ref={personRef} type="button" className="lc-person" aria-label={`Switch tutor, currently ${person.name}`}
@@ -150,7 +153,7 @@ export function LessonCanvas({
                 ? <img className="lc-person__avatar" src={person.avatarUrl} alt="" />
                 : <span className="lc-person__avatar" aria-hidden="true">{person.name.slice(0, 1)}</span>}
               <span className="lc-person__name">{person.name}</span>
-              <ChevronDown size={16} strokeWidth={2.5} />
+              <Icon name="keyboardArrowDown" size={18} />
             </button>
             <Popover anchorRef={personRef} open={personMenu} onClose={() => setPersonMenu(false)} role="menu" ariaLabel="Tutors" className="lc-menu">
               {people.map((p) => (
@@ -163,8 +166,8 @@ export function LessonCanvas({
           </>
         )}
         <div className="lc-header__spacer" />
-        <button type="button" className="lc-btn" disabled={joinLessonDisabled} onClick={onJoinLesson}>{joinLessonLabel}</button>
-      </header>
+        {onJoinLesson && <button type="button" className="lc-btn" disabled={joinLessonDisabled} onClick={onJoinLesson}>{joinLessonLabel}</button>}
+      </header>}
 
       <div className={`lc-body${collapsed ? ' lc-body--collapsed' : ''}`}>
         <PagesSidebar pages={pages} activeId={active.id} collapsed={collapsed} extensions={extensions}
@@ -180,11 +183,11 @@ export function LessonCanvas({
           {rateVisible && (
             <div className="lc-rate">
               <button type="button" className="lc-btn lc-rate__main" onClick={() => setRateOpen(true)}>
-                <MessageSquareMore size={20} strokeWidth={2} />
+                <Icon name="rateReview" />
                 Rate Canvas
               </button>
               <button type="button" className="lc-icon-btn lc-rate__close" aria-label="Dismiss Rate Canvas" onClick={() => setRateVisible(false)}>
-                <X size={20} strokeWidth={2.5} />
+                <Icon name="close" />
               </button>
             </div>
           )}

@@ -1,9 +1,6 @@
 import { useRef, useState } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
-import {
-  Undo2, Redo2, ChevronDown, Bold, Italic, Underline, Strikethrough, ListOrdered, List,
-  Table, ImagePlus, SquareRadical, Baseline, Highlighter,
-} from 'lucide-react'
+import { Icon } from './icons'
 import { Popover } from './Popover'
 import { ColorPicker } from './ColorPicker'
 import { DEFAULT_TEXT_COLOR, HIGHLIGHT_COLORS, TEXT_COLORS, TEXT_SIZES } from './constants'
@@ -13,8 +10,6 @@ interface ToolbarProps {
   onInsertMedia: () => void
   onInsertFormula: () => void
 }
-
-const ICON = { size: 20, strokeWidth: 2.25 } as const
 
 function ToolButton({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -48,21 +43,21 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
   const colorRef = useRef<HTMLButtonElement>(null)
   const highlightRef = useRef<HTMLButtonElement>(null)
   const close = () => setOpen(null)
-  const sizeLabel = TEXT_SIZES.find((o) => o.value === s.fontSize)?.label ?? 'Small'
+  const sizeLabel = TEXT_SIZES.find((o) => o.value === s.fontSize)?.label ?? 'Normal'
   const chain = () => editor.chain().focus()
 
   return (
     <div className="lc-toolbar" role="toolbar" aria-label="Formatting">
       <div className="lc-toolbar__group">
-        <ToolButton label="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><Undo2 {...ICON} /></ToolButton>
-        <ToolButton label="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><Redo2 {...ICON} /></ToolButton>
+        <ToolButton label="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><Icon name="undo" /></ToolButton>
+        <ToolButton label="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><Icon name="redo" /></ToolButton>
       </div>
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
         <button ref={sizeRef} type="button" className="lc-select" aria-label="Text size" aria-haspopup="menu" aria-expanded={open === 'size'}
           onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(open === 'size' ? null : 'size')}>
           <span>{sizeLabel}</span>
-          <ChevronDown size={24} strokeWidth={2} />
+          <Icon name="arrowDropDown" size={20} />
         </button>
         <Popover anchorRef={sizeRef} open={open === 'size'} onClose={close} role="menu" ariaLabel="Text size" className="lc-menu" placement="bottom-start">
           {TEXT_SIZES.map((o) => (
@@ -76,21 +71,21 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
       </div>
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
-        <ToolButton label="Bold" active={s.bold} onClick={() => chain().toggleBold().run()}><Bold {...ICON} strokeWidth={3} /></ToolButton>
-        <ToolButton label="Italic" active={s.italic} onClick={() => chain().toggleItalic().run()}><Italic {...ICON} /></ToolButton>
-        <ToolButton label="Underline" active={s.underline} onClick={() => chain().toggleUnderline().run()}><Underline {...ICON} /></ToolButton>
-        <ToolButton label="Strikethrough" active={s.strike} onClick={() => chain().toggleStrike().run()}><Strikethrough {...ICON} /></ToolButton>
+        <ToolButton label="Bold" active={s.bold} onClick={() => chain().toggleBold().run()}><Icon name="formatBold" /></ToolButton>
+        <ToolButton label="Italic" active={s.italic} onClick={() => chain().toggleItalic().run()}><Icon name="formatItalic" /></ToolButton>
+        <ToolButton label="Underline" active={s.underline} onClick={() => chain().toggleUnderline().run()}><Icon name="formatUnderlined" /></ToolButton>
+        <ToolButton label="Strikethrough" active={s.strike} onClick={() => chain().toggleStrike().run()}><Icon name="strikethrough" /></ToolButton>
       </div>
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
-        <ToolButton label="Numbered list" active={s.ordered} onClick={() => chain().toggleOrderedList().run()}><ListOrdered {...ICON} /></ToolButton>
-        <ToolButton label="Bulleted list" active={s.bullet} onClick={() => chain().toggleBulletList().run()}><List {...ICON} /></ToolButton>
+        <ToolButton label="Numbered list" active={s.ordered} onClick={() => chain().toggleOrderedList().run()}><Icon name="formatListNumbered" /></ToolButton>
+        <ToolButton label="Bulleted list" active={s.bullet} onClick={() => chain().toggleBulletList().run()}><Icon name="formatListBulleted" /></ToolButton>
       </div>
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
         <button ref={colorRef} type="button" className="lc-icon-btn" aria-label="Text color" title="Text color" aria-haspopup="dialog" aria-expanded={open === 'color'}
           onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(open === 'color' ? null : 'color')}>
-          <span className="lc-color-icon"><Baseline size={18} strokeWidth={2.25} /></span>
+          <Icon name="formatColorText" />
         </button>
         <Popover anchorRef={colorRef} open={open === 'color'} onClose={close} role="dialog" ariaLabel="Text color" placement="bottom-center" offset={0}>
           <ColorPicker colors={TEXT_COLORS} value={s.color}
@@ -98,9 +93,7 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
         </Popover>
         <button ref={highlightRef} type="button" className="lc-icon-btn" aria-label="Highlight color" title="Highlight color" aria-haspopup="dialog" aria-expanded={open === 'highlight'}
           onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(open === 'highlight' ? null : 'highlight')}>
-          <span className="lc-color-icon">
-            <Highlighter size={18} strokeWidth={2.25} />
-          </span>
+          <Icon name="highlighter" />
         </button>
         <Popover anchorRef={highlightRef} open={open === 'highlight'} onClose={close} role="dialog" ariaLabel="Highlight color" placement="bottom-center" offset={0}>
           <ColorPicker colors={HIGHLIGHT_COLORS} value={s.highlight}
@@ -109,9 +102,9 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
       </div>
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
-        <ToolButton label="Insert table" onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()}><Table {...ICON} /></ToolButton>
-        <ToolButton label="Insert image, video, or audio" onClick={onInsertMedia}><ImagePlus {...ICON} /></ToolButton>
-        <ToolButton label="Insert formula" onClick={onInsertFormula}><SquareRadical {...ICON} /></ToolButton>
+        <ToolButton label="Insert table" onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()}><Icon name="table" /></ToolButton>
+        <ToolButton label="Insert image, video, or audio" onClick={onInsertMedia}><Icon name="addPhoto" /></ToolButton>
+        <ToolButton label="Insert formula" onClick={onInsertFormula}><Icon name="functions" /></ToolButton>
       </div>
     </div>
   )

@@ -11,13 +11,13 @@ const {chromium}=require(process.env.REA_PLAYWRIGHT_MODULE||'playwright-core');
   const fixture=fs.readFileSync(path.join(__dirname,'fixture.html'),'utf8');
   await context.route('https://meet.google.com/**',r=>r.fulfill({status:200,contentType:'text/html',headers:{'Content-Security-Policy':"require-trusted-types-for 'script'"},body:fixture}));
   let page=await context.newPage();await page.goto('https://meet.google.com/extension-layout-test');
-  let launcher=page.locator('#meet-enhancer-support-launcher');let open=launcher.getByRole('button',{name:'Open window'});
+  let launcher=page.locator('#meet-enhancer-support-launcher');let open=launcher.getByRole('button',{name:'Open canvas'});
   await open.waitFor({state:'visible'});await page.waitForFunction(()=>{const b=document.querySelector('#meet-enhancer-support-launcher')?.shadowRoot?.querySelector('button');return b&&!b.disabled;});
   const initialBrowserCDP=await context.browser().newBrowserCDPSession();const pageCDP=await context.newCDPSession(page);const pageTarget=(await pageCDP.send('Target.getTargetInfo')).targetInfo.targetId;const initialWindow=await initialBrowserCDP.send('Browser.getWindowForTarget',{targetId:pageTarget});
   async function normalizeWindow(){await initialBrowserCDP.send('Browser.setWindowBounds',{windowId:initialWindow.windowId,bounds:{windowState:'normal'}});await initialBrowserCDP.send('Browser.setWindowBounds',{windowId:initialWindow.windowId,bounds:{width:1800,height:1000}});await page.waitForTimeout(450);for(let i=0;i<6;i++){const bounds=(await initialBrowserCDP.send('Browser.getWindowBounds',{windowId:initialWindow.windowId})).bounds;if(bounds.width===1800&&bounds.height===1000)break;await initialBrowserCDP.send('Browser.setWindowBounds',{windowId:initialWindow.windowId,bounds:{width:1800,height:1000}});await page.waitForTimeout(350);}}
   await normalizeWindow();await page.setViewportSize({width:1440,height:850});let before,outerBefore;
   await open.click();
-  let inCall = launcher.getByRole('region',{name:'Window',exact:true});
+  let inCall = launcher.getByRole('region',{name:'Canvas',exact:true});
   await inCall.waitFor({state:'visible'});
   // Overlay behavior is tested in floating mode; native right docking has dedicated suites.
   await ({selectOption:async v=>{await inCall.getByRole('button',{name:'Window options'}).click();await inCall.getByRole('menuitemradio',{name:{docked:'Right side','docked-left':'Left side',floating:'Floating window',stage:'Meeting full screen'}[v],exact:true}).click()},inputValue:async()=>inCall.locator('[role=menuitemradio][aria-checked=true]').getAttribute('data-value')}).selectOption('floating');
@@ -145,8 +145,8 @@ const {chromium}=require(process.env.REA_PLAYWRIGHT_MODULE||'playwright-core');
   results.push({case:'controlled presentation arrangement without sharing: large stage, native rail, chat, sharing transitions, handlers, style restoration, scroll, join/leave, minimize keeps mode and close resets it',passed:true});
   // A fresh tab has native sizing; keep emulated gesture tests separate from browser UI geometry.
   page=await context.newPage();await page.goto('https://meet.google.com/extension-native-panel-test');await page.bringToFront();
-  launcher=page.locator('#meet-enhancer-support-launcher');open=launcher.getByRole('button',{name:'Open window',exact:true});
-  inCall=launcher.getByRole('region',{name:'Window',exact:true});
+  launcher=page.locator('#meet-enhancer-support-launcher');open=launcher.getByRole('button',{name:'Open canvas',exact:true});
+  inCall=launcher.getByRole('region',{name:'Canvas',exact:true});
   await open.waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('#meet-enhancer-support-launcher').shadowRoot.querySelector('button').disabled);
   await normalizeWindow();await page.waitForFunction(()=>innerWidth>=1750);before=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));outerBefore=(await initialBrowserCDP.send('Browser.getWindowBounds',{windowId:initialWindow.windowId})).bounds;
   await open.click();

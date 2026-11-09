@@ -158,7 +158,7 @@
       // Hand the open drawer over instead of closing it: Meet closes its panel
       // asynchronously, and a close/reopen pair would race with the new owner.
       shared.dock = self; shared.sidebar.setHost(host);
-      if (previous) { (document.fullscreenElement || document.body).append(previous.host); previous.yieldDock(); }
+      if (previous) { MeetSupportMove(document.fullscreenElement || document.body, previous.host); previous.yieldDock(); }
     }
     function releaseDock() {
       if (shared.dock !== self) return;
@@ -363,7 +363,7 @@
       if (fullscreen?.matches('video,canvas,iframe')) { if(shared.stage===self)shared.presentation.release(); if(shared.dock===self)shared.sidebar.release(); host.hidden = true; return; }
       const parent = (shared.dock === self && shared.sidebar.mount()) || fullscreen || document.body;
       if (!parent) return;
-      if (host.parentElement !== parent) parent.append(host);
+      if (host.parentElement !== parent) MeetSupportMove(parent, host);
       const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
       const region = leave?.closest('[role="region"]');
       // A closing drawer remains visible while sliding out. It is not an obstacle

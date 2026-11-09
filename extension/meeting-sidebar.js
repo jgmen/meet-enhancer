@@ -1,6 +1,9 @@
 /* A local entry in Meet's native side-panel slot; no private panel controller calls. */
 (() => {
   'use strict';
+  // moveBefore keeps the host's state (an iframe would otherwise reload) when both ends are connected.
+  const moveInto=(parent,node)=>{if(node.isConnected&&parent.isConnected&&parent.moveBefore){try{parent.moveBefore(node,null);return;}catch{}}parent.append(node);};
+  globalThis.MeetSupportMove=moveInto;
   function create({host,icon,label='Window',onToggle,onNativeOpen,schedule,refresh}) {
     const key=`support-${crypto.randomUUID()}`;
     for(const stale of document.querySelectorAll('#meet-support-sidebar-entry'))stale.remove();
@@ -195,7 +198,7 @@
     function clearLayout(){
       clearPreview();
       wrapperMove?.cancel();wrapperMove=null;
-      if(aside&&host.parentElement===aside)(document.fullscreenElement||document.body).append(host);
+      if(aside&&host.parentElement===aside)moveInto(document.fullscreenElement||document.body,host);
       active=false;button.setAttribute('aria-expanded','false');leftButton.setAttribute('aria-expanded','false');button.removeAttribute('aria-busy');
       nativeChanges.disconnect();nativeSizes.disconnect();watchedMain=null;watchedTiles=[];
       if(bootstrap?.contains(aside)){bootstrap.remove();bootstrap=null;}
@@ -255,7 +258,7 @@
       mark(aside,'data-meet-support-left-host',String(activeSide==='left'));
       if(sheet.textContent!==css)sheet.textContent=css;
       active=true;clearTimeout(readyTimeout);readyTimeout=null;button.setAttribute('aria-expanded',String(activeSide==='right'));leftButton.setAttribute('aria-expanded',String(activeSide==='left'));button.removeAttribute('aria-busy');
-      if(host.parentElement!==aside)aside.append(host);
+      if(host.parentElement!==aside)moveInto(aside,host);
       leftEntrance(previousSide,first);
       const outer=rect(aside),style=getComputedStyle(aside),n=p=>(parseFloat(p)||0);
       const left=n(style.borderLeftWidth)+n(style.paddingLeft),right=n(style.borderRightWidth)+n(style.paddingRight),top=n(style.borderTopWidth)+n(style.paddingTop),bottom=n(style.borderBottomWidth)+n(style.paddingBottom);
@@ -325,7 +328,7 @@
       }
       const fitCss=fit.join('\n');if(fitSheet.textContent!==fitCss)fitSheet.textContent=fitCss;if(!fitSheet.isConnected)document.head.append(fitSheet);
       active=true;button.setAttribute('aria-expanded',String(activeSide==='right'));leftButton.setAttribute('aria-expanded',String(activeSide==='left'));
-      if(host.parentElement!==aside)aside.append(host);
+      if(host.parentElement!==aside)moveInto(aside,host);
       const tiles=[...main.querySelectorAll('[data-layout]')];
       if(watchedMain!==main||tiles.length!==watchedTiles.length||tiles.some((e,i)=>e!==watchedTiles[i])){
         nativeChanges.disconnect();nativeSizes.disconnect();watchedMain=main;watchedTiles=tiles;

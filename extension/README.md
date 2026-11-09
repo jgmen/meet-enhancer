@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.16.0
+# Meet Enhancer — versão 0.17.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -53,4 +53,6 @@ notes.destroy();
 - **Minimizar × fechar:** minimizar mantém modo, posição e tamanho. Fechar volta ao `mode`, `width` e `height` da criação. O conteúdo decide o que liberar em cada evento.
 - **Eventos:** todo caminho que abre, minimiza ou fecha emite o evento com `reason`: `'api'`, `'user'` (botões, Esc, lançador, barra do Meet), `'meet-panel'` (o Meet abriu um painel dele na lateral), `'call-unavailable'` (fora da chamada) ou `'destroy'`.
 - **Opções `launcher` e `toolbar`:** o botão lançador flutuante e as entradas na barra do Meet pertencem a uma janela só; a principal, criada pelo `content.js`, usa as duas. `MeetUI.destroyAll()` remove todas as janelas quando a extensão é descarregada.
+
+Versão 0.17.0: primeira janela com conteúdo útil. A janela principal agora é o **Canvas**: o editor de [canvas-clone](../canvas-clone/) no visual do Meet, aberto na lateral direita pela entrada "Canvas" da barra do Meet ou pelo lançador. Ele roda em `canvas/meet.html` (página da extensão, num iframe), carrega só na primeira abertura e salva as páginas por reunião neste dispositivo. Trocas de modo movem a janela com `moveBefore`, sem recarregar o editor.
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import katex from 'katex'
-import { Star } from 'lucide-react'
+import { Icon } from './icons'
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
@@ -51,7 +51,7 @@ export function RateDialog({ onSubmit, onClose }: { onSubmit: (rating: number, c
       <div className="lc-stars" role="radiogroup" aria-label="Rating">
         {[1, 2, 3, 4, 5].map((n) => (
           <button key={n} type="button" role="radio" aria-checked={n <= rating} aria-label={`${n} of 5`} onClick={() => setRating(n)}>
-            <Star size={28} fill={n <= rating ? 'currentColor' : 'none'} />
+            <Icon name={n <= rating ? 'starFill' : 'star'} size={28} />
           </button>
         ))}
       </div>

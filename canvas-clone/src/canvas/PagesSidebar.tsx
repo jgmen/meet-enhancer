@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, useState } from 'react'
 import { generateHTML } from '@tiptap/react'
-import { Ellipsis, Plus, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { Icon } from './icons'
 import type { AnyExtension } from '@tiptap/core'
 import { Popover } from './Popover'
 import type { CanvasPage } from './types'
@@ -44,7 +44,7 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
         <button ref={btn} type="button" className="lc-icon-btn lc-icon-btn--sm lc-thumb__actions" aria-label="Page actions"
           aria-haspopup="menu" aria-expanded={menu}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMenu((v) => !v) }}>
-          <Ellipsis size={16} strokeWidth={3} />
+          <Icon name="moreHoriz" size={16} />
         </button>
         <Popover anchorRef={btn} open={menu} onClose={() => setMenu(false)} role="menu" ariaLabel="Page actions" className="lc-menu" placement="bottom-start">
           <button type="button" role="menuitem" className="lc-menu__item" disabled={!canDelete}
@@ -73,7 +73,7 @@ export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect,
           </div>
           <button ref={addRef} type="button" className="lc-icon-btn lc-pages__add" aria-label="Add page options"
             aria-haspopup="menu" aria-expanded={addMenu} onClick={() => (onUploadPdf ? setAddMenu((v) => !v) : onAdd())}>
-            <Plus size={24} strokeWidth={2} />
+            <Icon name="add" />
           </button>
           <Popover anchorRef={addRef} open={addMenu} onClose={() => setAddMenu(false)} role="menu" ariaLabel="Add page options" className="lc-menu" placement="top-start">
             <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onAdd(); setAddMenu(false) }}>Add page</button>
@@ -82,7 +82,7 @@ export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect,
         </>
       )}
       <button type="button" className="lc-icon-btn lc-icon-btn--outlined lc-pages__toggle" aria-label={collapsed ? 'Show pages' : 'Hide pages'} onClick={onToggle}>
-        {collapsed ? <ChevronsRight size={24} strokeWidth={2} /> : <ChevronsLeft size={24} strokeWidth={2} />}
+        <Icon name={collapsed ? 'expandRight' : 'collapseLeft'} />
       </button>
     </nav>
   )

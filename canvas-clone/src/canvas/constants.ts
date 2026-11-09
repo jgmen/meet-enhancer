@@ -1,41 +1,51 @@
 import type { ColorOption, TextSizeOption } from './types'
 
 /**
- * Palette observed in the "Text color" / "Highlight color" pickers (aria-label and
- * background of each swatch). The grid fills column by column: 6 columns × 3 rows.
+ * Google's dark-theme palette (as in Meet, Docs and Keep), readable on Meet's dark
+ * surfaces. The grid fills column by column: 6 columns × 3 rows.
  */
-const PALETTE_TAIL: ColorOption[] = [
-  { name: 'Grey', value: '#a8a8b6' },
-  { name: 'Black', value: '#121117' },
-  { name: 'Light yellow', value: '#fff5c2' },
-  { name: 'Yellow', value: '#ffdf3d' },
-  { name: 'Dark yellow', value: '#966208' },
-  { name: 'Light teal', value: '#d8f8f2' },
-  { name: 'Teal', value: '#3ddabe' },
-  { name: 'Dark teal', value: '#0d594b' },
-  { name: 'Light blue', value: '#cce2ff' },
-  { name: 'Blue', value: '#006af5' },
-  { name: 'Dark blue', value: '#052f66' },
-  { name: 'Light pink', value: '#ffdbe9' },
-  { name: 'Pink', value: '#ff7aac' },
-  { name: 'Dark pink', value: '#760530' },
-  { name: 'Light red', value: '#ffe2e0' },
-  { name: 'Red', value: '#f54238' },
-  { name: 'Dark red', value: '#63110d' },
+export const DEFAULT_TEXT_COLOR = '#e3e3e3'
+export const TEXT_COLORS: ColorOption[] = [
+  { name: 'Default', value: DEFAULT_TEXT_COLOR },
+  { name: 'White', value: '#ffffff' },
+  { name: 'Grey', value: '#9aa0a6' },
+  { name: 'Red', value: '#f28b82' },
+  { name: 'Dark red', value: '#ee675c' },
+  { name: 'Orange', value: '#fcad70' },
+  { name: 'Yellow', value: '#fdd663' },
+  { name: 'Dark yellow', value: '#fbbc04' },
+  { name: 'Green', value: '#81c995' },
+  { name: 'Dark green', value: '#34a853' },
+  { name: 'Teal', value: '#78d9ec' },
+  { name: 'Blue', value: '#8ab4f8' },
+  { name: 'Dark blue', value: '#4285f4' },
+  { name: 'Light blue', value: '#c2e7ff' },
+  { name: 'Purple', value: '#c58af9' },
+  { name: 'Dark purple', value: '#a142f4' },
+  { name: 'Pink', value: '#ff8bcb' },
+  { name: 'Dark pink', value: '#f538a0' },
+]
+/** Dark tones keep light text readable. The first swatch, "None", removes the highlight. */
+export const HIGHLIGHT_COLORS: ColorOption[] = [
+  { name: 'None', value: '' },
+  { name: 'Grey', value: '#3c4043' },
+  { name: 'Graphite', value: '#5f6368' },
+  { name: 'Red', value: '#77172e' },
+  { name: 'Orange', value: '#692b17' },
+  { name: 'Yellow', value: '#7c4a03' },
+  { name: 'Green', value: '#264d3b' },
+  { name: 'Teal', value: '#0c625d' },
+  { name: 'Blue', value: '#256377' },
+  { name: 'Dark blue', value: '#284255' },
+  { name: 'Purple', value: '#472e5b' },
+  { name: 'Pink', value: '#6c394f' },
 ]
 
-export const TEXT_COLORS: ColorOption[] = [{ name: 'White', value: '#ffffff' }, ...PALETTE_TAIL]
-/** For highlight, the first swatch is "None" (removes the highlight). */
-export const HIGHLIGHT_COLORS: ColorOption[] = [{ name: 'None', value: '' }, ...PALETTE_TAIL]
-
-export const DEFAULT_TEXT_COLOR = '#121117'
-
 /**
- * Only "Small" (20px/28px, the default) was observed. The other options are inferred:
- * the menu did not open during the passive capture.
+ * `null` is the editor's base size, which follows the layout (smaller in narrow panels).
  */
 export const TEXT_SIZES: TextSizeOption[] = [
-  { label: 'Small', value: null },
+  { label: 'Normal', value: null },
   { label: 'Medium', value: '24px' },
   { label: 'Large', value: '32px' },
   { label: 'Extra large', value: '40px' },

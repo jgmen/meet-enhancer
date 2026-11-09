@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Enhancer",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "A window for Google Meet: docked on the right or left side, floating, or expanded over the stage with native thumbnails.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -43,6 +43,12 @@
     "48": "assets/icon-48.png",
     "128": "assets/icon-128.png"
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["canvas/*"],
+      "matches": ["https://meet.google.com/*"]
+    }
+  ],
   "host_permissions": [
     "https://meet.google.com/*"
   ]

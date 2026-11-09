@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Check } from 'lucide-react'
 import type { ColorOption } from './types'
 import { Tooltip } from './Popover'
+import { Icon } from './icons'
 
 interface ColorPickerProps {
   colors: ColorOption[]
@@ -39,7 +39,7 @@ export function ColorPicker({ colors, value, onPick }: ColorPickerProps) {
             onBlur={() => setHover(null)}
             onClick={() => onPick(c.value)}
           >
-            {selected && <Check className="lc-swatch__check" size={16} strokeWidth={2.5} color={isLight(c.value) ? '#121117' : '#ffffff'} />}
+            {selected && <span className="lc-swatch__check" style={{ color: isLight(c.value) ? '#1f1f1f' : '#ffffff' }}><Icon name="check" size={16} /></span>}
           </button>
         )
       })}
