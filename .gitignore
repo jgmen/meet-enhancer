@@ -10,6 +10,8 @@
 
 # Dependencies and generated app bundles
 node_modules/
+.wrangler/
+.dev.vars*
 /canvas-clone/dist/
 
 # Browser profiles and temporary files

@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.18.0
+# Meet Enhancer — versão 0.19.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -8,7 +8,7 @@ Fechar o painel fecha o host; mudar para chat/ferramentas preserva a lateral nat
 
 Outros modos: lateral esquerda, janela flutuante (puxador ⠿, bordas/canto, encaixe por arraste) e Tela cheia da reunião (⛶, palco com tiles na coluna direita ou faixa inferior em áreas estreitas). Escape restaura o modo anterior quando expandido e fecha nos outros modos. A opção de painel lateral do navegador continua disponível.
 
-Usa controles públicos da interface; não chama serviços/controladores privados nem incorpora bundles do Google. Sem servidor, telemetria ou captura de mídia/mensagens/cookies. Permissões: sidePanel e scripting restrito ao Meet.
+Usa controles públicos da interface; não chama serviços/controladores privados nem incorpora bundles do Google. Sem telemetria ou captura de mídia/mensagens/cookies. O único servidor é o de salas em tempo real (0.19.0), usado só quando configurado. Permissões: sidePanel e scripting restrito ao Meet.
 
 Na sala real, Auto, Tiled, Spotlight e Sidebar foram comparados abrindo a extensão primeiro e o chat somente depois. Geometria dos tiles: diferença zero; animações geométricas: mesmos parâmetros e keyframes. A primeira abertura foi testada em oito documentos sintéticos novos, com uma ativação nativa de ferramentas e zero aberturas de chat. Detalhes e limitações no diretório pai do projeto.
 
@@ -57,4 +57,18 @@ notes.destroy();
 Versão 0.17.0: primeira janela com conteúdo útil. A janela principal agora é o **Canvas**: o editor de [canvas-clone](../canvas-clone/) no visual do Meet, aberto na lateral direita pela entrada "Canvas" da barra do Meet ou pelo lançador. Ele roda em `canvas/meet.html` (página da extensão, num iframe), carrega só na primeira abertura e salva as páginas por reunião neste dispositivo. Trocas de modo movem a janela com `moveBefore`, sem recarregar o editor.
 
 Versão 0.18.0: o "+" do Canvas cria uma página de texto ou um quadro do Excalidraw. A extensão pede a permissão `storage` (sem aviso na instalação): as páginas passam de `localStorage` para `chrome.storage.local`, com migração automática na primeira abertura.
+
+Versão 0.19.0: infraestrutura de comunicação em tempo real entre instâncias na mesma reunião, sem mudanças visuais. [room-transport.js](room-transport.js) cuida do WebSocket: heartbeat, reconexão com backoff, participantes e mensagens com confirmação. Não conhece o Meet nem `chrome.*`. [room.js](room.js) identifica a reunião pela URL, guarda a credencial em `chrome.storage.local`, cria a sala ou resgata o convite e conecta sozinho. [room-config.js](room-config.js) tem o endereço do Worker, vazio por padrão, o que deixa o recurso desligado. Backend e instruções em [../server/README.md](../server/README.md).
+
+```js
+const room = MeetRoom.current();                 // sala da aba (código da URL)
+const link = await room.inviteLink();            // dono: link de convite
+await room.join(link);                           // convidado
+const connection = await room.connect();
+connection.send({ type:'test', message:'hello' });            // todos; { to } para um participante
+connection.on('message', ({ from, data }) => console.log(from, data));
+await connection.sendWithAck(data, { to });      // { id, from, rtt }
+await connection.ping(to);                       // ida e volta em ms
+connection.peers; connection.self; connection.status;          // 'open' | 'reconnecting' | ...
+```
 
