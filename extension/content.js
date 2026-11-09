@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const KEY = '__meetEnhancerSupportController';
-  const VERSION = '0.32.0';
+  const VERSION = '0.33.0';
   if (globalThis[KEY]?.version === VERSION) { globalThis[KEY].schedule(); return; }
   globalThis[KEY]?.destroy();
 
@@ -114,6 +114,7 @@
       });
       return true;
     }
+    if (message?.type === 'MEET_HEALTH') { respond(MeetHealth.check()); return; }
     if (message?.type === 'MEET_ROOM_INVITE') {
       if (!current) { respond({ error: 'no_room' }); return; }
       current.inviteLink().then((link) => respond({ link }), (error) => respond({ error: error.code || error.message }));

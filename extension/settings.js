@@ -71,8 +71,9 @@ async function refresh() {
   meetTab = tab?.url?.startsWith('https://meet.google.com/') ? tab : meetTabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] ?? null;
   const status = await ask({ type: 'MEET_ROOM_STATUS' });
   $('meeting-actions').hidden = !status || status.unreachable || !status.meeting;
-  if (!meetTab) { $('meeting').textContent = 'Open a Google Meet meeting in this tab to see its status.'; showState(''); return; }
-  if (!status || status.unreachable) { $('meeting').textContent = 'The extension is not running in this tab yet.'; showState('warn', 'Reload the Meet tab (F5).'); return; }
+  if (!meetTab) { $('meeting').textContent = 'Open a Google Meet meeting in this tab to see its status.'; showState(''); showHealth(null); return; }
+  if (!status || status.unreachable) { $('meeting').textContent = 'The extension is not running in this tab yet.'; showState('warn', 'Reload the Meet tab (F5).'); showHealth(null); return; }
+  showHealth(await ask({ type: 'MEET_HEALTH' }));
   if (!status.meeting) { $('meeting').textContent = 'This Meet page is not a meeting.'; showState(''); return; }
 
   const label = document.createElement('strong'); label.textContent = status.meeting;
@@ -91,6 +92,20 @@ async function refresh() {
   }
   $('invite').hidden = status.role !== 'owner';
   $('test').disabled = !status.server;
+}
+
+// Meet compatibility (meet-health.js): whether the parts of Meet the extension relies on are
+// still where it expects them. Shown during a call; a missing part means Meet changed.
+function showHealth(health) {
+  const text = $('health-text'), list = $('health-missing');
+  list.hidden = true; list.replaceChildren();
+  if (!health || health.unreachable || !health.results) { text.textContent = ''; return; }
+  if (!health.inCall) { $('health').dataset.tone = ''; text.textContent = 'Meet compatibility is checked during a call.'; return; }
+  const missing = health.results.filter((r) => r.status === 'fail');
+  $('health').dataset.tone = missing.length ? 'bad' : 'ok';
+  text.textContent = missing.length ? `Meet changed: ${missing.length} part${missing.length > 1 ? 's' : ''} not found` : 'Meet compatibility: all parts found';
+  for (const r of missing) { const li = document.createElement('li'); li.textContent = r.label; list.append(li); }
+  list.hidden = !missing.length;
 }
 
 $('test').addEventListener('click', async () => {

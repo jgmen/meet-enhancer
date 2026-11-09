@@ -35,4 +35,7 @@ button:disabled { opacity: .5; cursor: default; }
 .state[data-tone="ok"] .dot { background: var(--ok); }
 .state[data-tone="warn"] .dot { background: var(--warn); }
 .state[data-tone="bad"] .dot { background: var(--bad); }
+#health:has(#health-text:empty) { display: none; }
+.health-missing { margin: 6px 0 0; padding-left: 34px; color: var(--muted); font-size: 12px; }
+.health-missing li { margin: 2px 0; }
 .code { padding: 0 6px; border-radius: 6px; background: #004a77; color: #c2e7ff; font-family: "Google Sans Mono", "Roboto Mono", monospace; letter-spacing: .1em; }

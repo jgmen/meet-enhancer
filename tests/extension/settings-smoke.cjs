@@ -50,6 +50,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.equal(await settings.getByLabel('Rooms server address').inputValue(), SERVER);
     await settings.getByText('Connected as owner · 0 other participants.').waitFor({ timeout: 15000 });
     results.push({ case: 'saving the address connects the open Meet tab, no reload', status: await status.innerText() });
+    // Meet compatibility check (meet-health.js) runs on the fixture's Meet-like page during the call.
+    await settings.getByText('Meet compatibility: all parts found').waitFor();
+    results.push({ case: 'popup shows the Meet compatibility check' });
 
     await settings.getByRole('button', { name: 'Test connection' }).click();
     await settings.getByText('The Meet tab reaches the server.').waitFor();

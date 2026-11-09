@@ -106,3 +106,5 @@ Versão 0.31.0: **Continue with ChatGPT**. O assistente conversa com o ChatGPT u
 
 Versão 0.32.0: o botão do assistente na barra do Meet, o painel e o botão **Continue with ChatGPT** usam o logo do ChatGPT (arquivo oficial do *Sign in with ChatGPT*, em [../canvas-clone/src/assistant/chatgpt-logo.svg](../canvas-clone/src/assistant/chatgpt-logo.svg)). `MeetUI.create` aceita `iconViewBox` para ícones fora do formato Material Symbols.
 
+Versão 0.33.0: verificação de compatibilidade com o Meet ([meet-health.js](meet-health.js)). Durante a chamada, o popup de configurações mostra se as partes do Meet das quais a extensão depende ainda são encontradas (**Meet compatibility**). [tests/extension/meet-health-live.cjs](../tests/extension/meet-health-live.cjs) faz a mesma verificação numa aba real pelo terminal. Os testes de layout por pixel contra a página de teste foram removidos; ficaram os de lógica (servidor, salas, Canvas, configurações).
+

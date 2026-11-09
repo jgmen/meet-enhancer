@@ -63,7 +63,8 @@ const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-co
     assert.deepEqual(await app.getByRole('menuitem').allInnerTexts(), ['Text page', 'Whiteboard']);
     await app.getByRole('menuitem', { name: 'Whiteboard' }).click();
     await app.locator('.excalidraw canvas.interactive').waitFor({ timeout: 15000 });
-    await app.locator('label:has([data-testid="toolbar-rectangle"])').click();
+    // Tools are in the Canvas toolbar (Excalidraw's own toolbar is hidden since 0.27).
+    await app.getByRole('button', { name: 'Rectangle (R)', exact: true }).click();
     const board = await app.locator('canvas.interactive').boundingBox();
     await page.mouse.move(board.x + 60, board.y + 120); await page.mouse.down();
     await page.mouse.move(board.x + 200, board.y + 240, { steps: 6 }); await page.mouse.up();

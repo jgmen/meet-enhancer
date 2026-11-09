@@ -65,6 +65,16 @@ async function join(b, url) {
   const app = win.frameLocator('iframe[title="Canvas"]');
   const frame = () => page.frames().find((f) => f.url().includes('/canvas/meet.html'));
   await app.locator('.ProseMirror, .excalidraw').first().waitFor();
+  // Editor text without the other participants' caret labels (CollaborationCaret).
+  await frame().evaluate(() => {
+    window.__text = () => {
+      const editor = document.querySelector('.ProseMirror');
+      if (!editor) return '';
+      const copy = editor.cloneNode(true);
+      for (const caret of copy.querySelectorAll('.collaboration-carets__caret')) caret.remove();
+      return [...copy.querySelectorAll('p')].map((p) => p.textContent).join('\n').trim();
+    };
+  });
   const until = async (fn, arg, what, ms = 10000) => {
     const end = Date.now() + ms; let last;
     while (Date.now() < end) { last = await frame().evaluate(fn, arg).catch((e) => e.message); if (last === true) return; await sleep(100); }
@@ -73,7 +83,7 @@ async function join(b, url) {
   return { page, app, frame, room, until };
 }
 
-const text = () => document.querySelector('.ProseMirror')?.innerText.trim();
+const text = () => window.__text();
 const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) => e.type).sort();
 
 (async () => {
@@ -107,12 +117,12 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
     const t0 = Date.now();
     await a.app.locator('.ProseMirror').click();
     await a.app.locator('.ProseMirror').pressSequentially('Agenda from A');
-    await b.until((s) => document.querySelector('.ProseMirror')?.innerText.includes(s), 'Agenda from A', 'A text on B');
+    await b.until((s) => window.__text().includes(s), 'Agenda from A', 'A text on B');
     const textMs = Date.now() - t0;
     await b.app.locator('.ProseMirror').click();
     await b.app.locator('.ProseMirror').press('End');
     await b.app.locator('.ProseMirror').pressSequentially(', notes from B');
-    await a.until((s) => document.querySelector('.ProseMirror')?.innerText.includes(s), 'Agenda from A, notes from B', 'B text on A');
+    await a.until((s) => window.__text().includes(s), 'Agenda from A, notes from B', 'B text on A');
     results.push({ case: 'text page edits flow both ways', firstEditVisibleAfterMs: textMs });
 
     // Concurrent typing on the same page converges to the same text containing both edits.
@@ -124,7 +134,7 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
       a.app.locator('.ProseMirror').pressSequentially('alpha alpha alpha', { delay: 15 }),
       b.app.locator('.ProseMirror').pressSequentially('bravo bravo bravo', { delay: 15 }),
     ]);
-    await a.until((s) => document.querySelector('.ProseMirror')?.innerText.includes(s[0]) && document.querySelector('.ProseMirror')?.innerText.includes(s[1]), ['alpha alpha alpha', 'bravo bravo bravo'], 'both edits on A');
+    await a.until((s) => window.__text().includes(s[0]) && window.__text().includes(s[1]), ['alpha alpha alpha', 'bravo bravo bravo'], 'both edits on A');
     await sleep(500);
     const [ta, tb] = [await a.frame().evaluate(text), await b.frame().evaluate(text)];
     assert.equal(ta, tb, 'both canvases converge');
@@ -142,7 +152,9 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
 
     // Whiteboard: A draws a rectangle, B an ellipse; both scenes end with both.
     const draw = async (who, tool, dx) => {
-      await who.app.locator(`label:has([data-testid="toolbar-${tool}"])`).click();
+      // Tools are in the Canvas toolbar (Excalidraw's own toolbar is hidden since 0.27).
+      const label = { rectangle: 'Rectangle (R)', ellipse: 'Ellipse (O)', diamond: 'Diamond (D)' }[tool];
+      await who.app.getByRole('button', { name: label, exact: true }).click();
       const box = await who.app.locator('canvas.interactive').boundingBox();
       await who.page.mouse.move(box.x + dx, box.y + 140); await who.page.mouse.down();
       await who.page.mouse.move(box.x + dx + 120, box.y + 240, { steps: 8 }); await who.page.mouse.up();
@@ -157,7 +169,7 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
 
     // Moving a shape updates it on the other side (same element, newer version).
     const before = await b.frame().evaluate(() => window.__excalidrawAPI.getSceneElements().find((e) => e.type === 'rectangle').y);
-    await a.app.locator('label:has([data-testid="toolbar-selection"])').click();
+    await a.app.getByRole('button', { name: 'Select (V)', exact: true }).click();
     const box = await a.app.locator('canvas.interactive').boundingBox();
     await a.page.mouse.move(box.x + 61, box.y + 190); await a.page.mouse.down();
     await a.page.mouse.move(box.x + 61, box.y + 330, { steps: 8 }); await a.page.mouse.up();
@@ -178,7 +190,7 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
     const back = await join(B, `https://meet.google.com/${MEETING}`);
     await back.until(() => document.querySelectorAll('.lc-thumb').length === 3, null, 'three pages after catching up');
     await back.app.locator('.lc-thumb').nth(2).click();
-    await back.until((s) => document.querySelector('.ProseMirror')?.innerText.includes(s), 'Written while B was away', 'text written while away');
+    await back.until((s) => window.__text().includes(s), 'Written while B was away', 'text written while away');
     await back.app.locator('.lc-thumb').nth(1).click();
     await back.until((t) => { const got = JSON.stringify((window.__excalidrawAPI?.getSceneElements() ?? []).map((e) => e.type).sort()); const doc = JSON.stringify([...window.__canvasCollab.doc.share.keys()].filter((k) => k.startsWith('board:')).map((k) => [...window.__canvasCollab.doc.getMap(k).values()].filter((e) => !e.isDeleted).map((e) => e.type).sort())); return got === JSON.stringify(t) || `scene ${got} doc ${doc}`; }, ['diamond', 'ellipse', 'rectangle'], 'board drawn while away');
     results.push({ case: 'a participant who was away catches up on reopening the Canvas' });
