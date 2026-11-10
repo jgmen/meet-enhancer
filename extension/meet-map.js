@@ -169,6 +169,16 @@
   const surface = (name) => ({ name, ...SURFACES[name], find: () => find(name), isOpen: () => !!find(name), open: () => open(name), close: () => close(name) });
 
   // Passive check, no clicks: required parts present, and anything Meet added that the map lacks.
+  // Meet's live dark palette (Material 3 variables on its side-panel shell), for our windows to match.
+  // Null outside a call or if Meet stops exposing them; callers keep their measured defaults then.
+  const THEME_VARS = { surface: 'surface-container', raised: 'surface-container-high', onSurface: 'on-surface', muted: 'on-surface-variant', outline: 'outline-variant', accent: 'primary' };
+  function theme() {
+    const shell = document.querySelector(SHELLS.right) || document.querySelector(SHELLS.left);
+    if (!shell) return null;
+    const s = getComputedStyle(shell), out = {};
+    for (const [key, name] of Object.entries(THEME_VARS)) { const v = s.getPropertyValue(`--gm3-sys-color-${name}`).trim(); if (!v) return null; out[key] = v; }
+    return out;
+  }
   // Names shown in the popup's Meet compatibility.
   const NAMES = { stage: 'Video area', tiles: 'Video tiles', controls: 'Call controls bar', panelNav: 'Panel buttons bar', featureBar: 'Top-right buttons',
     rightShell: 'Right side panel', leftShell: 'Left side panel', people: 'People', chat: 'Chat', meetingDetails: 'Meeting details', meetingTools: 'Meeting tools',
@@ -188,5 +198,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

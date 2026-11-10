@@ -23,24 +23,27 @@
     }
     return svg;
   }
+  // Meet's own dark palette (Material 3), measured on its side panel: surface-container #1e1f20 (panel
+  // background), -high #282a2c, on-surface #e3e3e3, on-surface-variant #c4c7c5, outline-variant
+  // #444746, primary #a8c7fa. ui.js replaces them with Meet's live values (MeetMap.theme()).
   const CSS = `
-    .meet-window { --mw-surface:#202124; --mw-surface-raised:#2d2e31; --mw-on-surface:#e3e3e3; --mw-muted:#9aa0a6; --mw-outline:#ffffff1f; --mw-hover:#ffffff14; --mw-pressed:#ffffff1f; --mw-focus:#a8c7fa; --mw-accent:#a8c7fa;
+    .meet-window { --mw-surface:#1e1f20; --mw-surface-raised:#282a2c; --mw-on-surface:#e3e3e3; --mw-muted:#c4c7c5; --mw-outline:#444746; --mw-hover:rgba(227,227,227,.08); --mw-pressed:rgba(227,227,227,.12); --mw-focus:#a8c7fa; --mw-accent:#a8c7fa;
       position:fixed; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; overscroll-behavior:contain;
-      border:1px solid var(--mw-outline); border-radius:16px; background:linear-gradient(160deg,#25272a,var(--mw-surface) 55%); color:var(--mw-on-surface);
+      border:1px solid var(--mw-outline); border-radius:16px; background:var(--mw-surface); color:var(--mw-on-surface);
       font:400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; letter-spacing:.01em; box-shadow:0 4px 8px 3px #00000026,0 1px 3px #0000004d; }
     .meet-window[hidden] { display:none!important; }
     :where(.meet-window) :where(button) { all:unset; box-sizing:border-box; cursor:pointer; }
     .meet-window button:focus-visible { outline:2px solid var(--mw-focus); outline-offset:2px; }
     .meet-window svg { width:20px; height:20px; pointer-events:none; flex:none; }
     .meet-window-header { position:relative; flex:0 0 auto; display:flex; align-items:center; gap:4px; height:56px; padding:0 8px; }
-    .meet-window-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; color:var(--mw-on-surface); transition:background-color 120ms; }
+    .meet-window-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; color:var(--mw-muted); transition:background-color 120ms; }
     .meet-window-icon:hover { background:var(--mw-hover); }
     .meet-window-icon:active, .meet-window-icon[aria-expanded="true"] { background:var(--mw-pressed); }
-    .meet-window-drag { flex:1 1 auto; align-self:stretch; min-width:0; display:flex; align-items:center; padding:0 8px; border-radius:8px; font:500 16px/24px "Google Sans","Google Sans Text",Roboto,Arial,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:none; user-select:none; }
+    .meet-window-drag { flex:1 1 auto; align-self:stretch; min-width:0; display:flex; align-items:center; padding:0 8px; border-radius:8px; font:400 18px/24px "Google Sans","Google Sans Text",Roboto,Arial,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:none; user-select:none; }
     .meet-window[data-mode="floating"] .meet-window-drag { cursor:grab; }
     .meet-window[data-gesture="move"] .meet-window-drag { cursor:grabbing; }
     .meet-window-body { position:relative; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 16px 16px; }
-    .meet-window-menu { position:absolute; z-index:3; top:52px; left:8px; min-width:232px; padding:8px 0; border-radius:8px; background:var(--mw-surface-raised); box-shadow:0 2px 6px 2px #00000026,0 1px 2px #0000004d; }
+    .meet-window-menu { position:absolute; z-index:3; top:52px; left:8px; min-width:232px; padding:8px 0; border-radius:12px; background:var(--mw-surface-raised); box-shadow:0 2px 6px 2px #00000026,0 1px 2px #0000004d; }
     .meet-window-menu[hidden] { display:none!important; }
     .meet-window-menu button { display:flex; align-items:center; gap:12px; width:100%; height:48px; padding:0 16px; color:var(--mw-on-surface); }
     .meet-window-menu button:hover, .meet-window-menu button:focus-visible { background:var(--mw-hover); outline:none; }

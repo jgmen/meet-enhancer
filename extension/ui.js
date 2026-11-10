@@ -205,10 +205,18 @@
     function raise() { if (host.style.zIndex !== String(2147483000 + shared.z)) host.style.zIndex = String(2147483000 + ++shared.z); }
     host.addEventListener('pointerdown', raise, true);
     // Single entry point for open/minimize/close, so every path emits its event.
+    // Meet's live palette on our window (meet-window.js keeps the measured values as defaults).
+    function applyTheme() {
+      const t = MeetMap.theme();
+      if (!t) return;
+      const vars = { '--mw-surface':t.surface, '--mw-surface-raised':t.raised, '--mw-on-surface':t.onSurface, '--mw-muted':t.muted, '--mw-outline':t.outline, '--mw-focus':t.accent, '--mw-accent':t.accent };
+      for (const [name, value] of Object.entries(vars)) if (panel.style.getPropertyValue(name) !== value) panel.style.setProperty(name, value);
+    }
     function transition(next, reason, focus = true) {
       if (next === state) return;
       const from = state;
       state = next;
+      if (next === 'open') applyTheme();
       setPanelOpen(next === 'open', focus);
       if (next === 'open') raise();
       if (next === 'closed') resetLayout();

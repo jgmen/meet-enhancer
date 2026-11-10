@@ -40,7 +40,7 @@
 .as-msg--assistant ul, .as-msg--assistant ol { margin: 0 0 10px; padding-left: 22px; }
 .as-msg--assistant li { margin: 2px 0; }
 .as-msg--assistant code { padding: 1px 6px; border-radius: 6px; background: var(--lc-surface-highest); font: 13px/20px 'Roboto Mono', ui-monospace, monospace; }
-.as-msg--assistant pre { margin: 0 0 10px; padding: 12px; border-radius: 12px; background: #1f1f1f; overflow-x: auto; }
+.as-msg--assistant pre { margin: 0 0 10px; padding: 12px; border-radius: 12px; background: var(--lc-surface); overflow-x: auto; }
 .as-msg--assistant pre code { padding: 0; background: none; }
 .as-msg--assistant a { color: var(--lc-accent); }
 .as-md-heading { font: 500 15px/22px var(--lc-font-display); }

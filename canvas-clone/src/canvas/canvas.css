@@ -1,16 +1,18 @@
 /*
- * Google Meet look: Material 3 dark tokens as used by Meet's side panels.
+ * Google Meet look: Meet's own Material 3 dark tokens, measured on its side panels in a call
+ * (surface-container #1e1f20, -high #282a2c, -highest #333537, on-surface-variant #c4c7c5,
+ * outline-variant #444746, outline #8e918f).
  * Below 600px of width (Meet's side panel) the layout switches to a compact form:
  * pages become numbered chips, the toolbar wraps and the text gets smaller.
  */
 .lc-root,
 .lc-root-portal {
   --lc-bg: transparent;
-  --lc-surface: #28292c;
-  --lc-surface-high: #2f3033;
-  --lc-surface-highest: #37383b;
+  --lc-surface: #282a2c;
+  --lc-surface-high: #333537;
+  --lc-surface-highest: #37393b;
   --lc-text: #e3e3e3;
-  --lc-text-muted: #9aa0a6;
+  --lc-text-muted: #c4c7c5;
   --lc-line: #444746;
   --lc-outline: #8e918f;
   --lc-hover: rgba(227, 227, 227, 0.08);
@@ -46,7 +48,7 @@
 .lc-root-portal, .lc-root-portal * { box-sizing: border-box; }
 .lc-root button { font-family: inherit; color: inherit; }
 .lc-root ::selection { background: rgba(168, 199, 250, 0.3); }
-.lc-root *, .lc-root-portal * { scrollbar-width: thin; scrollbar-color: #5f6368 transparent; }
+.lc-root *, .lc-root-portal * { scrollbar-width: thin; scrollbar-color: #444746 transparent; }
 
 .lc-icon { display: inline-flex; flex: none; }
 .lc-icon svg { width: 100%; height: 100%; fill: currentColor; }
