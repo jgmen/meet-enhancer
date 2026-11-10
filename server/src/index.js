@@ -3,6 +3,7 @@
 // access needs a participant token, obtained by creating the room, redeeming its invite, or
 // asking to join ("knock") and being approved by a participant already in the room.
 import { DurableObject } from 'cloudflare:workers';
+import { PRIVACY_HTML } from './privacy.js';
 
 const MEETING_CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
 const PROTOCOL = 'meet-enhancer.v1';
@@ -28,6 +29,7 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '600' } });
     }
+    if (url.pathname === '/privacy') return new Response(PRIVACY_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     if (url.pathname === '/health') return json(200, { ok: true }, cors);
 
     const match = url.pathname.match(/^\/rooms\/([^/]+)(?:\/(join|invite|ws))?$/);

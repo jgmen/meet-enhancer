@@ -23,3 +23,6 @@ __pycache__/
 *.log
 *.tmp
 .DS_Store
+
+# Unpacked store builds (scripts/build-store.py); the zip next to them is what gets uploaded
+/dist/meet-enhancer-*/
