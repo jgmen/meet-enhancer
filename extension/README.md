@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.30.0
+# Meet Enhancer — versão 0.35.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -6,7 +6,7 @@ A entrada Painel de apoio abre nosso conteúdo no host nativo de Meeting tools. 
 
 Fechar o painel fecha o host; mudar para chat/ferramentas preserva a lateral nativa. A largura pode ser ajustada pela borda interna. Ao soltar, o host confirma a largura e o Meet recalcula a grade. Reabrir volta à largura padrão do chat.
 
-Outros modos: lateral esquerda, janela flutuante (puxador ⠿, bordas/canto, encaixe por arraste) e Tela cheia da reunião (⛶, palco com tiles na coluna direita ou faixa inferior em áreas estreitas). Escape restaura o modo anterior quando expandido e fecha nos outros modos. A opção de painel lateral do navegador continua disponível.
+Outros modos: lateral esquerda (gaveta própria, aberta ao mesmo tempo que o chat ou outra janela à direita), janela flutuante (puxador ⠿, bordas/canto, encaixe por arraste) e Tela cheia da reunião (⛶, palco com tiles na coluna direita ou faixa inferior em áreas estreitas). Escape restaura o modo anterior quando expandido e fecha nos outros modos.
 
 Usa controles públicos da interface; não chama serviços/controladores privados nem incorpora bundles do Google. Sem telemetria ou captura de mídia/mensagens/cookies. O único servidor é o de salas em tempo real (0.19.0), usado só quando configurado. Permissões: sidePanel e scripting restrito ao Meet.
 
@@ -119,3 +119,15 @@ Na mesma versão, ícone novo: a câmera colorida com brilhos, recortada do logo
 
 Todos iguais na sala: não há mais diferença de "dono". Qualquer participante copia o link de convite (o servidor aceita `POST /rooms/:code/invite` de qualquer participante) e o painel Pessoas não mostra mais "owner". Abrir ou fechar o Canvas vale para todos, venha de quem vier. A opção **Open the Canvas together** nas configurações desliga os dois sentidos para quem a desligar: não abre o Canvas dos outros e não segue o deles.
 
+Versão 0.35.0: a janela encaixada à esquerda usa o **painel lateral esquerdo do próprio Meet** (`aside[data-shell-id="2"]`, que o Meet mantém fechado com um `transform`) e fica aberta junto com os painéis da direita (chat, Pessoas, Detalhes ou outra janela encaixada à direita). Antes ela era a gaveta da direita espelhada com `scaleX(-1)`: o assistente aparecia invertido e não dava para ter chat e janela à esquerda juntos.
+
+- Abrir a esquerda só cancela o `transform` de fechado (largura por `--panel-width`): a entrada e a saída são a transição do próprio Meet.
+- O Meet calcula a grade só a partir da gaveta da direita, medindo o contêiner dela (`.Y7BRKe`, que não recebe cliques) quando um painel abre ou troca. Por isso esse contêiner ganha a largura da esquerda como `padding` à esquerda; sem painel visível, Meeting tools fica aberto fora da tela com essa largura. O `main` mantém a largura calculada pelo Meet e só é deslocado (com a transição dele).
+- O CSS é aplicado antes do Meet tratar o clique no painel, então ele mede certo sem fechar e reabrir. Quando é preciso medir de novo (abrir/fechar a esquerda, redimensionar), a extensão fecha e reabre o painel na mesma tarefa, respeitando o intervalo de 500 ms em que o Meet ignora uma nova abertura (antes isso fechava o painel e gerava um loop).
+- Fechar o chat com a esquerda aberta desliza o painel para fora e passa a gaveta para Meeting tools (uma troca, que o Meet mede). Mudar a janela de lado passa a gaveta adiante aberta, sem fechar e reabrir.
+- Corrigido: o Chromium 156 travava e fechava a aba ao mover uma janela com iframe para a gaveta do Meet enquanto ela tinha `min-width`/`max-width` sobrescritos; a largura agora só usa `--panel-width`.
+- Corrigido: arrastar a borda de uma janela encaixada por cima do próprio conteúdo (iframe) prendia o arraste; durante o arraste o conteúdo não recebe o ponteiro.
+
+Testado na reunião real (Chromium 156): assistente à esquerda com chat, Detalhes, Canvas à direita, troca de lado, redimensionar nos dois sentidos, sem cliques automáticos parado e sem marcas ao fechar.
+
+Na mesma versão, o menu do Canvas perdeu **Open in browser side panel** e ficou igual ao das outras janelas (Right side, Left side, Floating window, Meeting full screen).

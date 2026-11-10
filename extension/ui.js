@@ -2,9 +2,10 @@
    drawer, floating or expanded over the stage), with lifecycle and launcher.
    Extension messaging stays in content.js and comes in through options.
 
-   Several windows can coexist. Meet has one native drawer and one stage, so each
-   has a single owner: a window that takes the drawer moves the previous owner to
-   floating; a window that takes the stage returns the previous one to its prior mode.
+   Several windows can coexist. Meet has one native drawer (right), we add one on the
+   left, and there is one stage; each has a single owner: a window that takes a drawer
+   moves the previous owner to floating; a window that takes the stage returns the
+   previous one to its prior mode. The left drawer stays open next to Meet's panels.
 
    Lifecycle: "closed" -> open() -> "open" -> minimize() -> "minimized" -> open() ...
    minimize keeps mode and geometry; close() also resets them to the initial options.
@@ -13,7 +14,7 @@
   'use strict';
   const DEFAULT_ID = 'meet-enhancer-support-launcher';
   const MODES = ['docked','docked-left','floating','stage'];
-  const shared = { windows:new Set(), sidebar:null, presentation:null, dock:null, stage:null, toolbar:null, z:0, count:0 };
+  const shared = { windows:new Set(), sidebar:null, presentation:null, dock:null, leftDock:null, stage:null, toolbar:null, z:0, count:0 };
   /**
    * @param {object} [options]
    * @param {string} [options.id] Shadow host id (unique per window; generated when omitted).
@@ -111,6 +112,9 @@
       .meet-window[data-mode="stage"] { border-radius:12px; }
       .snap-preview { position:fixed; box-sizing:border-box; pointer-events:none; border:2px solid #a8c7fa; border-radius:16px; background:#a8c7fa26; }
       .snap-preview[hidden] { display:none!important; }
+      /* While dragging, the content (an iframe) must not take the pointer: Chromium then sends the moves and
+         the release into the iframe and the drag never ends (seen in Meet when narrowing a docked window). */
+      .meet-window[data-gesture] .meet-window-body { pointer-events:none; }
     `;
     shadow.append(meetWindow.style, layoutStyle, snapPreview, panel);
     launcherButton.setAttribute('aria-controls', panel.id);
@@ -157,9 +161,9 @@
     if (toolbar && !shared.toolbar) shared.toolbar = self;
     shared.presentation ??= MeetSupportPresentation.create();
     shared.sidebar ??= MeetSupportSidebar.create({host,icon:svg,label,
-      schedule:() => shared.dock?.schedule(), refresh:() => shared.dock?.reconcile(),
+      schedule:() => shared.dock?.schedule(), refresh:() => shared.dock?.reconcile(), scheduleLeft:() => shared.leftDock?.schedule(),
       onToggle:(wasOpen,side='right') => shared.toolbar?.toolbarToggle(side),
-      onNativeOpen:() => shared.dock?.nativeOpened(),
+      onNativeOpen:() => shared.dock?.nativeOpened(), onLeftNativeOpen:() => shared.leftDock?.nativeOpened(),
     });
     // Further windows with toolbar:true get their own entry next to the first one's.
     const toolbarEntry = toolbar && shared.toolbar !== self ? shared.sidebar.addEntry({icon:svg,label,onClick:() => self.toolbarToggle('right')}) : null;
@@ -174,6 +178,16 @@
     function releaseDock() {
       if (shared.dock !== self) return;
       shared.sidebar.release(); shared.dock = null; host.dataset.sidebar = 'false';
+    }
+    function claimLeftDock() {
+      if (shared.leftDock === self) return;
+      const previous = shared.leftDock;
+      shared.leftDock = self;
+      if (previous) { MeetSupportMove(document.fullscreenElement || document.body, previous.host); previous.yieldDock(); }
+    }
+    function releaseLeftDock() {
+      if (shared.leftDock !== self) return;
+      shared.sidebar.syncLeft({enabled:false}); shared.leftDock = null; host.dataset.sidebar = 'false';
     }
     function claimStage() {
       if (shared.stage === self) return;
@@ -230,7 +244,7 @@
       if(fromNativeSidebar){
         // Let Meet commit closing its drawer before choosing the stage destination.
         // One frame is enough; waiting for its 500ms transition would serialize both moves.
-        releaseDock();panel.dataset.sidebar='false';
+        releaseDock();releaseLeftDock();panel.dataset.sidebar='false';
         Object.assign(panel.style,{left:`${start.x}px`,top:`${start.y}px`,width:`${start.width}px`,height:`${start.height}px`,maxHeight:`${start.height}px`});
         stageStartRect=start;
         stageTransitionFrame=requestAnimationFrame(()=>{stageTransitionFrame=null;if(alive&&panelOpen&&panelMode==='stage')reconcile();});
@@ -273,6 +287,8 @@
       // The sidebar confirms the final native size after pointerup dispatch ends.
     }
     function startGesture(event, type, handle) {
+      // A new press with the same pointer means the previous drag already ended, even if its release was lost.
+      if (gesture && gesture.id === event.pointerId) endGesture();
       if (panelMode === 'stage' || event.button !== 0 || gesture) return;
       event.preventDefault();event.stopPropagation();
       const rect = box(panel);
@@ -289,7 +305,7 @@
           cleanup();
           panelMode = 'floating'; panel.dataset.mode = panelMode; setLayoutValue('floating');
           // Move the host out of the drawer before capturing the pointer for undocking.
-          releaseDock();
+          releaseDock();releaseLeftDock();
           beginGesture(id,handle,type,startX,startY,rect);
         };
         for(const name of ['pointermove','pointerup','pointercancel'])document.addEventListener(name,listener,true);
@@ -373,8 +389,8 @@
       const panelBefore=stageStartRect||(panelOpen&&panelMode==='stage'&&!panel.hidden?box(panel):null);
       stageStartRect=null;
       const fullscreen = document.fullscreenElement;
-      if (fullscreen?.matches('video,canvas,iframe')) { if(shared.stage===self)shared.presentation.release(); if(shared.dock===self)shared.sidebar.release(); host.hidden = true; return; }
-      const parent = (shared.dock === self && shared.sidebar.mount()) || fullscreen || document.body;
+      if (fullscreen?.matches('video,canvas,iframe')) { if(shared.stage===self)shared.presentation.release(); if(shared.dock===self)shared.sidebar.release(); if(shared.leftDock===self)shared.sidebar.syncLeft({enabled:false}); host.hidden = true; return; }
+      const parent = (shared.dock === self && shared.sidebar.mount()) || (shared.leftDock === self && shared.sidebar.mountLeft()) || fullscreen || document.body;
       if (!parent) return;
       if (host.parentElement !== parent) MeetSupportMove(parent, host);
       const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
@@ -387,13 +403,27 @@
       }).map(box).filter(r => r.width > 200 && r.height > 120);
       // Outside a call (or while Meet hides its controls) the window hides but keeps its state.
       if (!leave && state === 'open') transition('minimized', 'call-unavailable', false);
-      const wantsStage = panelOpen && panelMode === 'stage', wantsDock = panelOpen && panelMode === 'docked';
+      const wantsStage = panelOpen && panelMode === 'stage';
+      const wantsDock = panelOpen && panelMode === 'docked' && dockSide !== 'left', wantsLeft = panelOpen && panelMode === 'docked' && dockSide === 'left';
+      const resizing = !!gesture && gesture.type !== 'move';
       if (wantsStage) claimStage(); else releaseStage();
-      if (wantsDock) claimDock();
-      // Whoever owns the drawer drives it; with no owner, the toolbar window keeps Meet's entries placed.
-      const driver = shared.dock === self || (!shared.dock && shared.toolbar === self);
-      const sidebar = driver ? shared.sidebar.sync({enabled:wantsDock,side:dockSide,width:sidebarWidth,resizing:!!gesture&&gesture.type!=='move'}) : null;
-      if (shared.dock === self && !wantsDock) { shared.dock = null; host.dataset.sidebar = 'false'; }
+      // The side being taken goes first, then the side being let go: Meet's drawer is shared, so when a
+      // window moves between sides, the drawer is handed over while still open instead of closed and reopened.
+      let left = null, right = null;
+      const syncLeftSide = () => {
+        if (wantsLeft) claimLeftDock();
+        left = shared.leftDock === self ? shared.sidebar.syncLeft({enabled:wantsLeft,width:sidebarWidth,resizing,host}) : null;
+        if (shared.leftDock === self && !wantsLeft) { shared.leftDock = null; host.dataset.sidebar = 'false'; }
+      };
+      const syncRightSide = () => {
+        if (wantsDock) claimDock();
+        // Whoever owns the drawer drives it; with no owner, the toolbar window keeps Meet's entries placed.
+        const driver = shared.dock === self || (!shared.dock && shared.toolbar === self);
+        right = driver ? shared.sidebar.sync({enabled:wantsDock,width:sidebarWidth,resizing}) : null;
+        if (shared.dock === self && !wantsDock) { shared.dock = null; host.dataset.sidebar = 'false'; }
+      };
+      if (wantsDock) { syncRightSide(); syncLeftSide(); } else { syncLeftSide(); syncRightSide(); }
+      const sidebar = wantsLeft ? left : wantsDock ? right : null;
       layoutInput = { width:innerWidth, height:innerHeight, controls:region ? box(region) : (leave ? box(leave) : null), panels, preferred, dockWidth, side:dockSide };
       const controlled = wantsStage ? shared.presentation.sync(layoutInput) : null;
       if (wantsStage && !controlled) shared.presentation.release();
@@ -448,7 +478,7 @@
       hintTimer = setTimeout(() => { hint.hidden = true; }, 6000);
     }
     function setPanelOpen(value, focus = true) {
-      if (!value) { if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}stageStartRect=null;endGesture(); releaseStage(); releaseDock(); host.dataset.sidebar='false'; launcherButton.hidden=!launcher; }
+      if (!value) { if(stageTransitionFrame!==null){cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;}stageStartRect=null;endGesture(); releaseStage(); releaseDock(); releaseLeftDock(); host.dataset.sidebar='false'; launcherButton.hidden=!launcher; }
       panelOpen = value;
       panel.hidden = !value;
       button.setAttribute('aria-expanded', String(value));
@@ -486,7 +516,7 @@
       toolbarEntry?.remove();
       if (!shared.windows.size) {
         shared.presentation.destroy(); shared.sidebar.destroy();
-        shared.presentation = shared.sidebar = shared.dock = shared.stage = null;
+        shared.presentation = shared.sidebar = shared.dock = shared.leftDock = shared.stage = null;
       }
       observer.disconnect();
       stageObserver.disconnect();

@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Meet Support — Meet shell fixture</title>
+<!-- Mirrors the real Meet structure measured on 2026-11-10 (Chromium 156): #ME4pNd holds two side-panel
+     shells, right (data-shell-id=1) and left (data-shell-id=2), closed with a transform (.qdulke). Meet
+     measures the right shell's wrapper when a panel opens or switches and writes main's inset from it; it
+     drops a panel button pressed within 500 ms of the previous press. main is NOT re-laid out from CSS. -->
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:#131314;color:#e3e3e3;font:14px Arial;overflow:hidden}
+.root{position:fixed;inset:0}
+main.axUSnc{position:absolute;transition-property:top,left,right,bottom;transition-duration:.5s;transition-timing-function:cubic-bezier(0.4,0,0.2,1);z-index:0}
+.tile{position:absolute;border-radius:16px;background:#5a3424;display:grid;place-content:center;transition:left .5s cubic-bezier(0.4,0,0.2,1),width .5s cubic-bezier(0.4,0,0.2,1)}
+.fJsklc{position:absolute}.fJsklc.Didmac{inset-inline-end:0}.fJsklc.G03iKb{inset-inline-start:0}
+.Y7BRKe{padding-inline-end:16px;padding-top:12px;padding-bottom:8px;pointer-events:none;transition:bottom .5s cubic-bezier(0.4,0,0.2,1)}
+.aolzEc{padding-inline-start:16px;padding-top:12px;padding-bottom:8px;pointer-events:none;transition:bottom .5s cubic-bezier(0.4,0,0.2,1)}
+.R3Gmyc{--panel-width:360px;align-items:center;background-color:#1e1f20;border:1px solid transparent;border-radius:20px;box-sizing:border-box;container:hotlane-side-panel/size;display:flex;height:100%;justify-content:center;max-width:100vw;overflow:hidden;pointer-events:auto;position:relative;transition:transform .5s cubic-bezier(0.4,0,0.2,1),height .5s cubic-bezier(0.4,0,0.2,1);width:var(--panel-width)}
+.R3Gmyc.smBa1b{z-index:1}
+.WDqswc.qdulke{transform:translateX(calc((var(--panel-width) + 16px)*-1))}
+.WSJBnb.qdulke{transform:translateX(calc(var(--panel-width) + 16px))}
+.R3Gmyc [data-panel-id]{position:absolute;inset:0;padding:20px}.R3Gmyc [hidden]{display:none!important}
+#controls{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:12px;height:56px;padding:4px;border-radius:28px;background:#1e1f20}
+nav{position:fixed;right:16px;bottom:16px;display:flex;height:56px;padding:4px;border-radius:28px;background:#1e1f20}
+button{border:0;border-radius:24px;background:#333537;color:#fff;padding:0 14px;height:48px;cursor:pointer}#leave{background:#dc362e}
+</style>
+<div class="root">
+ <div><div><main class="axUSnc" style="inset: 64px 16px 88px;"><div class="tile" data-layout="roi-crop" id="t1">Tile A</div><div class="tile" data-layout="roi-crop" id="t2">Tile B</div></main></div></div>
+ <div id="ME4pNd" class="c7Hfpf">
+  <div class="fJsklc Didmac ZmuLbd nulMpf Y7BRKe" style="inset-inline-end:0px;top:52px;bottom:80px"><aside class="R3Gmyc WSJBnb qdulke" data-shell-id="1" aria-label="Side panel">
+   <div data-panel-id="2" hidden><h2>In-call messages</h2><button aria-label="Close" id="close-chat">Close</button></div>
+   <div data-panel-id="5" hidden><h2>Meeting details</h2><button aria-label="Close">Close</button></div>
+   <div data-panel-id="10" hidden><h2>Meeting tools</h2><button aria-label="Close">Close</button></div>
+  </aside></div>
+  <div class="fJsklc G03iKb ZmuLbd nulMpf aolzEc" style="inset-inline-start:0px;top:52px;bottom:80px"><aside class="R3Gmyc WDqswc qdulke smBa1b" data-shell-id="2" aria-label="Left side panel"><div class="cSA9Re"></div></aside></div>
+ </div>
+ <div id="controls" role="region" aria-label="Call controls"><button aria-label="Turn off microphone">Mic</button><button aria-label="Leave call" id="leave">Leave</button></div>
+ <nav aria-label="Meeting panels"><div id="buttons" style="display:flex;gap:4px">
+  <button data-panel-id="5" aria-label="Meeting details" aria-expanded="false">Details</button>
+  <button data-panel-id="2" aria-label="Chat with everyone" aria-expanded="false" id="chat">Chat</button>
+  <button data-panel-id="10" aria-label="Meeting tools" aria-expanded="false" id="tools">Tools</button>
+ </div></nav>
+</div>
+<script>
+const main=document.querySelector('main'),right=document.querySelector('aside.WSJBnb'),wrap=right.parentElement;
+let open=null,last=-1e9;window.__presses=[];
+// Meet's layout: main and the tiles from the drawer measured at activation (CSS changes alone do nothing).
+function layout(){
+  const r=open?wrap.getBoundingClientRect().width+16:16;
+  main.style.inset=open?`64px ${r}px 88px 16px`:'64px 16px 88px';
+  const w=innerWidth-16-r,h=innerHeight-64-88,tw=Math.min((w-12)/2,h*16/9);
+  t1.style.cssText=`left:${(w-2*tw-12)/2}px;top:${(h-tw*9/16)/2}px;width:${tw}px;height:${tw*9/16}px`;
+  t2.style.cssText=`left:${(w-2*tw-12)/2+tw+12}px;top:${(h-tw*9/16)/2}px;width:${tw}px;height:${tw*9/16}px`;
+}
+function show(id){
+  open=id;right.classList.toggle('qdulke',!id);
+  for(const p of right.querySelectorAll('[data-panel-id]'))p.hidden=p.dataset.panelId!==id;
+  for(const b of document.querySelectorAll('button[data-panel-id]'))b.setAttribute('aria-expanded',String(b.dataset.panelId===id));
+  layout();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest?.('button[data-panel-id]');
+  // Meet's limiter (class Y2e(500)): opening or switching needs 500 ms since the last open; closing always works.
+  if(b){const now=performance.now();window.__presses.push(Math.round(now));if(open===b.dataset.panelId){show(null);return;}if(now-last<500)return;last=now;show(b.dataset.panelId);return;}
+  if(e.target.closest?.('aside button[aria-label="Close"]'))show(null);
+});
+addEventListener('resize',layout);layout();
+</script></html>
