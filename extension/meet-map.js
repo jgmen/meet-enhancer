@@ -1,0 +1,160 @@
+/* Map of Meet's interface: every surface Meet shows (side panels, dialogs, trays, menus) and the fixed
+   regions around them, with one common way to find, open and close each. Measured in a real call on
+   2026-11-10 (Meet build boq-rtc.MeetingsDesktopUi, Chromium 156, English UI); see
+   meet-research/map/README.md. Other extension code can treat any of them as "a window of ours"
+   through this interface; MeetMap.check() reports parts that disappeared and parts Meet added.
+
+   Prefer identifiers that do not depend on the UI language: data-panel-id, data-shell-id, Material
+   icon names. Labels are English (with Portuguese where the extension already used it) and only used
+   when Meet offers nothing else. */
+(() => {
+  'use strict';
+  const visible = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.right > 0 && r.x < innerWidth && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[aria-hidden="true"]'); };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const text = (e) => (e?.getAttribute('aria-label') || e?.innerText || '').trim().replace(/\s+/g, ' ');
+  const any = (labels) => labels.map((l) => `[aria-label="${l}"]`).join(',');
+
+  // Meet's two side-panel shells inside #ME4pNd. Closed: class "qdulke" (a transform off-screen).
+  const SHELLS = { right: 'aside[data-shell-id="1"]', left: 'aside[data-shell-id="2"]' };
+
+  // Every panel id registered in Meet's code (its side-panel registry), with the panel it belongs to
+  // ("group": Back goes there) and where it opens. Titles only where seen in a call.
+  const PANEL_IDS = {
+    1: { title: 'People', group: 23 }, 2: { title: 'In-call messages' }, 5: { title: 'Meeting details' }, 7: { group: 10, tool: true },
+    8: { group: 10, tool: true }, 10: { title: 'Meeting tools' }, 11: { tool: true }, 16: { note: 'icon lock_person (host controls)' },
+    17: { title: 'Backgrounds and effects' }, 19: {}, 20: {}, 21: {}, 23: {}, 24: {}, 25: { group: 23 }, 26: { group: 24 }, 29: { group: 23, tool: true },
+    30: { group: 23, tool: true }, 31: { tool: true }, 33: { tool: true }, 34: { tool: true }, 37: { group: 5 }, 38: { group: 10 }, 39: { group: 17 },
+    41: { side: 'left', note: 'the only panel Meet opens in its left shell' }, 42: { group: 23 }, 43: { title: 'Timer', tool: true }, 44: { group: 23 },
+    45: { group: 23 }, 46: { group: 23 }, 47: {}, 50: { group: 23 }, 51: { group: 23 }, 52: { group: 23 }, 54: { group: 23 }, 55: { group: 23 }, 57: { group: 23 },
+    58: { group: 57 }, 59: { tool: true }, 60: { group: 10 }, 61: { group: 23 }, 62: {}, 63: { group: 23 }, 65: { group: 23 }, 66: {}, 67: { group: 23 },
+    70: { tool: true }, 71: { tool: true }, 72: { group: 10 }, 73: {}, 74: {}, 75: { group: 74 }, 76: {},
+  };
+
+  // Fixed parts of the call screen.
+  const REGIONS = {
+    stage: () => [...document.querySelectorAll('main,[role="main"]')].find((e) => e.querySelector('[data-layout]')) || null,
+    tiles: () => [...document.querySelectorAll('[data-layout]')].filter(visible),
+    controls: () => document.querySelector(`${any(['Leave call', 'Sair da chamada', 'Sair da ligação'])}`)?.closest('[role="region"]') || null,
+    panelNav: () => document.querySelector('button[data-panel-id="2"],button[data-panel-id="10"]')?.closest('nav,[role="navigation"]') || null,
+    featureBar: () => document.querySelector('[jsname="ocqpFe"]')?.closest('[role="region"]') || null,
+    rightShell: () => document.querySelector(SHELLS.right),
+    leftShell: () => document.querySelector(SHELLS.left),
+  };
+
+  const panelButton = (id) => document.querySelector(`button[data-panel-id="${id}"]`);
+  const peopleButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /^\d+$/.test((b.innerText || '').trim()));
+  const geminiButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /pen_spark/.test(b.innerText || ''));
+  // Buttons only: Meet repeats some labels on the caption under the button (a <span aria-label>).
+  async function hoverTile() {
+    const tile = [...document.querySelectorAll('[data-layout]')].filter(visible).find((t) => t.querySelector('button[aria-label^="More options for "]'));
+    if (!tile) return;
+    const r = tile.getBoundingClientRect(), at = { bubbles: true, composed: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
+    for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']) tile.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, at));
+    await until(() => SURFACES.tileMenu.opener(), 800);
+  }
+  const byLabel = (labels, root = document) => [...root.querySelectorAll(labels.map((l) => `button[aria-label="${l}"],[role="button"][aria-label="${l}"]`).join(','))].find(visible) || null;
+  const menuItem = (menu, name) => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])].find((i) => visible(i) && text(i).includes(name)) || null;
+  const openPanel = (id) => [...document.querySelectorAll(`div[data-panel-id="${id}"]`)].find((p) => visible(p) && !p.classList.contains('qdulke')) || null;
+  const visibleDialog = (test) => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"]')].find((d) => visible(d) && test(d)) || null;
+
+  // A surface: kind (panel | dialog | tray | menu | popover), where it lives, how to reach it.
+  //   find(): the open element or null   open(): resolves with it   close(): resolves when gone
+  // open/close click Meet's own controls. Meet ignores a panel opened within ~500 ms of the previous
+  // one, so panel steps wait for that. `unsafe`: do not open from automation (reason given).
+  const SURFACES = {
+    people: { kind: 'panel', panelId: '1', side: 'right', opener: peopleButton, title: 'People' },
+    chat: { kind: 'panel', panelId: '2', side: 'right', opener: () => panelButton(2), title: 'In-call messages' },
+    meetingDetails: { kind: 'panel', panelId: '5', side: 'right', opener: () => panelButton(5), title: 'Meeting details' },
+    meetingTools: { kind: 'panel', panelId: '10', side: 'right', opener: () => panelButton(10), title: 'Meeting tools',
+      tools: ['Timer', 'Record', 'Transcribe', 'Live streaming', 'Breakout rooms', 'Polls', 'Q&A'] },
+    effects: { kind: 'panel', panelId: '17', side: 'right', via: { menu: 'Backgrounds and effects' }, title: 'Backgrounds and effects' },
+    timer: { kind: 'panel', panelId: '43', side: 'right', via: { tool: 'Timer' }, title: 'Timer' },
+    moreOptions: { kind: 'menu', label: 'Call options', opener: () => byLabel(['More options', 'Mais opções']),
+      items: ['Recording', 'Adjust view', 'Full screen', 'picture-in-picture', 'Backgrounds and effects', 'Report a problem', 'Report abuse', 'Troubleshooting & help', 'Settings'] },
+    // A participant's tile menu. Its button only shows while the pointer is over the tile: prepare() hovers it.
+    tileMenu: { kind: 'menu', labelPrefix: 'More options for ', optional: true, prepare: hoverTile, opener: () => [...document.querySelectorAll('button[aria-label^="More options for "]')].find(visible) || null },
+    settings: { kind: 'dialog', label: 'Settings', via: { menu: 'Settings' } },
+    adjustView: { kind: 'dialog', title: 'Adjust view', via: { menu: 'Adjust view' } },
+    troubleshooting: { kind: 'dialog', label: 'Troubleshooting & help', via: { menu: 'Troubleshooting' } },
+    reportProblem: { kind: 'dialog', title: 'Feedback', via: { menu: 'Report a problem' }, unsafe: 'dismissing it leaves Google\'s feedback iframe over the whole page, swallowing clicks' },
+    audioSettings: { kind: 'tray', label: 'Audio settings', opener: () => byLabel(['Audio settings']) },
+    videoSettings: { kind: 'tray', label: 'Video settings', opener: () => byLabel(['Video settings']) },
+    reactions: { kind: 'tray', label: 'Send a reaction', opener: () => byLabel(['Send a reaction']) },
+    captions: { kind: 'tray', label: 'Captions and translation', opener: () => byLabel(['Captions and translation']) },
+    // Meet only opens this on a real pointer click (synthetic events are ignored); find() still sees it.
+    geminiNotes: { kind: 'popover', label: 'More information about Smart Notes.', opener: geminiButton, optional: true, needsRealClick: true },
+  };
+
+  function find(name) {
+    const s = SURFACES[name];
+    if (!s) throw new Error(`Unknown Meet surface: ${name}`);
+    if (s.kind === 'panel') return openPanel(s.panelId);
+    return visibleDialog((d) => {
+      const label = d.getAttribute('aria-label') || '', heading = d.querySelector('h1,h2,h3,[role="heading"]')?.textContent.trim() || '';
+      return (s.label && label === s.label) || (s.labelPrefix && label.startsWith(s.labelPrefix)) || (s.title && heading === s.title);
+    });
+  }
+  async function until(fn, ms = 2500) { const end = performance.now() + ms; for (;;) { const v = fn(); if (v || performance.now() > end) return v || null; await sleep(80); } }
+  let lastPanelPress = 0;
+  async function press(button) {
+    if (!button) throw new Error('control not found');
+    const wait = 650 - (performance.now() - lastPanelPress); if (wait > 0) await sleep(wait);
+    button.click(); lastPanelPress = performance.now();
+  }
+  async function open(name) {
+    const s = SURFACES[name];
+    if (find(name)) return find(name);
+    if (s.needsRealClick) throw new Error(`${name} only opens on a real pointer click`);
+    await s.prepare?.();
+    if (s.via?.menu) {
+      await press(SURFACES.moreOptions.opener());
+      const item = await until(() => menuItem(find('moreOptions'), s.via.menu), 1500);
+      if (!item) throw new Error(`menu item "${s.via.menu}" not found`);
+      item.click();
+    } else if (s.via?.tool) {
+      const tools = await open('meetingTools');
+      const item = [...tools.querySelectorAll('button,[role="button"]')].find((b) => visible(b) && text(b).startsWith(s.via.tool));
+      if (!item) throw new Error(`tool "${s.via.tool}" not found`);
+      if (item.disabled || item.getAttribute('aria-disabled') === 'true') throw new Error(`tool "${s.via.tool}" is unavailable in this meeting`);
+      await press(item);
+    } else await press(s.opener?.());
+    const el = await until(() => find(name));
+    if (!el) throw new Error(`${name} did not open`);
+    return el;
+  }
+  async function close(name) {
+    const s = SURFACES[name], el = find(name);
+    if (!el) return;
+    if (s.kind === 'panel') {
+      // The panel's own Close (icon "close"); Escape would go Back for panels opened from another one.
+      const button = [...el.querySelectorAll('button,[role="button"]')].find((b) => visible(b) && (/^(Close|Fechar)$/.test(b.getAttribute('aria-label') || '') || (b.innerText || '').trim() === 'close'));
+      await press(button || s.opener?.());
+    } else {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, composed: true }));
+      if (s.kind !== 'menu' && await until(() => !find(name), 600) === null) {
+        const button = [...el.querySelectorAll('button,[role="button"]')].find((b) => visible(b) && /^(Close|Close dialog|Fechar)$/.test(b.getAttribute('aria-label') || ''));
+        if (button) button.click(); else s.opener?.()?.click();
+      }
+    }
+    await until(() => !find(name));
+  }
+  const surface = (name) => ({ name, ...SURFACES[name], find: () => find(name), isOpen: () => !!find(name), open: () => open(name), close: () => close(name) });
+
+  // Passive check, no clicks: required parts present, and anything Meet added that the map lacks.
+  function check() {
+    const results = [], add = (id, label, ok, detail, needed = true) => results.push({ id, label, status: ok ? 'ok' : needed ? 'fail' : 'skip', detail });
+    const inCall = !!REGIONS.controls();
+    if (!inCall) return { inCall, results, unknown: [] };
+    for (const [id, get] of Object.entries(REGIONS)) { const v = get(); add(`region:${id}`, `Region ${id}`, Array.isArray(v) ? v.length > 0 : !!v, 'meet-map.js REGIONS'); }
+    for (const [id, s] of Object.entries(SURFACES)) if (s.opener && !s.via) add(`opener:${id}`, `Opens ${id}`, !!s.opener(), `meet-map.js SURFACES.${id}`, !s.optional);
+    for (const [id, s] of Object.entries(SURFACES)) if (find(id) && s.side) add(`side:${id}`, `${id} in the ${s.side} shell`, !!find(id).closest(SHELLS[s.side]), 'meet-map.js SHELLS');
+    // Unknown: panel ids or panel buttons Meet shows that are not in the map (a new Meet panel).
+    const unknown = [];
+    for (const e of document.querySelectorAll('[data-panel-id]')) { const id = e.getAttribute('data-panel-id'); if (!(id in PANEL_IDS) && !unknown.some((u) => u.id === id)) unknown.push({ id, element: e.tagName.toLowerCase(), label: text(e).slice(0, 60) }); }
+    for (const a of document.querySelectorAll('aside[data-shell-id]')) if (!['1', '2'].includes(a.getAttribute('data-shell-id'))) unknown.push({ shell: a.getAttribute('data-shell-id') });
+    add('unknown', unknown.length ? `New in Meet, not in the map: ${unknown.map((u) => u.id ?? `shell ${u.shell}`).join(', ')}` : 'Nothing new that the map lacks', unknown.length === 0, unknown.length ? JSON.stringify(unknown) : 'meet-map.js PANEL_IDS', false);
+    return { inCall, results, unknown };
+  }
+
+  globalThis.MeetMap = { SHELLS, PANEL_IDS, REGIONS, SURFACES, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+})();

@@ -44,6 +44,7 @@
         "room-bridge.js",
         "room-ui.js",
         "canvas-follow.js",
+        "meet-map.js",
         "meet-health.js",
         "meet-panels.js",
         "content.js"

@@ -45,8 +45,12 @@
 
     const people = [...document.querySelectorAll('div[data-panel-id="1"]')].find(visible);
     if (people) add('people-panel', 'People panel heading', !!people.querySelector('[role="heading"]'), 'meet-panels.js: div[data-panel-id="1"] [role="heading"]');
+    // meet-map.js: the map of Meet's surfaces (regions, controls that open them, side shells), and
+    // panels Meet shows that the map does not know yet.
+    const map = globalThis.MeetMap?.check();
+    for (const r of map?.results || []) if (!results.some((x) => x.id === r.id)) results.push(r);
     const ok = results.every((r) => r.status !== 'fail');
-    return { inCall: true, ok, results };
+    return { inCall: true, ok, results, unknown: map?.unknown || [] };
   }
 
   globalThis.MeetHealth = { check };
