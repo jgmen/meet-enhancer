@@ -130,4 +130,6 @@ Versão 0.35.0: a janela encaixada à esquerda usa o **painel lateral esquerdo d
 
 Testado na reunião real (Chromium 156): assistente à esquerda com chat, Detalhes, Canvas à direita, troca de lado, redimensionar nos dois sentidos, sem cliques automáticos parado e sem marcas ao fechar.
 
+Na mesma versão, [meet-map.js](meet-map.js) passou a ser o único lugar com os seletores do Meet (mapa de painéis, menus, diálogos e regiões, com abrir/fechar comuns e detecção de mudanças; veja [../meet-research/map/README.md](../meet-research/map/README.md)). Os outros arquivos usam o mapa.
+
 Na mesma versão, o menu do Canvas perdeu **Open in browser side panel** e ficou igual ao das outras janelas (Right side, Left side, Floating window, Meeting full screen).

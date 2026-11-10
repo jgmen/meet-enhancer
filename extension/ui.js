@@ -15,6 +15,8 @@
   const DEFAULT_ID = 'meet-enhancer-support-launcher';
   const MODES = ['docked','docked-left','floating','stage'];
   const shared = { windows:new Set(), sidebar:null, presentation:null, dock:null, leftDock:null, stage:null, toolbar:null, z:0, count:0 };
+  // Meet's own elements come from meet-map.js (MeetMap), the one place that names them.
+  const SEL = MeetMap.SEL;
   /**
    * @param {object} [options]
    * @param {string} [options.id] Shadow host id (unique per window; generated when omitted).
@@ -362,8 +364,8 @@
     }
     const box = (e) => { const r = e.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height }; };
     function findNativeStage() {
-      const tiles=[...document.querySelectorAll('[data-layout]')].filter(visible).map(element=>({element,...box(element)})).filter(r=>r.width>=48&&r.height>=40).sort((a,b)=>b.width*b.height-a.width*a.height);
-      const mains=[...document.querySelectorAll('main,[role="main"]')].filter(visible).filter(e=>e.querySelector('[data-layout],video')&&!e.querySelector('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')).sort((a,b)=>{const x=box(a),y=box(b);return y.width*y.height-x.width*x.height;});
+      const tiles=[...document.querySelectorAll(SEL.tile)].filter(visible).map(element=>({element,...box(element)})).filter(r=>r.width>=48&&r.height>=40).sort((a,b)=>b.width*b.height-a.width*a.height);
+      const mains=[...document.querySelectorAll(SEL.main)].filter(visible).filter(e=>e.querySelector(`${SEL.tile},video`)&&!e.querySelector(SEL.leave)).sort((a,b)=>{const x=box(a),y=box(b);return y.width*y.height-x.width*x.height;});
       const main=mains[0];
       const primary=tiles[0];
       if(primary) {
@@ -374,7 +376,7 @@
           const candidate=box(parent);
           if(candidate.width<rect.width-1||candidate.height<rect.height-1||candidate.width>innerWidth+1||candidate.height>innerHeight+1||candidate.height<1) break;
           if(others.some(t=>MeetSupportLayout.overlap(candidate,t,0))) break;
-          if(parent.querySelector('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')) break;
+          if(parent.querySelector(SEL.leave)) break;
           element=parent;rect=candidate;
           if(parent===main) break;
         }
@@ -393,12 +395,12 @@
       const parent = (shared.dock === self && shared.sidebar.mount()) || (shared.leftDock === self && shared.sidebar.mountLeft()) || fullscreen || document.body;
       if (!parent) return;
       if (host.parentElement !== parent) MeetSupportMove(parent, host);
-      const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
-      const region = leave?.closest('[role="region"]');
+      const leave = [...document.querySelectorAll(SEL.leave)].find(visible);
+      const region = leave?.closest(SEL.region);
       // A closing drawer remains visible while sliding out. It is not an obstacle
       // for the destination layout once its public control reports it closed.
-      const panels = [...document.querySelectorAll('div[data-panel-id]')].filter(visible).filter(element=>{
-        const control=[...document.querySelectorAll('button[data-panel-id]')].find(button=>button.dataset.panelId===element.dataset.panelId);
+      const panels = [...document.querySelectorAll(SEL.panelContent())].filter(visible).filter(element=>{
+        const control=[...document.querySelectorAll(SEL.panelButton())].find(button=>MeetMap.panelId(button)===MeetMap.panelId(element));
         return control?.getAttribute('aria-expanded')!=='false';
       }).map(box).filter(r => r.width > 200 && r.height > 120);
       // Outside a call (or while Meet hides its controls) the window hides but keeps its state.
@@ -432,7 +434,7 @@
       if(stage.root!==observedStage||tilesToObserve.length!==observedTiles.length||tilesToObserve.some((e,i)=>e!==observedTiles[i])) {
         stageObserver.disconnect();stageMutations.disconnect();observedStage=stage.root;observedTiles=tilesToObserve;
         for(const element of observedTiles) stageObserver.observe(element);
-        if(observedStage) stageMutations.observe(observedStage,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','data-layout','hidden','aria-hidden']});
+        if(observedStage) stageMutations.observe(observedStage,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style',MeetMap.ATTR.tile,'hidden','aria-hidden']});
       }
       const dock = sidebar?{...sidebar.rect,hidden:!!sidebar.pending}:panelMode==='stage' ? MeetSupportLayout.placeStage({...layoutInput,stage:stage.rect,protectedTiles:controlled?[]:stage.neighbors||[]}) : panelMode === 'floating' ? MeetSupportLayout.placeFloating(layoutInput) : MeetSupportLayout.placePanel(layoutInput);
       panel.dataset.anchor=sidebar?sidebar.source:stage.source;
@@ -485,7 +487,7 @@
       if (focus) (value ? close : button).focus({ preventScroll:true });
     }
     button.addEventListener('click', () => {
-      const leave = [...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(visible);
+      const leave = [...document.querySelectorAll(SEL.leave)].find(visible);
       if (!leave) { showHint('The window is available after you join the meeting.'); return; }
       if (state === 'open') transition('minimized', 'user');
       else { if(panelMode==='docked'&&dockSide==='right')sidebarWidth=null; transition('open', 'user'); }
@@ -498,7 +500,7 @@
       if (event.key === 'Escape') { event.stopPropagation(); if(panelMode==='stage') { applyMode(previousMode); expandButton.focus({preventScroll:true}); } else { transition('minimized', 'user'); schedule(); } }
     });
     const observer = new MutationObserver(schedule);
-    observer.observe(document.documentElement, { childList:true, subtree:true, attributes:true, attributeFilter:['aria-expanded','aria-hidden','hidden','data-panel-id'] });
+    observer.observe(document.documentElement, { childList:true, subtree:true, attributes:true, attributeFilter:['aria-expanded','aria-hidden','hidden',MeetMap.ATTR.panelId] });
     window.addEventListener('resize', schedule);
     window.visualViewport?.addEventListener('resize', schedule);
     document.addEventListener('fullscreenchange', schedule);

@@ -12,10 +12,38 @@
   const visible = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.right > 0 && r.x < innerWidth && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[aria-hidden="true"]'); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (e) => (e?.getAttribute('aria-label') || e?.innerText || '').trim().replace(/\s+/g, ' ');
-  const any = (labels) => labels.map((l) => `[aria-label="${l}"]`).join(',');
 
+  // ---- Meet's vocabulary. Every selector of Meet's own elements the extension uses lives here; the
+  // other files take it from MeetMap instead of keeping copies, so a Meet change is fixed once.
+  const ATTR = { panelId: 'data-panel-id', shellId: 'data-shell-id', tile: 'data-layout' };
+  const PANEL = { people: '1', chat: '2', details: '5', tools: '10', effects: '17', timer: '43' };
+  const SHELL_ID = { right: '1', left: '2' };
+  const ids = (prefix, list) => list.length ? list.map((id) => `${prefix}[${ATTR.panelId}="${id}"]`).join(',') : `${prefix}[${ATTR.panelId}]`;
+  const SEL = {
+    leave: 'button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]',
+    main: 'main,[role="main"]',
+    tile: `[${ATTR.tile}]`,
+    region: '[role="region"]',
+    nav: 'nav,[role="navigation"]',
+    aside: 'aside',
+    heading: '[role="heading"]',
+    chatByLabel: 'button[aria-label="Chat with everyone"],button[aria-label="Conversar com todos"]',
+    panelClose: 'button[aria-label="Close"],button[aria-label="Fechar"]',
+    // Panel buttons and panel contents, all of them or the given ids: panelButton(2, 10).
+    panelButton: (...list) => ids('button', list),
+    panelContent: (...list) => ids('div', list),
+    shell: (side) => side ? `aside[${ATTR.shellId}="${SHELL_ID[side]}"]` : `aside[${ATTR.shellId}]`,
+  };
   // Meet's two side-panel shells inside #ME4pNd. Closed: class "qdulke" (a transform off-screen).
-  const SHELLS = { right: 'aside[data-shell-id="1"]', left: 'aside[data-shell-id="2"]' };
+  const SHELLS = { right: SEL.shell('right'), left: SEL.shell('left') };
+  // Lookups shared by the extension (no visibility filter unless the name says so).
+  const leave = () => [...document.querySelectorAll(SEL.leave)].find(visible) || null;
+  const stage = () => [...document.querySelectorAll(SEL.main)].find((e) => e.querySelector(SEL.tile)) || null;
+  const panelButtonOf = (id) => document.querySelector(SEL.panelButton(id));
+  const panelContentOf = (id) => document.querySelector(SEL.panelContent(id));
+  const panelIdOf = (e) => e?.getAttribute(ATTR.panelId) ?? null;
+  // Meeting tools' button when Meet allows it (it can be present but disabled).
+  const toolsButton = () => { const b = panelButtonOf(PANEL.tools); return b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null; };
 
   // Every panel id registered in Meet's code (its side-panel registry), with the panel it belongs to
   // ("group": Back goes there) and where it opens. Titles only where seen in a call.
@@ -32,21 +60,21 @@
 
   // Fixed parts of the call screen.
   const REGIONS = {
-    stage: () => [...document.querySelectorAll('main,[role="main"]')].find((e) => e.querySelector('[data-layout]')) || null,
-    tiles: () => [...document.querySelectorAll('[data-layout]')].filter(visible),
-    controls: () => document.querySelector(`${any(['Leave call', 'Sair da chamada', 'Sair da ligação'])}`)?.closest('[role="region"]') || null,
-    panelNav: () => document.querySelector('button[data-panel-id="2"],button[data-panel-id="10"]')?.closest('nav,[role="navigation"]') || null,
-    featureBar: () => document.querySelector('[jsname="ocqpFe"]')?.closest('[role="region"]') || null,
+    stage,
+    tiles: () => [...document.querySelectorAll(SEL.tile)].filter(visible),
+    controls: () => leave()?.closest(SEL.region) || null,
+    panelNav: () => document.querySelector(`${SEL.panelButton(PANEL.chat, PANEL.tools)},${SEL.chatByLabel}`)?.closest(SEL.nav) || null,
+    featureBar: () => document.querySelector('[jsname="ocqpFe"]')?.closest(SEL.region) || null,
     rightShell: () => document.querySelector(SHELLS.right),
     leftShell: () => document.querySelector(SHELLS.left),
   };
 
-  const panelButton = (id) => document.querySelector(`button[data-panel-id="${id}"]`);
+  const panelButton = panelButtonOf;
   const peopleButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /^\d+$/.test((b.innerText || '').trim()));
   const geminiButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /pen_spark/.test(b.innerText || ''));
   // Buttons only: Meet repeats some labels on the caption under the button (a <span aria-label>).
   async function hoverTile() {
-    const tile = [...document.querySelectorAll('[data-layout]')].filter(visible).find((t) => t.querySelector('button[aria-label^="More options for "]'));
+    const tile = [...document.querySelectorAll(SEL.tile)].filter(visible).find((t) => t.querySelector('button[aria-label^="More options for "]'));
     if (!tile) return;
     const r = tile.getBoundingClientRect(), at = { bubbles: true, composed: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
     for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']) tile.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, at));
@@ -54,7 +82,7 @@
   }
   const byLabel = (labels, root = document) => [...root.querySelectorAll(labels.map((l) => `button[aria-label="${l}"],[role="button"][aria-label="${l}"]`).join(','))].find(visible) || null;
   const menuItem = (menu, name) => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])].find((i) => visible(i) && text(i).includes(name)) || null;
-  const openPanel = (id) => [...document.querySelectorAll(`div[data-panel-id="${id}"]`)].find((p) => visible(p) && !p.classList.contains('qdulke')) || null;
+  const openPanel = (id) => [...document.querySelectorAll(SEL.panelContent(id))].find((p) => visible(p) && !p.classList.contains('qdulke')) || null;
   const visibleDialog = (test) => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"]')].find((d) => visible(d) && test(d)) || null;
 
   // A surface: kind (panel | dialog | tray | menu | popover), where it lives, how to reach it.
@@ -141,20 +169,24 @@
   const surface = (name) => ({ name, ...SURFACES[name], find: () => find(name), isOpen: () => !!find(name), open: () => open(name), close: () => close(name) });
 
   // Passive check, no clicks: required parts present, and anything Meet added that the map lacks.
+  // Names shown in the popup's Meet compatibility.
+  const NAMES = { stage: 'Video area', tiles: 'Video tiles', controls: 'Call controls bar', panelNav: 'Panel buttons bar', featureBar: 'Top-right buttons',
+    rightShell: 'Right side panel', leftShell: 'Left side panel', people: 'People', chat: 'Chat', meetingDetails: 'Meeting details', meetingTools: 'Meeting tools',
+    moreOptions: 'More options', audioSettings: 'Audio settings', videoSettings: 'Video settings', reactions: 'Reactions', captions: 'Captions', geminiNotes: 'Gemini notes', tileMenu: 'Tile menu' };
   function check() {
     const results = [], add = (id, label, ok, detail, needed = true) => results.push({ id, label, status: ok ? 'ok' : needed ? 'fail' : 'skip', detail });
     const inCall = !!REGIONS.controls();
     if (!inCall) return { inCall, results, unknown: [] };
-    for (const [id, get] of Object.entries(REGIONS)) { const v = get(); add(`region:${id}`, `Region ${id}`, Array.isArray(v) ? v.length > 0 : !!v, 'meet-map.js REGIONS'); }
-    for (const [id, s] of Object.entries(SURFACES)) if (s.opener && !s.via) add(`opener:${id}`, `Opens ${id}`, !!s.opener(), `meet-map.js SURFACES.${id}`, !s.optional);
-    for (const [id, s] of Object.entries(SURFACES)) if (find(id) && s.side) add(`side:${id}`, `${id} in the ${s.side} shell`, !!find(id).closest(SHELLS[s.side]), 'meet-map.js SHELLS');
+    for (const [id, get] of Object.entries(REGIONS)) { const v = get(); add(`region:${id}`, NAMES[id] || id, Array.isArray(v) ? v.length > 0 : !!v, 'meet-map.js REGIONS'); }
+    for (const [id, s] of Object.entries(SURFACES)) if (s.opener && !s.via) add(`opener:${id}`, `${NAMES[id] || id} button`, !!s.opener(), `meet-map.js SURFACES.${id}`, !s.optional);
+    for (const [id, s] of Object.entries(SURFACES)) if (find(id) && s.side) add(`side:${id}`, `${NAMES[id] || id} in the ${s.side} side panel`, !!find(id).closest(SHELLS[s.side]), 'meet-map.js SHELLS');
     // Unknown: panel ids or panel buttons Meet shows that are not in the map (a new Meet panel).
     const unknown = [];
-    for (const e of document.querySelectorAll('[data-panel-id]')) { const id = e.getAttribute('data-panel-id'); if (!(id in PANEL_IDS) && !unknown.some((u) => u.id === id)) unknown.push({ id, element: e.tagName.toLowerCase(), label: text(e).slice(0, 60) }); }
-    for (const a of document.querySelectorAll('aside[data-shell-id]')) if (!['1', '2'].includes(a.getAttribute('data-shell-id'))) unknown.push({ shell: a.getAttribute('data-shell-id') });
+    for (const e of document.querySelectorAll(`[${ATTR.panelId}]`)) { const id = e.getAttribute(ATTR.panelId); if (!(id in PANEL_IDS) && !unknown.some((u) => u.id === id)) unknown.push({ id, element: e.tagName.toLowerCase(), label: text(e).slice(0, 60) }); }
+    for (const a of document.querySelectorAll(SEL.shell())) if (!Object.values(SHELL_ID).includes(a.getAttribute(ATTR.shellId))) unknown.push({ shell: a.getAttribute(ATTR.shellId) });
     add('unknown', unknown.length ? `New in Meet, not in the map: ${unknown.map((u) => u.id ?? `shell ${u.shell}`).join(', ')}` : 'Nothing new that the map lacks', unknown.length === 0, unknown.length ? JSON.stringify(unknown) : 'meet-map.js PANEL_IDS', false);
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { SHELLS, PANEL_IDS, REGIONS, SURFACES, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

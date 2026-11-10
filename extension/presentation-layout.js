@@ -1,6 +1,8 @@
 /* Local presentation layout: keep the native tile nodes and their event handlers. */
 (() => {
   'use strict';
+  // Meet's own elements come from meet-map.js (MeetMap), the one place that names them.
+  const SEL=MeetMap.SEL;
   function create() {
     const scope = `support-${crypto.randomUUID()}`;
     const records = new Map();
@@ -163,10 +165,10 @@
       for(const move of pendingMoves)animateVisual(move.element,move.from,move.to,motion);
     }
     function sync(input) {
-      const roots=[...document.querySelectorAll('main,[role="main"]')].filter(e=>e.getBoundingClientRect().width>220&&e.getBoundingClientRect().height>180&&e.querySelector('[data-layout]')&&!e.querySelector('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]'));
+      const roots=[...document.querySelectorAll(SEL.main)].filter(e=>e.getBoundingClientRect().width>220&&e.getBoundingClientRect().height>180&&e.querySelector(SEL.tile)&&!e.querySelector(SEL.leave));
       const main=roots.sort((a,b)=>{const x=box(a),y=box(b);return y.width*y.height-x.width*x.height;})[0];
       if(!main) { release({animate:false}); return null; }
-      const candidates=[...main.querySelectorAll('[data-layout]')].filter(e=>!e.parentElement?.closest('[data-layout]')).filter(e=>{
+      const candidates=[...main.querySelectorAll(SEL.tile)].filter(e=>!e.parentElement?.closest(SEL.tile)).filter(e=>{
         const r=box(e);
         return !e.closest('[aria-hidden="true"]')&&(records.has(e)||(r.width>=48&&r.height>=40&&getComputedStyle(e).visibility!=='hidden'));
       });

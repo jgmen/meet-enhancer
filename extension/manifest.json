@@ -33,6 +33,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "meet-map.js",
         "layout.js",
         "presentation-layout.js",
         "meeting-sidebar.js",
@@ -44,7 +45,6 @@
         "room-bridge.js",
         "room-ui.js",
         "canvas-follow.js",
-        "meet-map.js",
         "meet-health.js",
         "meet-panels.js",
         "content.js"

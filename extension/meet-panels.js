@@ -10,7 +10,8 @@
    content.js) over the room ("ui" channel, { t:'hello', name }). Shown as plain text, capped. */
 (() => {
   'use strict';
-  const PEOPLE = 'div[data-panel-id="1"]', DETAILS = 'div[data-panel-id="5"]';
+  // Meet's own elements come from meet-map.js (MeetMap), the one place that names them.
+  const PEOPLE = MeetMap.SEL.panelContent(MeetMap.PANEL.people), DETAILS = MeetMap.SEL.panelContent(MeetMap.PANEL.details);
   const MAX_NAME = 40;
   const COLORS = ['#e8710a', '#1e8e3e', '#a142f4', '#d93025', '#12b5cb', '#f538a0', '#f9ab00', '#4285f4'];
   const colorFor = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
@@ -221,7 +222,7 @@
     // ----- placement -----
     // Under the panel's heading row (a direct child of the panel), else at its top.
     function place(host, panel) {
-      const heading = panel.querySelector('[role="heading"]');
+      const heading = panel.querySelector(MeetMap.SEL.heading);
       let row = heading;
       while (row && row.parentElement !== panel) row = row.parentElement;
       const target = row ? row.nextSibling : panel.firstChild;
@@ -249,7 +250,7 @@
     const observer = new MutationObserver((records) => {
       if (records.some((r) => !hosts.people.host.contains(r.target) && !hosts.details.host.contains(r.target))) schedule();
     });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'hidden', 'data-panel-id'] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'hidden', MeetMap.ATTR.panelId] });
     const refreshServer = () => MeetRoom.settings().then(({ server }) => { try { serverLabel = server ? new URL(server).host : ''; } catch { serverLabel = ''; } schedule(); }).catch(() => {});
     void refreshServer();
     void chrome.storage.local.get('meetAccountName').then((v) => { accountName = typeof v.meetAccountName === 'string' ? v.meetAccountName : ''; hello(); schedule(); }).catch(() => {});

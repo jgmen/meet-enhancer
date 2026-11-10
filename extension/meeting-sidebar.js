@@ -4,6 +4,8 @@
   // moveBefore keeps the host's state (an iframe would otherwise reload) when both ends are connected.
   const moveInto=(parent,node)=>{if(node.isConnected&&parent.isConnected&&parent.moveBefore){try{parent.moveBefore(node,null);return;}catch{}}parent.append(node);};
   globalThis.MeetSupportMove=moveInto;
+  // Meet's own elements come from meet-map.js (MeetMap), the one place that names them.
+  const SEL=MeetMap.SEL,PANEL=MeetMap.PANEL;
   // leftShortcut: also show an entry at the bottom-left that docks the window on the left.
   // scheduleLeft: asks the window docked on the left (syncLeft) for a new layout pass.
   // onLeftNativeOpen: Meet opened its own left side panel, so the window docked there gives way.
@@ -28,7 +30,7 @@
     const nativeMounts=new MutationObserver(()=>{
       if(nativeRequested&&readyFrame===null)readyFrame=requestAnimationFrame(()=>{readyFrame=null;if(nativeRequested)(refresh||schedule)();});
     });
-    const toolsControl=()=>{const control=document.querySelector('button[data-panel-id="10"]');return control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'?control:null;};
+    const toolsControl=()=>MeetMap.toolsButton();
     function drive(control){nativeDriving=true;try{control.click();}finally{nativeDriving=false;}lastActivation=performance.now();}
     // Meet measures its drawer when a panel opens or switches. Closing and reopening the open panel in one
     // task makes it measure again, but Meet drops a press that comes within ~500 ms of the last one and the
@@ -46,23 +48,22 @@
     const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height};};
     function mark(e,name,value){if(!saved.has(e))saved.set(e,new Map());if(!saved.get(e).has(name))saved.get(e).set(name,e.getAttribute(name));e.setAttribute(name,value);}
     function locate(){
-      const panel=document.querySelector('div[data-panel-id="2"],div[data-panel-id="10"]');
+      const panel=document.querySelector(SEL.panelContent(PANEL.chat,PANEL.tools));
       // Meet mounts panel content lazily. An empty right-hand aside is a valid slot.
-      const known=panel?.closest('aside');
-      const found=known&&rect(known).height>120?known:[...document.querySelectorAll('aside')].find(e=>{
+      const known=panel?.closest(SEL.aside);
+      const found=known&&rect(known).height>120?known:[...document.querySelectorAll(SEL.aside)].find(e=>{
         if(e.hasAttribute('data-meet-support-owned-sidebar'))return false;
         const r=rect(e);return r.width>=220&&r.width<=640&&r.height>120&&r.x>=innerWidth/2;
       });
-      const anchor=document.querySelector('button[data-panel-id="2"],button[data-panel-id="10"],button[aria-label="Chat with everyone"],button[aria-label="Conversar com todos"]');
-      const nav=anchor?.closest('nav,[role="navigation"]');
+      const nav=MeetMap.REGIONS.panelNav();
       if(nav){const parent=[...nav.children].find(e=>getComputedStyle(e).display.includes('flex'))||nav;if(entry.parentElement!==parent)parent.append(entry);
         let previous=entry;for(const extra of extras){if(previous.nextElementSibling!==extra)previous.after(extra);previous=extra;}}
       else{entry.remove();for(const extra of extras)extra.remove();}
-      const leave=[...document.querySelectorAll('button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]')].find(e=>rect(e).width>0);
+      const leave=MeetMap.leave();
       if(leftShortcut&&nav&&leave){
         const r=rect(nav),appearance=getComputedStyle(nav),height=r.height||56,width=48+(parseFloat(appearance.paddingLeft)||4)+(parseFloat(appearance.paddingRight)||4);
         const x=Math.max(8,innerWidth-r.x-r.width);let y=r.y;
-        const controls=leave.closest('[role="region"]');if(controls){const c=rect(controls);if(c.x<x+width+8&&c.x+c.width>x&&c.y<y+height&&c.y+c.height>y)y=c.y-height-8;}
+        const controls=leave.closest(SEL.region);if(controls){const c=rect(controls);if(c.x<x+width+8&&c.x+c.width>x&&c.y<y+height&&c.y+c.height>y)y=c.y-height-8;}
         const values={left:`${x}px`,top:`${Math.max(8,y)}px`,width:`${width}px`,height:`${height}px`,background:appearance.backgroundColor,borderRadius:appearance.borderRadius,padding:'4px'};
         for(const [name,value] of Object.entries(values))if(leftNav.style[name]!==value)leftNav.style[name]=value;
         if(leftNav.parentElement!==(document.fullscreenElement||document.body))(document.fullscreenElement||document.body).append(leftNav);
@@ -73,7 +74,7 @@
     // Resolved from Meet's own aside (runtime capture: native-drawer-motion.json).
     const observedMotion={transitionProperty:'transform, height',transitionDuration:'0.5s, 0.5s',transitionDelay:'0s, 0s',transitionTimingFunction:'cubic-bezier(0.4, 0, 0.2, 1), cubic-bezier(0.4, 0, 0.2, 1)'};
     function nativeMotion(){
-      const source=[...document.querySelectorAll('aside')].find(e=>!e.hasAttribute('data-meet-support-owned-sidebar')&&getComputedStyle(e).transitionProperty.split(',').some(p=>p.trim()==='transform'));
+      const source=[...document.querySelectorAll(SEL.aside)].find(e=>!e.hasAttribute('data-meet-support-owned-sidebar')&&getComputedStyle(e).transitionProperty.split(',').some(p=>p.trim()==='transform'));
       if(!source)return matchMedia('(prefers-reduced-motion: reduce)').matches?{...observedMotion,transitionDuration:'0s, 0s'}:observedMotion;
       const style=getComputedStyle(source);return Object.fromEntries(Object.keys(observedMotion).map(name=>[name,style[name]]));
     }
@@ -97,9 +98,9 @@
     }
     function startPreview(){
       if(preview)return;
-      const root=[...document.querySelectorAll('main,[role="main"]')].find(e=>e.querySelector('[data-layout]'));
+      const root=MeetMap.stage();
       if(!root)return;
-      const tiles=[...root.querySelectorAll('[data-layout]')].filter(e=>!e.parentElement?.closest('[data-layout]')).filter(e=>{const r=rect(e);return r.width>0&&r.height>0&&!e.closest('[aria-hidden="true"]')&&getComputedStyle(e).visibility!=='hidden';});
+      const tiles=[...root.querySelectorAll(SEL.tile)].filter(e=>!e.parentElement?.closest(SEL.tile)).filter(e=>{const r=rect(e);return r.width>0&&r.height>0&&!e.closest('[aria-hidden="true"]')&&getComputedStyle(e).visibility!=='hidden';});
       const area=rect(root),items=[];
       for(const [index,tile] of tiles.entries()){
         let wrapper=tile;
@@ -210,7 +211,7 @@
       release();nativeRequested=true;nativeControl=null;nativeStarted=performance.now();button.setAttribute('aria-expanded','true');button.setAttribute('aria-busy','true');
       mark(document.documentElement,'data-meet-support-native-sidebar',key);
       nativeMounts.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-expanded']});
-      sheet.textContent=`html[data-meet-support-native-sidebar="${key}"] div[data-panel-id="10"]{visibility:hidden!important;pointer-events:none!important}`;
+      sheet.textContent=`html[data-meet-support-native-sidebar="${key}"] ${SEL.panelContent(PANEL.tools)}{visibility:hidden!important;pointer-events:none!important}`;
       document.head.append(sheet);
       readyTimeout=setTimeout(()=>{if(nativeRequested&&!active){release({keepNative:true});onNativeOpen();}},5000);
     }
@@ -225,14 +226,14 @@
         if(active||performance.now()-nativeStarted>5000){release({keepNative:true});onNativeOpen();return null;}
         return {pending:true,nativeHost:true,rect:{x:innerWidth-376,y:64,width:358,height:Math.max(180,innerHeight-156)},source:'meeting-sidebar-native-host'};
       }
-      const tool=document.querySelector('div[data-panel-id="10"]'),container=tool?.closest('aside')||(preview&&aside?.isConnected?aside:null);
+      const tool=MeetMap.panelContent(PANEL.tools),container=tool?.closest(SEL.aside)||(preview&&aside?.isConnected?aside:null);
       if((!tool&&!preview)||!container||rect(container).height<120)return {pending:true,nativeHost:true,rect:{x:innerWidth-376,y:64,width:358,height:Math.max(180,innerHeight-156)},source:'meeting-sidebar-native-host'};
       aside=container;wrapper=aside.parentElement;
       const first=!active;
       if(first){nativeWidth=bare(()=>rect(aside).width)||360;lastNativeWidth=nativeWidth;}
       mark(aside,'data-meet-support-native-host',key);if(tool)mark(tool,'inert','');
       if(resizing)startPreview();
-      let css=`html[data-meet-support-native-sidebar="${key}"] div[data-panel-id="10"]{visibility:hidden!important;pointer-events:none!important}`;
+      let css=`html[data-meet-support-native-sidebar="${key}"] ${SEL.panelContent(PANEL.tools)}{visibility:hidden!important;pointer-events:none!important}`;
       if(width!==null){
         const size=Math.max(220,Math.min(width,innerWidth-32));mark(wrapper,'data-meet-support-native-host-wrap',key);
         css+=`[data-meet-support-native-host="${key}"]{--panel-width:${size}px!important;width:${size}px!important}[data-meet-support-native-host-wrap="${key}"]{box-sizing:border-box!important;width:${size+16}px!important;right:0!important;left:auto!important}`;
@@ -249,12 +250,12 @@
     }
     function closeNativePanels(){
       const container=locate();if(!container)return;
-      for(const control of document.querySelectorAll('button[data-panel-id]')) {
-        if(control.getAttribute('aria-expanded')==='true'&&container.querySelector(`div[data-panel-id="${CSS.escape(control.getAttribute('data-panel-id'))}"]`)){control.click();return;}
+      for(const control of document.querySelectorAll(SEL.panelButton())) {
+        if(control.getAttribute('aria-expanded')==='true'&&container.querySelector(SEL.panelContent(CSS.escape(MeetMap.panelId(control))))){control.click();return;}
       }
-      for(const panel of container.querySelectorAll('div[data-panel-id]')) {
+      for(const panel of container.querySelectorAll(SEL.panelContent())) {
         if(panel.getBoundingClientRect().width<200)continue;
-        const close=panel.querySelector('button[aria-label="Close"],button[aria-label="Fechar"]');
+        const close=panel.querySelector(SEL.panelClose);
         if(close){close.click();return;}
       }
     }
@@ -262,11 +263,11 @@
     leftButton.addEventListener('click',()=>onToggle(leftOn,'left'));
     function onClick(event){
       if(nativeDriving)return;
-      const path=event.composedPath(),control=path.find(e=>e instanceof Element&&e.matches('button[data-panel-id]'));
+      const path=event.composedPath(),control=path.find(e=>e instanceof Element&&e.matches(SEL.panelButton()));
       if(control&&!leftOn)lastActivation=performance.now();
       if(leftOn&&leftIntercept(event,control,path))return;
-      if(nativeRequested&&control&&['2','10'].includes(control.getAttribute('data-panel-id'))){
-        const tools=control.getAttribute('data-panel-id')==='10'&&control.getAttribute('aria-expanded')==='true';
+      if(nativeRequested&&control&&[PANEL.chat,PANEL.tools].includes(MeetMap.panelId(control))){
+        const tools=MeetMap.panelId(control)===PANEL.tools&&control.getAttribute('aria-expanded')==='true';
         release({keepNative:true});onNativeOpen();
         if(tools){event.preventDefault();event.stopImmediatePropagation();}
         return;
@@ -275,11 +276,11 @@
     }
     document.addEventListener('click',onClick,true);
     function syncFallback({enabled,width=null}){
-      main=[...document.querySelectorAll('main,[role="main"]')].find(e=>e.querySelector('[data-layout]'));
+      main=MeetMap.stage();
       const found=locate()||(enabled&&main?prepareSlot():null);
       if(aside!==found){release();aside=found;wrapper=aside?.parentElement;if(aside)nativeWidth=rect(aside).width||360;}
       if(!enabled||!aside||!wrapper){release();return null;}
-      if(active&&[...document.querySelectorAll('button[data-panel-id]')].some(control=>control.getAttribute('aria-expanded')==='true'&&aside.querySelector(`div[data-panel-id="${CSS.escape(control.getAttribute('data-panel-id'))}"]`))){release();onNativeOpen();return null;}
+      if(active&&[...document.querySelectorAll(SEL.panelButton())].some(control=>control.getAttribute('aria-expanded')==='true'&&aside.querySelector(SEL.panelContent(CSS.escape(MeetMap.panelId(control)))))){release();onNativeOpen();return null;}
       if(!main){release();return null;}
       const size=Math.max(220,Math.min(width||nativeWidth,innerWidth-32));
       const reserve=size+16,canReserve=innerWidth-reserve-32>=220;
@@ -290,7 +291,7 @@
       // Meet may continue calculating camera sizes from its internal closed-panel state.
       // Fit its existing visual groups into the reserved main area without changing media.
       if(fitSheet.sheet)fitSheet.sheet.disabled=true;
-      const groups=[...main.children].filter(e=>e.matches('[data-layout]')||e.querySelector('[data-layout]')).map(element=>({element,...rect(element)})).filter(r=>r.width>0&&r.height>0);
+      const groups=[...main.children].filter(e=>e.matches(SEL.tile)||e.querySelector(SEL.tile)).map(element=>({element,...rect(element)})).filter(r=>r.width>0&&r.height>0);
       if(fitSheet.sheet)fitSheet.sheet.disabled=false;
       const liveGroups=new Set(groups.map(r=>r.element));
       for(const[element,attrs]of saved)if(attrs.has('data-meet-support-sidebar-fit')&&!liveGroups.has(element)){
@@ -311,10 +312,10 @@
       const fitCss=fit.join('\n');if(fitSheet.textContent!==fitCss)fitSheet.textContent=fitCss;if(!fitSheet.isConnected)document.head.append(fitSheet);
       active=true;button.setAttribute('aria-expanded','true');
       if(host.parentElement!==aside)moveInto(aside,host);
-      const tiles=[...main.querySelectorAll('[data-layout]')];
+      const tiles=[...main.querySelectorAll(SEL.tile)];
       if(watchedMain!==main||tiles.length!==watchedTiles.length||tiles.some((e,i)=>e!==watchedTiles[i])){
         nativeChanges.disconnect();nativeSizes.disconnect();watchedMain=main;watchedTiles=tiles;
-        nativeChanges.observe(main,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','data-layout','hidden','aria-hidden']});
+        nativeChanges.observe(main,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class',MeetMap.ATTR.tile,'hidden','aria-hidden']});
         nativeSizes.observe(main);for(const tile of tiles)nativeSizes.observe(tile);
       }
       // Match the chat's visible content box; the aside supplies the outer border.
@@ -338,7 +339,7 @@
     let leftSpacer=false,leftSpacerAt=0,leftMeasured=null,leftTimer=null,leftWatched=null,leftCheck=false;
     const leftWatch=new MutationObserver(()=>(scheduleLeft||schedule)());
     const px=v=>{const n=parseFloat(v);return Number.isFinite(n)?n:null;};
-    const findMain=()=>[...document.querySelectorAll('main,[role="main"]')].find(e=>e.querySelector('[data-layout]'));
+    const findMain=MeetMap.stage;
     const rightOwns=()=>nativeRequested||active;
     const leftReserve=()=>leftCommitted+16;
     // Sizes without the left dock's drawer rules (they only change width/border, which Meet does not animate).
@@ -348,10 +349,10 @@
     function leftRestore(){for(const[e,attrs]of leftSaved)for(const[name,value]of attrs){if(value===null)e.removeAttribute(name);else e.setAttribute(name,value);}leftSaved.clear();}
     // The Meet panel currently open in the right-hand drawer.
     function openDrawer(){
-      for(const control of document.querySelectorAll('button[data-panel-id]')){
+      for(const control of document.querySelectorAll(SEL.panelButton())){
         if(control.getAttribute('aria-expanded')!=='true')continue;
-        const id=control.getAttribute('data-panel-id'),found=document.querySelector(`div[data-panel-id="${CSS.escape(id)}"]`)?.closest('aside');
-        if(found?.parentElement&&found.getAttribute('data-shell-id')!=='2')return {control,id,aside:found,wrapper:found.parentElement};
+        const id=MeetMap.panelId(control),found=document.querySelector(SEL.panelContent(CSS.escape(id)))?.closest(SEL.aside);
+        if(found?.parentElement&&found.getAttribute(MeetMap.ATTR.shellId)!==MeetMap.SHELL_ID.left)return {control,id,aside:found,wrapper:found.parentElement};
       }
       return null;
     }
@@ -364,7 +365,7 @@
       else leftLater();
     }
     function readLook(){
-      const native=[...document.querySelectorAll('aside')].find(e=>!e.hasAttribute('data-meet-support-owned-sidebar')&&getComputedStyle(e).transitionProperty.split(',').some(p=>p.trim()==='transform'));
+      const native=[...document.querySelectorAll(SEL.aside)].find(e=>!e.hasAttribute('data-meet-support-owned-sidebar')&&getComputedStyle(e).transitionProperty.split(',').some(p=>p.trim()==='transform'));
       // Observed on Meet's aside (left-sidebar-native-reference.json) when no drawer is in the page yet.
       if(!native)return {background:'rgb(32, 33, 36)',radius:'20px',border:'0.909091px solid rgba(0, 0, 0, 0)',shadow:'none',width:360,z:''};
       const s=getComputedStyle(native);
@@ -393,7 +394,7 @@
     function spacerCSS(d){
       const [A,W]=drawerSelectors(d);
       return [`${W}{pointer-events:none!important}${A}{--panel-width:${leftCommitted}px!important;pointer-events:none!important}`,
-        `${A}{transform:translateX(calc(100% + 16px))!important}${A} div[data-panel-id="10"]{visibility:hidden!important}`];
+        `${A}{transform:translateX(calc(100% + 16px))!important}${A} ${SEL.panelContent(PANEL.tools)}{visibility:hidden!important}`];
     }
     // Shown at its own size; only the container grows by the left panel's width, as padding on its left.
     // (Not clip-path or a wider border on the aside: clip-path on an aside holding our iframe window crashes
@@ -402,13 +403,13 @@
     function showCSS(d,only){
       const [A,W]=drawerSelectors(d);
       return [`${W}{width:auto!important;padding-inline-start:${leftReserve()}px!important;pointer-events:none!important}${A}{pointer-events:auto!important}`,
-        only?`${A} div[data-panel-id]:not([data-panel-id="${CSS.escape(only)}"]){visibility:hidden!important}`:''];
+        only?`${A} ${SEL.panelContent()}:not(${SEL.panelContent(CSS.escape(only))}){visibility:hidden!important}`:''];
     }
     function setSheet(style,css){if(style.textContent!==css)style.textContent=css;if(css&&!style.isConnected)document.head.append(style);}
     function applyDrawer(d,spacer,only){const [geometry,slide]=spacer?spacerCSS(d):showCSS(d,only);setSheet(leftSheet,geometry);setSheet(leftSlideSheet,slide);if(spacer)leftMark(d.aside,'inert','');else leftUnmark(d.aside,'inert');}
     // Meet's left side panel when present (the real Meet); otherwise a drawer of our own beside main.
     function placeDock(main,geo){
-      const shell=document.querySelector('aside[data-shell-id="2"]');
+      const shell=document.querySelector(MeetMap.SHELLS.left);
       if(shell){
         if(leftDock&&leftDock!==shell&&!leftNative)leftDock.remove();
         leftDock=shell;leftNative=true;leftMark(shell,'data-meet-support-left-shell',key);
@@ -435,7 +436,7 @@
       leftWidth=Math.round(Math.max(260,Math.min(leftInput.width??leftLook.width,innerWidth-geo.left-16-320)));
       if(!leftInput.resizing)leftCommitted=leftWidth;
       // Meet opened its own left panel: it owns that space now.
-      const shell=document.querySelector('aside[data-shell-id="2"]');
+      const shell=document.querySelector(MeetMap.SHELLS.left);
       if(shell&&!shell.classList.contains('qdulke')&&onLeftNativeOpen){closeLeft();onLeftNativeOpen();return null;}
       placeDock(main,geo);
       // Meet's right-hand drawer carries the reservation.
@@ -525,7 +526,7 @@
         if(d.id!=='10'&&tools&&reopenWait()===0){drive(tools);leftMeasured={aside:d.aside,width:drawerWidth(d)};}
         return stop();
       };
-      if(control&&d&&!rightOwns()&&control.getAttribute('data-panel-id')===d.id){
+      if(control&&d&&!rightOwns()&&MeetMap.panelId(control)===d.id){
         if(leftSpacer){leftSpacer=false;return stop();}
         return hide();
       }
@@ -537,13 +538,13 @@
         // Meet opens this panel (or switches to it) and measures the drawer as it does: size it first.
         lastActivation=performance.now();leftSpacer=false;
         const closed=d?null:locate(),target=d||(closed?.parentElement?{aside:closed,wrapper:closed.parentElement}:null);
-        if(target&&!rightOwns()){applyDrawer(target,false,control.getAttribute('data-panel-id'));leftMeasured={aside:target.aside,width:drawerWidth(target)};}
+        if(target&&!rightOwns()){applyDrawer(target,false,MeetMap.panelId(control));leftMeasured={aside:target.aside,width:drawerWidth(target)};}
         setTimeout(()=>{if(leftOn)updateLeft();(scheduleLeft||schedule)();});
       }
       return false;
     }
     function sync(input){
-      locate();const raw=document.querySelector('button[data-panel-id="10"]'),control=toolsControl();
+      locate();const raw=MeetMap.panelButton(PANEL.tools),control=toolsControl();
       if(control)return syncNative(input,control);
       if(!raw){
         if(!input.enabled){release();return null;}
