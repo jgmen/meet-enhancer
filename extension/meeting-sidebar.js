@@ -193,7 +193,7 @@
       const closing=owned&&!keepNative&&control?.isConnected&&control.getAttribute('aria-expanded')==='true';
       if(closing){if(leftOn)leftSpacer=true;else drive(control);}
       clearLayout();
-      if(owned&&!keepNative&&leftOn){leftMeasured=null;updateLeft();}
+      if(owned&&!keepNative&&leftOn)updateLeft();
       if(restoreWidth&&control?.isConnected)reopen(control);
     }
     let commitTimer=null;
@@ -335,7 +335,7 @@
     const leftSheet=document.createElement('style'),leftSlideSheet=document.createElement('style'),leftMainSheet=document.createElement('style'),leftShellSheet=document.createElement('style'),leftSaved=new Map();
     let leftDock=null,leftNative=false,leftHost=null,leftOn=false,leftInput=null,leftWidth=360,leftCommitted=360,leftLook=null,leftGeo=null,leftHideTimer=null;
     // leftSpacer: Meet's drawer stays open but slid out, only reserving width. leftMeasured: the drawer width Meet last measured.
-    let leftSpacer=false,leftSpacerAt=0,leftMeasured=null,leftTimer=null,leftWatched=null;
+    let leftSpacer=false,leftSpacerAt=0,leftMeasured=null,leftTimer=null,leftWatched=null,leftCheck=false;
     const leftWatch=new MutationObserver(()=>(scheduleLeft||schedule)());
     const px=v=>{const n=parseFloat(v);return Number.isFinite(n)?n:null;};
     const findMain=()=>[...document.querySelectorAll('main,[role="main"]')].find(e=>e.querySelector('[data-layout]'));
@@ -460,7 +460,9 @@
         applyDrawer(d,spacer,rightOwns()?null:d.id);
         // A panel the person closed waits off-screen; Meeting tools takes its place (a switch, measured by Meet).
         if(spacer&&d.id!=='10'&&reopenWait()===0){const tools=toolsControl();if(tools){drive(tools);leftMeasured={aside:d.aside,width:drawerWidth(d)};}}
-        if(!leftInput.resizing&&!preview&&!measuredNow(d))leftRemeasure(d);
+        // Decided once this task's changes are done: when a window moves from the right drawer to the left
+        // one, the drawer passes through "shown" before it settles; measuring then would make Meet redo it twice.
+        if(!leftInput.resizing&&!preview&&!measuredNow(d)&&!leftCheck){leftCheck=true;queueMicrotask(()=>{leftCheck=false;const now=leftOn&&leftInput&&!leftInput.resizing&&!preview?openDrawer():null;if(now&&!measuredNow(now))leftRemeasure(now);});}
       }else{setSheet(leftSheet,'');setSheet(leftSlideSheet,'');}
       // Main keeps the width Meet computed and moves right by the left panel.
       const now=mainGeo(main),reserve=leftReserve();
@@ -499,7 +501,11 @@
     // A window docked on the left: {enabled, width, resizing, host}. Returns its content box, like sync().
     function syncLeft(input){
       if(!input.enabled){closeLeft();return null;}
-      if(!leftOn){if(!findMain())return null;clearTimeout(leftTimer);leftTimer=null;leftOn=true;leftLook=readLook();leftGeo=null;leftSpacer=false;leftMeasured=null;}
+      if(!leftOn){
+        if(!findMain())return null;clearTimeout(leftTimer);leftTimer=null;leftOn=true;leftLook=readLook();leftGeo=null;leftSpacer=false;
+        // What Meet measured when the open panel opened (none of our rules on it yet): no need to measure that again.
+        const open=openDrawer();leftMeasured=open?{aside:open.aside,width:drawerWidth(open)}:null;
+      }
       leftInput=input;
       if(leftHost!==input.host){if(leftHost&&leftDock?.contains(leftHost))moveInto(document.fullscreenElement||document.body,leftHost);leftHost=input.host;}
       const result=updateLeft();
