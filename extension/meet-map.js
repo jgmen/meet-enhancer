@@ -105,10 +105,10 @@
     adjustView: { kind: 'dialog', title: 'Adjust view', via: { menu: 'Adjust view' } },
     troubleshooting: { kind: 'dialog', label: 'Troubleshooting & help', via: { menu: 'Troubleshooting' } },
     reportProblem: { kind: 'dialog', title: 'Feedback', via: { menu: 'Report a problem' }, unsafe: 'dismissing it leaves Google\'s feedback iframe over the whole page, swallowing clicks' },
-    audioSettings: { kind: 'tray', label: 'Audio settings', opener: () => byLabel(['Audio settings']) },
-    videoSettings: { kind: 'tray', label: 'Video settings', opener: () => byLabel(['Video settings']) },
-    reactions: { kind: 'tray', label: 'Send a reaction', opener: () => byLabel(['Send a reaction']) },
-    captions: { kind: 'tray', label: 'Captions and translation', opener: () => byLabel(['Captions and translation']) },
+    audioSettings: { kind: 'tray', label: 'Audio settings', opener: () => byLabel(['Audio settings', 'Configurações de áudio']) },
+    videoSettings: { kind: 'tray', label: 'Video settings', opener: () => byLabel(['Video settings', 'Configurações de vídeo']) },
+    reactions: { kind: 'tray', label: 'Send a reaction', opener: () => byLabel(['Send a reaction', 'Enviar uma reação']) },
+    captions: { kind: 'tray', label: 'Captions and translation', opener: () => byLabel(['Captions and translation', 'Legendas e tradução']) },
     // Meet only opens this on a real pointer click (synthetic events are ignored); find() still sees it.
     geminiNotes: { kind: 'popover', label: 'More information about Smart Notes.', opener: geminiButton, optional: true, needsRealClick: true },
   };
@@ -179,6 +179,13 @@
     for (const [key, name] of Object.entries(THEME_VARS)) { const v = s.getPropertyValue(`--gm3-sys-color-${name}`).trim(); if (!v) return null; out[key] = v; }
     return out;
   }
+  // Default width of Meet's side panels (chat, People, ...): Meet's :root --panel-width, 360 px when
+  // measured. Read from the root: the extension overrides it on the panels it resizes. Our docked
+  // windows never get narrower than that.
+  function panelWidth() {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width'));
+    return Number.isFinite(v) && v >= 200 ? v : 360;
+  }
   // How many cards Meet's chat shows above its conversation: 2 for a host ("Let participants send
   // messages" switch + the continuous-chat card), 1 otherwise; null before the chat was ever opened.
   // Meet keeps the panel in the page once opened, hidden, so this works with the chat closed.
@@ -206,5 +213,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, chatCards, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

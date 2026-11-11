@@ -27,7 +27,7 @@
     iconPath:'m499-259 364-363-81-80-363 363 80 80Zm-399-90q0 31 23 50t71 26q12 2 19.5 11t6.5 21q-1 13-10 21t-21 6q-73-11-111-44.5T40-349q0-60 51-98t142-46q44-4 65.5-16t21.5-33q0-26-22.5-41T224-606q-13-2-20.5-11t-6.5-22q1-13 11-20.5t22-5.5q74 12 112 42.5t38 80.5q0 46-37.5 75T238-433q-69 5-103.5 26T100-349Zm418 156L353-358l398-397q14-14 31.5-13.5T814-755l102 101q14 14 14 32t-14 32L518-193Zm-159 33q-17 4-30-9t-9-30l33-159 165 165-159 33Z',
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-    onDestroy() { clearInterval(accountTimer); clearInterval(chatCardsTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
+    onDestroy() { clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
   });
   mainWindow.body.style.padding = '0';
   // AI assistant (canvas/assistant.html): its own window and toolbar entry, docked right. Private:
@@ -51,21 +51,10 @@
   });
   assistantWindow.body.style.padding = '0';
   assistantWindow.on('open', () => {
-    sendChatCards(true);
     if (assistantFrame.src) return;
     const meeting = MeetRoom.meetingFromUrl() || 'default';
     assistantFrame.src = chrome.runtime.getURL(`canvas/assistant.html?meeting=${encodeURIComponent(meeting)}`);
   });
-  // The assistant lays out its cards like Meet's chat, which shows 1 or 2 (MeetMap.chatCards()).
-  let chatCards = null;
-  function sendChatCards(force = false) {
-    const next = MeetMap.chatCards();
-    if ((next === chatCards && !force) || !assistantFrame.contentWindow) return;
-    chatCards = next;
-    assistantFrame.contentWindow.postMessage({ type: 'meet-chat-cards', cards: next }, chrome.runtime.getURL('').slice(0, -1));
-  }
-  assistantFrame.addEventListener('load', () => sendChatCards(true));
-  const chatCardsTimer = setInterval(() => { if (assistantWindow.isOpen()) sendChatCards(); }, 1500);
   // Realtime room for this meeting (room.js); inactive until a rooms server is configured.
   room = MeetRoom.start();
   // Hands the room to the Canvas iframe (room-bridge.js), which syncs pages with other participants.
@@ -101,7 +90,7 @@
     const current = room?.room;
     if (message?.type === 'MEET_ROOM_STATUS') {
       Rooms.settings().then((config) => respond({
-        meeting: Rooms.meetingFromUrl(), server: config.server,
+        meeting: Rooms.meetingFromUrl(), hasServer: !!config.server,
         state: config.server ? current?.state ?? 'idle' : 'off', error: current?.lastError ?? null,
         role: current?.connection?.self?.role ?? null, peers: current?.connection?.peers.size ?? 0,
         code: current?.request?.verification ?? null,
@@ -149,6 +138,6 @@
   window.addEventListener('pageshow', onPageShow);
   // Bound now: a later injection replaces the MeetUI global with a module that does not know these windows.
   const destroyAll = MeetUI.destroyAll;
-  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); clearInterval(chatCardsTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
+  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room };
   void connect();
 })();

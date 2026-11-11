@@ -1,42 +1,21 @@
 'use strict';
-// Settings popup (extension icon) and options page: rooms server address, automatic join
-// requests, and the room status of the Meet tab, asked from its content script.
+// Settings popup (extension icon) and options page: automatic join requests, opening the Canvas
+// together, and the room status of the Meet tab, asked from its content script. The rooms server
+// comes with the build (room-config.js) and is not shown; developers override it in storage
+// (chrome.storage.local meetRoomServer), see server/README.md.
 const $ = (id) => document.getElementById(id);
 const defaults = globalThis.MEET_ROOM_CONFIG || {};
-const LOCAL = 'http://127.0.0.1:8787';
-
-// Same rule as room.js: https anywhere, plain http only for this machine.
-function normalize(value) {
-  const text = value.trim().replace(/\/+$/, '');
-  if (!text) return { server: '' };
-  try {
-    const url = new URL(text);
-    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-    if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) return { server: url.origin };
-  } catch {}
-  return { error: 'Use an https:// address, or http://127.0.0.1:8787 for local tests.' };
-}
 
 async function load() {
-  const stored = await chrome.storage.local.get(['meetRoomServer', 'meetRoomAutoKnock', 'meetFollowCanvas']);
-  $('server').value = stored.meetRoomServer ?? defaults.server ?? '';
+  const stored = await chrome.storage.local.get(['meetRoomAutoKnock', 'meetFollowCanvas']);
   $('auto-knock').checked = stored.meetRoomAutoKnock ?? defaults.autoKnock ?? true;
   $('follow').checked = stored.meetFollowCanvas ?? true;
 }
 
-$('use-local').addEventListener('click', () => { $('server').value = LOCAL; $('server').focus(); });
-
 $('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const { server, error } = normalize($('server').value);
-  $('server-error').hidden = !error;
-  $('server-error').textContent = error || '';
-  $('server').setAttribute('aria-invalid', String(!!error));
-  if (error) { $('server').focus(); return; }
-  $('server').value = server;
-  // Open Meet tabs pick this up at once and reconnect (room.js watches these keys).
-  await chrome.storage.local.set({ meetRoomServer: server, meetRoomAutoKnock: $('auto-knock').checked, meetFollowCanvas: $('follow').checked });
-  $('saved').textContent = server ? 'Saved. Meet tabs reconnect now.' : 'Saved. Sharing is off.';
+  await chrome.storage.local.set({ meetRoomAutoKnock: $('auto-knock').checked, meetFollowCanvas: $('follow').checked });
+  $('saved').textContent = 'Saved.';
   setTimeout(() => { $('saved').textContent = ''; }, 4000);
   void refresh();
 });
@@ -48,7 +27,7 @@ async function ask(message) {
 }
 
 const STATES = {
-  off: ['', 'Sharing is off: set a server below.'],
+  off: ['', 'Shared Canvas is off in this version.'],
   idle: ['warn', 'Not connected.'],
   connecting: ['warn', 'Connecting…'],
   connected: ['ok', null],
@@ -91,7 +70,7 @@ async function refresh() {
     showState(tone, text);
   }
   $('invite').hidden = status.state !== 'connected';
-  $('test').disabled = !status.server;
+  $('test').disabled = !status.hasServer;
 }
 
 // Meet compatibility (meet-health.js): whether the parts of Meet the extension relies on are
@@ -137,10 +116,10 @@ $('test').addEventListener('click', async () => {
   const r = await ask({ type: 'MEET_ROOM_TEST' });
   $('test').disabled = false;
   if (r?.ok) showResult('ok', 'The Meet tab reaches the server.', Number.isFinite(r.ms) ? `${r.ms} ms` : '');
-  else if (r?.error === 'no_server') showResult('fail', 'Set and save a server address first.');
-  else if (r?.status) showResult('fail', `The server answered with an error (HTTP ${r.status}). Check the address.`);
+  else if (r?.error === 'no_server') showResult('fail', 'Shared Canvas is off in this version.');
+  else if (r?.status) showResult('fail', `The server answered with an error (HTTP ${r.status}). Try again later.`);
   else if (r?.local) showResult('fail', 'Chrome blocked the Meet tab from reaching this computer. Click the icon at the left of the address bar on the Meet tab, allow “Local network access” (or answer Allow on its prompt), then reload the tab. Also check that “npm run dev” is running.');
-  else showResult('fail', 'The Meet tab can’t reach the server. Check the address and that the server is running.');
+  else showResult('fail', 'The Meet tab can’t reach the server. Check your internet connection and try again.');
 });
 
 $('invite').addEventListener('click', async () => {

@@ -63,9 +63,14 @@ npm run dev            # http://127.0.0.1:8787, estado em server/.wrangler/ (ign
 npm test               # sobe um wrangler dev temporário e roda os testes de protocolo
 ```
 
-Para apontar a extensão para o servidor local, clique no **ícone da extensão** na barra do Chrome, escreva `http://127.0.0.1:8787` em **Rooms server address** (ou clique no link com esse endereço) e clique em **Save**. As abas do Meet reconectam na hora. O botão **Test connection** testa o caminho real, a partir da aba do Meet, e avisa se o Chrome bloqueou o acesso à rede local.
+O endereço do servidor não aparece na interface (nem no popup, nem no Meet): ele vem no build ([scripts/build-store.py](../scripts/build-store.py) `--server`, gravado em [room-config.js](../extension/room-config.js)). Para apontar a extensão para o servidor local durante o desenvolvimento:
 
-`chrome.storage.local.remove('meetRoomServer')` volta ao valor de [room-config.js](../extension/room-config.js), que vem vazio. Vazio desativa o tempo real: nenhuma requisição sai da extensão.
+1. Abra `chrome://extensions`, ative o **Modo do desenvolvedor** e clique em **service worker** na Meet Enhancer.
+2. No console que abrir, rode `chrome.storage.local.set({ meetRoomServer: 'http://127.0.0.1:8787' })`.
+
+As abas do Meet reconectam na hora. O botão **Test connection** do popup testa o caminho real, a partir da aba do Meet, e avisa se o Chrome bloqueou o acesso à rede local.
+
+`chrome.storage.local.remove('meetRoomServer')` volta ao valor de [room-config.js](../extension/room-config.js), que vem vazio no código-fonte. Vazio desativa o tempo real: nenhuma requisição sai da extensão.
 
 ## Deploy
 

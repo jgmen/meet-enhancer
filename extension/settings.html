@@ -31,13 +31,6 @@
 
     <form id="settings" class="card" novalidate>
       <h2 class="card__title">Settings</h2>
-      <div class="field">
-        <input id="server" name="server" type="url" inputmode="url" spellcheck="false" autocomplete="off" placeholder=" " aria-describedby="server-help server-error">
-        <label for="server">Rooms server address</label>
-      </div>
-      <p id="server-help" class="supporting">Your Cloudflare Worker, or <button type="button" class="link" id="use-local">http://127.0.0.1:8787</button> for local tests. Leave empty to turn sharing off.</p>
-      <p id="server-error" class="supporting supporting--error" hidden></p>
-
       <label class="switch-row">
         <span class="switch-row__text">Ask to join automatically<small>When the meeting already has a shared Canvas</small></span>
         <input id="auto-knock" type="checkbox" role="switch" class="switch">

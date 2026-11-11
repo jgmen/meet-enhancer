@@ -10,7 +10,6 @@
 .as-card.as-bar { min-height: 56px; margin-top: 12px; padding: 4px 8px 4px 4px; } /* Meet's first card: 56 px, 12 px under the header */
 .as-info { display: block; margin-top: 12px; padding: 16px; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); text-align: center; } /* Meet's "Continuous chat" card: 24 px under the first, centered 12/16 text */
 .as-info p { margin: 0; }
-.as-info--second { margin-top: 16px; } /* Meet: 2nd card 24 px under the switch card */
 .as-info__icon { width: 20px; height: 20px; color: var(--lc-accent); vertical-align: -4px; margin-right: 6px; }
 .as-info__title { margin-bottom: 10px !important; color: var(--lc-text); font: 400 14px/20px var(--lc-font-display); }
 /* Empty conversation: Meet's empty-state art and caption. */

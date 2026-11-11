@@ -1,7 +1,7 @@
 /* Meet Enhancer inside Meet's own panels, styled like them:
    - People (div[data-panel-id="1"]): who in the call uses Meet Enhancer, and requests to join
      the shared Canvas (Allow / Deny).
-   - Meeting details (div[data-panel-id="5"]): shared Canvas status, server, Meet compatibility
+   - Meeting details (div[data-panel-id="5"]): shared Canvas status, connection test, Meet compatibility
      and a connection test.
    Sections are inserted under the panel's heading, in Shadow DOM, built without HTML parsing
    (Meet enforces Trusted Types), and put back if Meet re-renders its panel.
@@ -158,7 +158,7 @@
       } else {
         parts.push(el('p', { class: 'title' }, 'Meet Enhancer'));
         const state = r?.state;
-        const text = !r ? 'Shared Canvas is off (no server set).'
+        const text = !r ? 'Shared Canvas is off in this version.'
           : state === 'waiting-approval' ? null
           : state === 'denied' ? 'Your request to edit the shared Canvas was declined.'
           : 'Not connected to the shared Canvas yet.';
@@ -177,7 +177,7 @@
         if (connection?.status === 'open') testResult = { kind: 'ok', text: `Server reachable · ${Math.round(await connection.measure())} ms` };
         else {
           const { server } = await MeetRoom.settings();
-          if (!server) testResult = { kind: 'fail', text: 'No server set (extension icon → Rooms server address).' };
+          if (!server) testResult = { kind: 'fail', text: 'Shared Canvas is off in this version.' };
           else {
             const t0 = performance.now();
             const res = await fetch(`${server}/health`, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
@@ -190,7 +190,8 @@
       } finally { testing = false; schedule(); }
     }
 
-    let serverLabel = '';
+    // Whether the build has a rooms server; its address is never shown.
+    let hasServer = false;
     function renderDetails() {
       const r = room(), c = connection;
       // Same wording as the settings popup: the other people in the room.
@@ -200,7 +201,7 @@
         : r?.state === 'connecting' ? statusLine('warn', 'Connecting…')
         : r?.state === 'denied' ? statusLine('bad', 'Request declined')
         : r?.state === 'error' ? statusLine('bad', `Can’t reach the server${r.lastError ? ` (${r.lastError})` : ''}`)
-        : !serverLabel ? statusLine('', 'Off (no server set)')
+        : !hasServer ? statusLine('', 'Off')
         : statusLine('warn', 'Not connected');
       const health = globalThis.MeetHealth?.check();
       const missing = health?.inCall ? health.results.filter((x) => x.status === 'fail') : [];
@@ -211,10 +212,9 @@
         el('p', { class: 'title' }, 'Meet Enhancer'),
         el('dl', {},
           el('dt', {}, 'Shared Canvas'), el('dd', {}, canvas),
-          el('dt', {}, 'Server'), el('dd', {}, serverLabel || '—'),
           el('dt', {}, 'Meet'), el('dd', {}, meet)),
         el('div', {},
-          el('button', { type: 'button', class: 'outlined', disabled: testing || !serverLabel, onclick: () => void testConnection() }, 'Test connection'),
+          el('button', { type: 'button', class: 'outlined', disabled: testing || !hasServer, onclick: () => void testConnection() }, 'Test connection'),
           testResult ? el('span', { class: 'result', role: 'status' }, resultIcon(testResult.kind), testResult.text) : null),
       ];
     }
@@ -251,7 +251,7 @@
       if (records.some((r) => !hosts.people.host.contains(r.target) && !hosts.details.host.contains(r.target))) schedule();
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'hidden', MeetMap.ATTR.panelId] });
-    const refreshServer = () => MeetRoom.settings().then(({ server }) => { try { serverLabel = server ? new URL(server).host : ''; } catch { serverLabel = ''; } schedule(); }).catch(() => {});
+    const refreshServer = () => MeetRoom.settings().then(({ server }) => { hasServer = !!server; schedule(); }).catch(() => {});
     void refreshServer();
     void chrome.storage.local.get('meetAccountName').then((v) => { accountName = typeof v.meetAccountName === 'string' ? v.meetAccountName : ''; hello(); schedule(); }).catch(() => {});
     const onStorage = (changes, area) => {

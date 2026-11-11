@@ -336,7 +336,10 @@
       if (panelMode === 'docked') {
         // The outside edge stays anchored; dragging either vertical border changes width.
         const direction = type === 'w' ? -1 : 1;
-        dockWidth = Math.max(260,rect.width+dx*direction);
+        // Limits from the side panel (meeting-sidebar.js): not narrower than Meet's own panels, and the
+        // videos keep their minimum width. Past either one the edge stops.
+        const range = shared.sidebar?.limits?.(dockSide) ?? {min:MeetMap.panelWidth(),max:Infinity};
+        dockWidth = Math.min(range.max,Math.max(range.min,rect.width+dx*direction));
         sidebarWidth=dockWidth;
       } else {
         preferred = type === 'move' ? {...rect,x:rect.x+dx,y:rect.y+dy} : MeetSupportLayout.resizeRect(rect,type,dx,dy);

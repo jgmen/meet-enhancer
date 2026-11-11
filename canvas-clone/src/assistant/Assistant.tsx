@@ -38,8 +38,6 @@ export function Assistant({ meeting }: { meeting: string }) {
   const [error, setError] = useState<ChatError | null>(null)
   const [menu, setMenu] = useState(false)
   const [welcome, setWelcome] = useState(false)
-  // Cards Meet's chat shows above its conversation (content.js): 2 for a host. We mirror its layout.
-  const [meetCards, setMeetCards] = useState<number | null>(null)
   const abort = useRef<AbortController | null>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -64,11 +62,6 @@ export function Assistant({ meeting }: { meeting: string }) {
   }, [auth?.signedIn])
   useEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight }, [turns, busy, error])
   useEffect(() => () => abort.current?.abort(), [])
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => { if (e.source === window.parent && e.data?.type === 'meet-chat-cards') setMeetCards(e.data.cards ?? null) }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [])
 
   if (!auth) return null
 
@@ -94,7 +87,6 @@ export function Assistant({ meeting }: { meeting: string }) {
   }
 
   const current = models.find((m) => m.slug === model)
-  const topCard = meetCards === 2
 
   async function run(base: ChatTurn[]) {
     if (!model) return
@@ -148,24 +140,8 @@ export function Assistant({ meeting }: { meeting: string }) {
         </div>
       )}
 
-      {topCard && (
-        // Where Meet's chat has its host switch card: same size and place, with the model and New chat.
-        <div className="as-card as-bar">
-          <button ref={menuRef} type="button" className="lc-select as-provider" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-            <Icon name="chatgpt" size={18} />
-            <span>ChatGPT</span>
-            {current && <span className="as-model">{current.name}</span>}
-            <Icon name="arrowDropDown" size={20} />
-          </button>
-          <div className="as-bar__spacer" />
-          <button type="button" className="lc-icon-btn" aria-label="New chat" disabled={busy || !turns.length}
-            onClick={() => { setTurns([]); setError(null); store.set(chatKey, []); inputRef.current?.focus() }}>
-            <Icon name="add" />
-          </button>
-        </div>
-      )}
       {!turns.length && !busy && (
-        <div className={`as-card as-info${topCard ? ' as-info--second' : ''}`}>
+        <div className="as-card as-info">
           <p className="as-info__title"><Sparkle />Only you see this conversation</p>
           <p>Use ChatGPT to take notes, summarize the meeting, answer questions and more. Messages aren’t shared with the other participants.</p>
         </div>
@@ -195,19 +171,19 @@ export function Assistant({ meeting }: { meeting: string }) {
       </div>
 
       <form className="as-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); send(draft) }}>
-        <textarea ref={inputRef} rows={1} value={draft} placeholder={topCard ? 'Send a message to ChatGPT' : 'Message ChatGPT'} aria-label="Message ChatGPT"
+        <textarea ref={inputRef} rows={1} value={draft} placeholder="Message ChatGPT" aria-label="Message ChatGPT"
           onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; e.target.style.overflowY = e.target.scrollHeight > 160 ? 'auto' : 'hidden' }}
           onKeyDown={onKey} />
-        {/* Model and account menu: in the message box when Meet's chat shows a single card. */}
-        {!topCard && <button ref={menuRef} type="button" className="as-model-chip" aria-haspopup="menu" aria-expanded={menu} aria-label="ChatGPT model and account" onClick={() => setMenu((v) => !v)}>
+        {/* Model and account menu in the message box: one card above the conversation, like Meet's chat. */}
+        <button ref={menuRef} type="button" className="as-model-chip" aria-haspopup="menu" aria-expanded={menu} aria-label="ChatGPT model and account" onClick={() => setMenu((v) => !v)}>
           <span>{current?.name ?? 'ChatGPT'}</span>
           <Icon name="arrowDropDown" size={20} />
-        </button>}
+        </button>
         {busy
           ? <button type="button" className="lc-icon-btn as-send" aria-label="Stop" onClick={() => abort.current?.abort()}><Icon name="stop" size={24} /></button>
           : <button type="submit" className="lc-icon-btn as-send" aria-label="Send" disabled={!draft.trim() || !model}><Icon name="send" size={24} /></button>}
       </form>
-        <Popover anchorRef={menuRef} open={menu} onClose={() => setMenu(false)} role="menu" ariaLabel="Assistant" className="lc-menu" placement={topCard ? 'bottom-start' : 'top-start'}>
+        <Popover anchorRef={menuRef} open={menu} onClose={() => setMenu(false)} role="menu" ariaLabel="Assistant" className="lc-menu" placement="top-start">
           {auth.profile?.email && <p className="as-menu-account">{auth.profile.name || auth.profile.email}<span>{auth.profile.email}</span></p>}
           <button type="button" role="menuitem" className="lc-menu__item" disabled={busy || !turns.length}
             onClick={choose(() => { setTurns([]); setError(null); store.set(chatKey, []); inputRef.current?.focus() })}>New chat</button>

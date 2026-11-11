@@ -27,6 +27,13 @@ if args.server and not re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?', args.serve
 version = json.loads((source / 'manifest.json').read_text())['version']
 build = Path(tempfile.mkdtemp(prefix='meet-enhancer-store-')) / 'extension'
 shutil.copytree(source, build, ignore=shutil.ignore_patterns('README.md', '*.map', '.DS_Store'))
+# Only what is committed: a local file left in extension/ (an image being worked on, a stray build)
+# never reaches the store package. Commit first, then build.
+tracked = set(subprocess.run(['git', 'ls-files', '-z', 'extension'], cwd=root, check=True, capture_output=True).stdout.decode().split('\0'))
+skipped = []
+for path in sorted(p for p in build.rglob('*') if p.is_file()):
+    if f'extension/{path.relative_to(build).as_posix()}' not in tracked:
+        skipped.append(path.relative_to(build).as_posix()); path.unlink()
 
 if args.server:
     config = build / 'room-config.js'
@@ -78,4 +85,5 @@ print(json.dumps({
     'sha256': hashlib.sha256(dest.read_bytes()).hexdigest(), 'files': len(files),
     'extensionCode': {'beforeBytes': before, 'afterBytes': after},
     'server': args.server.rstrip('/') or None, 'unpacked': str(unpacked.relative_to(root)),
+    'skippedNotCommitted': skipped,
 }, indent=2))

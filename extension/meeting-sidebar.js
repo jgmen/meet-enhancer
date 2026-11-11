@@ -89,14 +89,19 @@
       Object.assign(bootstrap.style,{position:'fixed',top:`${area.y}px`,height:`${area.height}px`,right:'0',width:'376px',paddingRight:'16px',boxSizing:'border-box'});
       return bootstrap.firstElementChild;
     }
+    const PREVIEW_MARKS=['data-meet-support-live-resize','data-meet-support-resize-tile','data-meet-support-resize-unclip'];
     function clearPreview(){
       if(resizeFrame!==null)cancelAnimationFrame(resizeFrame);resizeFrame=null;resizeSheet.remove();preview=null;
-      for(const [element,attributes] of saved)for(const name of ['data-meet-support-live-resize','data-meet-support-resize-tile','data-meet-support-resize-unclip'])if(attributes.has(name)){
+      for(const [element,attributes] of saved)for(const name of PREVIEW_MARKS)if(attributes.has(name)){
         const value=attributes.get(name);if(value===null)element.removeAttribute(name);else element.setAttribute(name,value);
         attributes.delete(name);if(!attributes.size)saved.delete(element);
       }
     }
-    function startPreview(){
+    // Live resize, for both docks: while the edge is dragged, the tiles are pinned and laid out in the
+    // new main area every frame; on release Meet measures again and the preview goes once it settled.
+    // side 'right': Meet's drawer grows, main shrinks from the right. 'left': our left panel grows,
+    // main shrinks from the left.
+    function startPreview(side='right'){
       if(preview)return;
       const root=MeetMap.stage();
       if(!root)return;
@@ -114,13 +119,13 @@
         items.push({element:wrapper,token,rect:r,floating});
       }
       mark(root,'data-meet-support-live-resize',key);
-      preview={root,area,items,width:rect(aside).width,nativeRight:parseFloat(root.style.right)||parseFloat(getComputedStyle(root).right)||0,phase:'dragging'};
+      preview={side,root,area,items,width:side==='left'?leftCommitted:rect(aside).width,nativeRight:parseFloat(root.style.right)||parseFloat(getComputedStyle(root).right)||0,phase:'dragging'};
       document.head.append(resizeSheet);
     }
     function renderPreview(){
       if(!preview||preview.phase==='restoring')return;
-      const {area,items,root}=preview,delta=rect(aside).width-preview.width;
-      const target={x:area.x,y:area.y,width:Math.max(0,area.width-delta),height:area.height};
+      const {area,items,root}=preview,left=preview.side==='left',delta=(left?leftWidth:rect(aside).width)-preview.width;
+      const target={x:area.x+(left?delta:0),y:area.y,width:Math.max(0,area.width-delta),height:area.height};
       const css=[`[data-meet-support-live-resize="${key}"]{left:${target.x}px!important;top:${target.y}px!important;right:auto!important;bottom:auto!important;width:${target.width}px!important;height:${target.height}px!important}`,
         `[data-meet-support-live-resize="${key}"],[data-meet-support-live-resize="${key}"] *{transition:none!important}`,
         `[data-meet-support-resize-unclip="${key}"]{contain:none!important;transform:none!important;overflow:visible!important}`];
@@ -147,15 +152,18 @@
       let signature=null,stable=0,changed=false;
       // Counts consecutive frames without any native inline-geometry write.
       function quiet(){const next=nativeLayoutSignature();if(signature!==null&&next!==signature)changed=true;stable=next===signature?stable+1:0;signature=next;return stable;}
+      const left=preview.side==='left';
       resizeFrame=requestAnimationFrame(()=>{
         resizeFrame=null;if(!preview)return;
-        commitSize();signature=nativeLayoutSignature();
+        // Commit: the right drawer refreshes its host; the left panel makes Meet measure its new reserve.
+        if(left){const d=openDrawer();if(d&&!measuredNow(d))leftRemeasure(d);}else commitSize();
+        signature=nativeLayoutSignature();
         function settle(){
           resizeFrame=null;if(!preview)return;
-          const control=toolsControl(),desired=preview.nativeRight+rect(aside).width-preview.width,elapsed=performance.now()-preview.started;
-          const opened=control?.getAttribute('aria-expanded')==='true'&&Math.abs((parseFloat(preview.root.style.right)||0)-desired)<2;
-          const frames=quiet();
-          if((opened&&frames>=3&&(changed||fitsTarget()||elapsed>600))||elapsed>1500){
+          const elapsed=performance.now()-preview.started,frames=quiet();
+          const control=left?null:toolsControl(),desired=preview.nativeRight+(left?0:rect(aside).width-preview.width);
+          const opened=left||(control?.getAttribute('aria-expanded')==='true'&&Math.abs((parseFloat(preview.root.style.right)||0)-desired)<2);
+          if((opened&&frames>=3&&(changed||(!left&&fitsTarget())||elapsed>(left?700:600)))||elapsed>1500){
             // Remove preview geometry while native transitions stay disabled, so
             // Meet's final inline layout applies instantly instead of tweening.
             preview.phase='restoring';preview.restored=performance.now();resizeSheet.textContent=guard;
@@ -163,7 +171,7 @@
             stable=0;signature=nativeLayoutSignature();
             resizeFrame=requestAnimationFrame(restore);
           }else{
-            if(control?.getAttribute('aria-expanded')!=='true'&&performance.now()-(preview.lastOpenAttempt||0)>100){preview.lastOpenAttempt=performance.now();drive(control||nativeControl);}
+            if(!left&&control?.getAttribute('aria-expanded')!=='true'&&performance.now()-(preview.lastOpenAttempt||0)>100){preview.lastOpenAttempt=performance.now();drive(control||nativeControl);}
             resizeFrame=requestAnimationFrame(settle);
           }
         }
@@ -177,13 +185,15 @@
       });
     }
     function clearLayout(){
-      clearPreview();
+      if(preview?.side!=='left')clearPreview();
       if(aside&&host.parentElement===aside)moveInto(document.fullscreenElement||document.body,host);
       active=false;button.setAttribute('aria-expanded','false');button.removeAttribute('aria-busy');
       nativeChanges.disconnect();nativeSizes.disconnect();watchedMain=null;watchedTiles=[];
       if(bootstrap?.contains(aside)){bootstrap.remove();bootstrap=null;}
       if(sheet.textContent)sheet.textContent='';sheet.remove();if(fitSheet.textContent)fitSheet.textContent='';fitSheet.remove();
-      for(const[e,attrs]of saved)for(const[name,value]of attrs){if(value===null)e.removeAttribute(name);else e.setAttribute(name,value);}saved.clear();
+      // A live resize of the left dock keeps its marks: this runs whenever the right dock is idle.
+      const keep=preview?.side==='left'?PREVIEW_MARKS:[];
+      for(const[e,attrs]of saved){for(const[name,value]of attrs){if(keep.includes(name))continue;if(value===null)e.removeAttribute(name);else e.setAttribute(name,value);attrs.delete(name);}if(!attrs.size)saved.delete(e);}
     }
     function release({keepNative=false}={}){
       const control=nativeControl,owned=nativeRequested;
@@ -199,7 +209,7 @@
     }
     let commitTimer=null;
     function commitSize(){
-      if(preview?.phase==='dragging')return false;
+      if(preview?.phase==='dragging'&&preview.side==='right')return false;
       if(!nativeRequested||!nativeControl||!aside||nativeControl.getAttribute('aria-expanded')!=='true')return false;
       const width=bare(()=>rect(aside).width);if(Math.abs(width-lastNativeWidth)<.5)return false;
       // Meet measures the drawer on activation; a same-task refresh preserves its own layout engine.
@@ -232,19 +242,22 @@
       const first=!active;
       if(first){nativeWidth=bare(()=>rect(aside).width)||360;lastNativeWidth=nativeWidth;}
       mark(aside,'data-meet-support-native-host',key);if(tool)mark(tool,'inert','');
-      if(resizing)startPreview();
+      if(resizing)startPreview('right');
       let css=`html[data-meet-support-native-sidebar="${key}"] ${SEL.panelContent(PANEL.tools)}{visibility:hidden!important;pointer-events:none!important}`;
-      if(width!==null){
-        const size=Math.max(220,Math.min(width,innerWidth-32));mark(wrapper,'data-meet-support-native-host-wrap',key);
+      // Chromium 156 crashes when a window holding an iframe is moved into one of Meet's panels whose
+      // size we changed: the move happens at Meet's own size, and ours comes back on the next pass.
+      const moving=host.parentElement!==aside;
+      if(width!==null&&!moving){
+        const range=limits('right'),size=Math.round(Math.max(range.min,Math.min(width,range.max)));mark(wrapper,'data-meet-support-native-host-wrap',key);
         css+=`[data-meet-support-native-host="${key}"]{--panel-width:${size}px!important;width:${size}px!important}[data-meet-support-native-host-wrap="${key}"]{box-sizing:border-box!important;width:${size+16}px!important;right:0!important;left:auto!important}`;
       }
       if(sheet.textContent!==css)sheet.textContent=css;
       active=true;clearTimeout(readyTimeout);readyTimeout=null;button.setAttribute('aria-expanded','true');button.removeAttribute('aria-busy');
-      if(host.parentElement!==aside)moveInto(aside,host);
+      if(moving){moveInto(aside,host);if(width!==null)requestAnimationFrame(()=>(refresh||schedule)());}
       if(first&&leftOn)(scheduleLeft||schedule)();
       const outer=rect(aside),style=getComputedStyle(aside),n=p=>(parseFloat(p)||0);
       const left=n(style.borderLeftWidth)+n(style.paddingLeft),right=n(style.borderRightWidth)+n(style.paddingRight),top=n(style.borderTopWidth)+n(style.paddingTop),bottom=n(style.borderBottomWidth)+n(style.paddingBottom);
-      if(preview){renderPreview();if(!resizing)finishPreview();}
+      if(preview?.side==='right'){renderPreview();if(!resizing)finishPreview();}
       else if((first&&width!==null)||(width===null&&Math.abs(lastNativeWidth-nativeWidth)>.5))commitSize();
       return {nativeHost:true,rect:{x:outer.x+left,y:outer.y+top,width:outer.width-left-right,height:outer.height-top-bottom},radius:Math.max(0,n(style.borderTopLeftRadius)-Math.max(left,top)),source:'meeting-sidebar-native-host'};
     }
@@ -342,6 +355,26 @@
     const findMain=MeetMap.stage;
     const rightOwns=()=>nativeRequested||active;
     const leftReserve=()=>leftCommitted+16;
+    // Resize limits, also used by the window's drag (ui.js) so its edge stops where the layout does:
+    // never narrower than Meet's own panels (the chat), and never so wide that the videos between the
+    // two sides get less than MIN_STAGE px, counting whatever the other side holds.
+    const MIN_STAGE=320;
+    function limits(side){
+      const min=MeetMap.panelWidth(),main=findMain();
+      let max;
+      if(side==='left'){
+        // From the panels' own widths, not Meet's inset: that one passes through other values while a
+        // panel opens or switches, and would shrink the left for good.
+        const geo=main?mainGeo(main):{left:16},d=openDrawer();
+        const right=active&&aside?.isConnected?rect(aside).width+32:d&&!(leftSpacer&&!rightOwns())?rect(d.aside).width+32:16;
+        max=innerWidth-geo.left-16-right-MIN_STAGE;
+        // The left panel runs down beside Meet's bottom bar (microphone, camera...): its edge stops 16 px
+        // before the bar's first button, Meet's own gap.
+        const bar=[...(MeetMap.REGIONS.controls()?.querySelectorAll('button')||[])].filter(MeetMap.visible).map(b=>b.getBoundingClientRect().x);
+        if(bar.length)max=Math.min(max,Math.min(...bar)-16-geo.left);
+      }else max=innerWidth-(leftGeo?.left??16)-(leftOn?leftReserve():0)-32-MIN_STAGE;
+      return {min,max:Math.max(min,Math.floor(max))};
+    }
     // Sizes without the left dock's drawer rules (they only change width/border, which Meet does not animate).
     function bare(fn){const was=leftSheet.disabled;leftSheet.disabled=true;try{return fn();}finally{leftSheet.disabled=was;}}
     function leftMark(e,name,value){if(!leftSaved.has(e))leftSaved.set(e,new Map());if(!leftSaved.get(e).has(name))leftSaved.get(e).set(name,e.getAttribute(name));if(e.getAttribute(name)!==value)e.setAttribute(name,value);}
@@ -388,13 +421,13 @@
       leftMark(d.aside,'data-meet-support-left-drawer',key);leftMark(d.wrapper,'data-meet-support-left-drawer-wrap',key);
       return [`html [data-meet-support-left-drawer="${key}"]`,`html [data-meet-support-left-drawer-wrap="${key}"]`];
     }
-    // Slid out exactly like Meet's closed drawer, at the left panel's width. The width goes through Meet's
-    // own --panel-width: overriding min/max-width on this aside (container: size) made Chromium 156 crash
-    // when a window holding an iframe was moved into it with moveBefore.
+    // Slid out exactly like Meet's closed drawer; Meet measures its container, so that container takes the
+    // left panel's width and the aside keeps its own. Changing the aside's size (min/max-width, and also a
+    // different --panel-width) made Chromium 156 crash when a window holding an iframe was moved into it.
     function spacerCSS(d){
       const [A,W]=drawerSelectors(d);
-      return [`${W}{pointer-events:none!important}${A}{--panel-width:${leftCommitted}px!important;pointer-events:none!important}`,
-        `${A}{transform:translateX(calc(100% + 16px))!important}${A} ${SEL.panelContent(PANEL.tools)}{visibility:hidden!important}`];
+      return [`${W}{box-sizing:border-box!important;width:${leftCommitted+16}px!important;pointer-events:none!important}${A}{pointer-events:none!important}`,
+        `${A}{transform:translateX(${leftCommitted+16}px)!important}${A} ${SEL.panelContent(PANEL.tools)}{visibility:hidden!important}`];
     }
     // Shown at its own size; only the container grows by the left panel's width, as padding on its left.
     // (Not clip-path or a wider border on the aside: clip-path on an aside holding our iframe window crashes
@@ -414,7 +447,8 @@
         if(leftDock&&leftDock!==shell&&!leftNative)leftDock.remove();
         leftDock=shell;leftNative=true;leftMark(shell,'data-meet-support-left-shell',key);
         const S=`html [data-meet-support-left-shell="${key}"]`;
-        setSheet(leftShellSheet,`${S}{transform:none!important;--panel-width:${leftWidth}px!important}${S}>:not([data-meet-enhancer-owned]){display:none!important}`);
+        const width=leftHost&&leftHost.parentElement!==shell?MeetMap.panelWidth():leftWidth;
+        setSheet(leftShellSheet,`${S}{transform:none!important;--panel-width:${width}px!important}${S}>:not([data-meet-enhancer-owned]){display:none!important}`);
         return;
       }
       leftNative=false;
@@ -433,7 +467,8 @@
       if(!leftOn||!leftInput)return null;
       const main=findMain();if(!main)return null;
       const geo=mainGeo(main);
-      leftWidth=Math.round(Math.max(260,Math.min(leftInput.width??leftLook.width,innerWidth-geo.left-16-320)));
+      // While the right side is being resized the left keeps its width: the dragged side is the one that stops.
+      const range=limits('left');leftWidth=preview?.side==='right'?leftCommitted:Math.round(Math.max(range.min,Math.min(leftInput.width??leftLook.width,range.max)));
       if(!leftInput.resizing)leftCommitted=leftWidth;
       // Meet opened its own left panel: it owns that space now.
       const shell=document.querySelector(MeetMap.SHELLS.left);
@@ -465,6 +500,9 @@
         // one, the drawer passes through "shown" before it settles; measuring then would make Meet redo it twice.
         if(!leftInput.resizing&&!preview&&!measuredNow(d)&&!leftCheck){leftCheck=true;queueMicrotask(()=>{leftCheck=false;const now=leftOn&&leftInput&&!leftInput.resizing&&!preview?openDrawer():null;if(now&&!measuredNow(now))leftRemeasure(now);});}
       }else{setSheet(leftSheet,'');setSheet(leftSlideSheet,'');}
+      // Live resize like the right dock: tiles follow the edge while it is dragged.
+      if(leftInput.resizing){startPreview('left');if(preview?.side==='left')renderPreview();}
+      else if(preview?.side==='left'&&preview.phase==='dragging')queueMicrotask(finishPreview);
       // Main keeps the width Meet computed and moves right by the left panel.
       const now=mainGeo(main),reserve=leftReserve();
       leftMark(main,'data-meet-support-left-main',key);
@@ -476,6 +514,7 @@
     }
     function closeLeft(){
       if(!leftOn)return;
+      if(preview?.side==='left')clearPreview();
       leftOn=false;leftInput=null;clearTimeout(leftTimer);leftTimer=null;leftButton.setAttribute('aria-expanded','false');
       leftWatch.disconnect();leftWatched=null;
       const d=openDrawer(),spacer=leftSpacer&&!rightOwns();leftSpacer=false;leftGeo=null;leftMeasured=null;
@@ -510,7 +549,7 @@
       leftInput=input;
       if(leftHost!==input.host){if(leftHost&&leftDock?.contains(leftHost))moveInto(document.fullscreenElement||document.body,leftHost);leftHost=input.host;}
       const result=updateLeft();
-      if(result&&leftHost&&leftHost.parentElement!==leftDock)moveInto(leftDock,leftHost);
+      if(result&&leftHost&&leftHost.parentElement!==leftDock){moveInto(leftDock,leftHost);if(leftNative&&leftWidth!==MeetMap.panelWidth())(scheduleLeft||schedule)();}
       leftButton.setAttribute('aria-expanded',String(!!result));
       return result;
     }
@@ -568,7 +607,7 @@
       extras.push(extra);
       return {setOpen(value){extraButton.dataset.open=String(!!value);},remove(){extra.remove();const i=extras.indexOf(extra);if(i>=0)extras.splice(i,1);}};
     }
-    return {sync,syncLeft,release,commitSize,setOpen,addEntry,setHost(next){host=next;},mount:()=>active?aside:null,mountLeft:()=>leftOn?leftDock:null,
+    return {sync,syncLeft,limits,release,commitSize,setOpen,addEntry,setHost(next){host=next;},mount:()=>active?aside:null,mountLeft:()=>leftOn?leftDock:null,
       destroy(){release();closeLeft();clearTimeout(leftHideTimer);if(!leftNative)leftDock?.remove();leftDock=null;clearTimeout(commitTimer);for(const s of [leftSheet,leftSlideSheet,leftMainSheet,leftShellSheet])s.remove();entry.remove();for(const extra of extras)extra.remove();leftNav.remove();document.removeEventListener('click',onClick,true);}};
   }
   globalThis.MeetSupportSidebar={create};

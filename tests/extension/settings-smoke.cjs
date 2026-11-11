@@ -1,4 +1,4 @@
-// Settings popup: server address saved from the UI (no console), validation, the Meet tab's
+// Settings popup: no server address in the UI (it comes with the build; tests set it in storage), the Meet tab's
 // room status, the connection test made from the Meet tab, and the invite link.
 //   REA_PLAYWRIGHT_MODULE=... node tests/extension/settings-smoke.cjs
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
@@ -34,22 +34,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const settings = await context.newPage();
     await settings.goto(`chrome-extension://${id}/settings.html`);
     const status = settings.locator('#state-text');
-    await settings.getByText('Sharing is off: set a server below.').waitFor();
+    const setServer = (value) => sw.evaluate((v) => v == null ? chrome.storage.local.remove('meetRoomServer') : chrome.storage.local.set({ meetRoomServer: v }), value);
+    await settings.getByText('Shared Canvas is off in this version.').waitFor();
     assert.equal(await settings.locator('#meeting').innerText(), 'Meeting pop-upse-tts');
-    results.push({ case: 'without a server, the popup says sharing is off for the Meet tab' });
+    assert.equal(await settings.locator('#server, [for="server"]').count(), 0, 'no server field in the popup');
+    results.push({ case: 'without a server, the popup says sharing is off, with no address field' });
 
-    await settings.getByLabel('Rooms server address').fill('http://example.com');
-    await settings.getByRole('button', { name: 'Save' }).click();
-    await settings.getByText('Use an https:// address').waitFor();
-    assert.equal(await sw.evaluate(() => chrome.storage.local.get('meetRoomServer')).then((v) => v.meetRoomServer), undefined);
+    // The server comes with the build (room-config.js); developers override it in storage.
+    await setServer('http://example.com');
+    await new Promise((r) => setTimeout(r, 2000));
+    await settings.getByText('Shared Canvas is off in this version.').waitFor();
     results.push({ case: 'plain http to another machine is refused' });
 
-    await settings.getByLabel('Rooms server address').fill(`${SERVER}/`);
-    await settings.getByRole('button', { name: 'Save' }).click();
-    await settings.getByText('Saved. Meet tabs reconnect now.').waitFor();
-    assert.equal(await settings.getByLabel('Rooms server address').inputValue(), SERVER);
+    await setServer(SERVER);
     await settings.getByText('No participants connected').waitFor({ timeout: 15000 });
-    results.push({ case: 'saving the address connects the open Meet tab, no reload', status: await status.innerText() });
+    results.push({ case: 'a server in storage connects the open Meet tab, no reload', status: await status.innerText() });
+    // Saving the switches keeps the server, and the address is shown nowhere: popup or Meet's panel.
+    await settings.getByRole('button', { name: 'Save' }).click();
+    await settings.getByText('Saved.').waitFor();
+    assert.equal(await sw.evaluate(() => chrome.storage.local.get('meetRoomServer')).then((v) => v.meetRoomServer), SERVER);
+    const host = new URL(SERVER).host;
+    assert.ok(!(await settings.locator('body').innerText()).includes(host), 'popup shows no server address');
+    await meet.locator('#details').click();
+    await meet.getByText('Shared Canvas', { exact: true }).first().waitFor();
+    assert.equal(await meet.getByText(host).count(), 0, 'Meeting details shows no server address');
+    assert.equal(await meet.getByText('Server', { exact: true }).count(), 0, 'Meeting details has no Server row');
+    await meet.locator('#details').click();
+    results.push({ case: 'saving keeps the server; no address in the popup or in Meeting details' });
     // Meet compatibility check (meet-health.js) runs on the fixture's Meet-like page during the call.
     await settings.getByText('Meet compatibility: all parts found').waitFor();
     results.push({ case: 'popup shows the Meet compatibility check' });
@@ -72,10 +83,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await settings.getByText('Chrome blocked the Meet tab from reaching this computer', { exact: false }).waitFor();
     results.push({ case: 'unreachable local server is explained' });
 
-    await settings.getByLabel('Rooms server address').fill('');
-    await settings.getByRole('button', { name: 'Save' }).click();
-    await settings.getByText('Sharing is off: set a server below.').waitFor();
-    results.push({ case: 'clearing the address turns sharing off' });
+    await setServer(null);
+    await settings.getByText('Shared Canvas is off in this version.').waitFor();
+    results.push({ case: 'without the override (empty build), sharing is off' });
 
     fs.writeFileSync(path.resolve(__dirname, '../../artifacts/extension/settings-test-results.json'), JSON.stringify({ ok: true, results }, null, 2) + '\n');
     console.log(JSON.stringify({ ok: true, results }, null, 2));

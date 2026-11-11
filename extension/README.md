@@ -133,3 +133,16 @@ Testado na reunião real (Chromium 156): assistente à esquerda com chat, Detalh
 Na mesma versão, [meet-map.js](meet-map.js) passou a ser o único lugar com os seletores do Meet (mapa de painéis, menus, diálogos e regiões, com abrir/fechar comuns e detecção de mudanças; veja [../meet-research/map/README.md](../meet-research/map/README.md)). Os outros arquivos usam o mapa.
 
 Na mesma versão, o menu do Canvas perdeu **Open in browser side panel** e ficou igual ao das outras janelas (Right side, Left side, Floating window, Meeting full screen).
+
+Versão 0.36.0: redimensionar ficou mais seguro e o endereço do servidor saiu da interface.
+
+- Limites de largura nos dois lados ([meeting-sidebar.js](meeting-sidebar.js) `limits()`, usados também pela borda de arraste em [ui.js](ui.js)): nunca mais estreito que os painéis do Meet (`--panel-width`, 360 px), e os vídeos sempre ficam com pelo menos 320 px, contando o que o outro lado ocupa. O lado arrastado é o que para; o outro mantém a largura. Quando um painel novo abre sem espaço, o lado já aberto cede.
+- A janela da esquerda para 16 px antes do primeiro botão da barra de baixo (microfone, câmera...), para não ficar por cima dela.
+- Arraste da esquerda fluido como o da direita: os vídeos acompanham a borda enquanto ela é arrastada.
+- Corrigido: depois de alargar a esquerda, sobrava um pedaço do painel do Meet visível na direita ("painel fantasma"). O painel escondido agora sai pela largura do contêiner, sem mudar o tamanho dele.
+- Proteção contra o travamento do Chromium 156: uma janela com iframe só é movida para um painel do Meet enquanto ele está no tamanho do próprio Meet; a largura da extensão volta no quadro seguinte.
+- O endereço do servidor não aparece mais no popup nem em Detalhes da reunião: ele vem no build (`scripts/build-store.py --server`). Para desenvolvimento, veja [../server/README.md](../server/README.md).
+- O assistente mantém sempre o layout de um cartão, mesmo depois de abrir o chat do Meet.
+- O mapa do Meet reconhece os botões de áudio, vídeo, reações e legendas com a interface em português.
+
+Testado na reunião real (Chromium 156): os dois lados até o limite, Canvas à direita com a esquerda no máximo, chat e Detalhes, sem painel fantasma, sem sobreposição dos vídeos, sem cliques automáticos parado e sem marcas ao fechar.
