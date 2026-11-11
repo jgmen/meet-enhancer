@@ -5,6 +5,19 @@
 .as-root .as-link { color: var(--lc-accent); }
 
 .as-bar { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; }
+/* Cards like Meet's chat panel ("Let participants send messages", "Continuous chat is off"). */
+.as-card { flex: none; border-radius: 8px; background: var(--lc-surface); }
+.as-card.as-bar { min-height: 56px; margin-top: 12px; padding: 4px 8px 4px 4px; } /* Meet's first card: 56 px, 12 px under the header */
+.as-info { display: block; margin-top: 12px; padding: 16px; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); text-align: center; } /* Meet's "Continuous chat" card: 24 px under the first, centered 12/16 text */
+.as-info p { margin: 0; }
+.as-info--second { margin-top: 16px; } /* Meet: 2nd card 24 px under the switch card */
+.as-info__icon { width: 20px; height: 20px; color: var(--lc-accent); vertical-align: -4px; margin-right: 6px; }
+.as-info__title { margin-bottom: 10px !important; color: var(--lc-text); font: 400 14px/20px var(--lc-font-display); }
+/* Empty conversation: Meet's empty-state art and caption. */
+.as-empty { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--lc-text-muted); font: 400 14px/20px var(--lc-font); text-align: center; }
+.as-empty p { margin: 32px 16px 0; }
+.as-empty__art { display: block; width: 208px; height: 208px; flex: none; }
+.as-empty__art svg { display: block; width: 100%; height: 100%; } /* contain, centered, like Meet's background-size: contain */
 .as-bar__spacer { flex: 1; }
 .as-provider { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: auto; max-width: calc(100% - 48px); padding: 0 8px 0 12px; }
 .as-provider > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15,23 +28,26 @@
 .as-launch { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 8px; text-align: center; }
 .as-list > .as-launch { flex: none; margin: auto 0; }
 .as-empty__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--lc-accent-container); color: var(--lc-on-accent-container); }
+.as-empty__icon--large { width: 72px; height: 72px; }
 .as-empty__title { margin: 4px 0 0; font: 400 22px/28px var(--lc-font-display); color: var(--lc-text); }
+.as-launch--signin { gap: 12px; }
+.as-launch--signin .as-empty__title { margin-top: 8px; font: 500 24px/32px var(--lc-font-display); }
+.as-launch--signin .as-empty__text { font-size: 16px; line-height: 24px; }
+.as-launch--signin .as-note { font-size: 14px; line-height: 20px; }
+.as-signin.lc-btn { height: 52px; padding: 0 32px; border-radius: 26px; gap: 10px; font: 500 16px/24px var(--lc-font-display); }
 .as-empty__text { margin: 0 0 8px; max-width: 320px; color: var(--lc-text-muted); }
 .as-launch > .lc-btn { margin-top: 4px; }
 .as-note { margin: 4px 0 0; max-width: 320px; color: var(--lc-text-muted); font-size: 12px; line-height: 16px; }
 .as-link { padding: 0; border: 0; background: none; color: var(--lc-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .as-field__error { margin: 0; max-width: 320px; color: #f2b8b5; font-size: 13px; }
 
-.as-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.as-chip { height: 32px; padding: 0 16px; border: 1px solid var(--lc-outline); border-radius: 8px; background: transparent; color: var(--lc-text); font: 500 13px/20px var(--lc-font-display); cursor: pointer; }
-.as-chip:hover { background: var(--lc-hover); }
 
 .as-notice { flex: none; padding: 16px; border-radius: 16px; background: var(--lc-surface-high); color: var(--lc-text-muted); }
 .as-notice p { margin: 0; }
 .as-notice__title { margin-bottom: 4px !important; color: var(--lc-text); font: 500 16px/24px var(--lc-font-display); }
 .as-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
-.as-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 4px 8px; overscroll-behavior: contain; }
+.as-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 8px 4px; overscroll-behavior: contain; }
 .as-msg { max-width: 100%; overflow-wrap: anywhere; font: 400 14px/22px var(--lc-font); }
 .as-msg--user { align-self: flex-end; max-width: 85%; padding: 10px 16px; border-radius: 18px 18px 4px 18px; background: var(--lc-surface-highest); color: var(--lc-text); white-space: pre-wrap; }
 .as-msg--assistant { align-self: stretch; padding: 2px 4px; color: var(--lc-text); }
@@ -54,11 +70,17 @@
 .as-error { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 16px; border-radius: 12px; background: rgba(242, 139, 130, .12); color: #f2b8b5; }
 .as-error p { margin: 0; }
 
-.as-composer { display: flex; align-items: flex-end; gap: 4px; flex: none; padding: 4px 4px 4px 16px; border-radius: 28px; background: var(--lc-surface-high); }
-.as-composer:focus-within { box-shadow: inset 0 0 0 1px var(--lc-outline); }
-.as-composer textarea { flex: 1; min-height: 24px; max-height: 160px; margin: 12px 0; padding: 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--lc-text); font: 400 14px/20px var(--lc-font); }
+/* Message box like Meet's chat: outlined pill, transparent, plain send icon. */
+.as-composer { display: flex; align-items: flex-end; gap: 0; flex: none; margin: 0 -1px; padding: 0 0 0 16px; border: 1px solid var(--lc-line); border-radius: 25px; background: transparent; } /* Meet: 50 px pill, 1 px #444746 */
+.as-composer:focus-within { border-color: var(--lc-text-muted); }
+.as-composer textarea { flex: 1; min-height: 24px; max-height: 160px; margin: 12px 0; padding: 0; border: 0; outline: 0; resize: none; overflow-y: hidden; background: transparent; color: var(--lc-text); font: 400 14px/24px var(--lc-font); caret-color: var(--lc-accent); }
 .as-composer textarea::placeholder { color: var(--lc-text-muted); }
-.as-send:not(:disabled) { background: var(--lc-accent); color: var(--lc-on-accent); }
-.as-send:not(:disabled):hover { background: #b5d0fb; }
+.as-send.lc-icon-btn { width: 48px; height: 48px; margin: 0; color: var(--lc-text); } /* Meet: 24 px icon in a 48 px button */
+.as-send:disabled { opacity: .38; cursor: default; }
+.as-send:not(:disabled) { color: var(--lc-accent); }
 
 @media (prefers-reduced-motion: reduce) { .as-typing i { animation: none; } }
+/* Model chip inside the message box (opens the model/account menu). */
+.as-model-chip { display: inline-flex; align-items: center; flex: none; gap: 0; height: 32px; margin: 8px 0; padding: 0 2px 0 10px; border: 0; border-radius: 16px; background: transparent; color: var(--lc-text-muted); font: 500 12px/16px var(--lc-font-display); cursor: pointer; max-width: 120px; }
+.as-model-chip > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-model-chip:hover, .as-model-chip[aria-expanded="true"] { background: var(--lc-hover); color: var(--lc-text); }

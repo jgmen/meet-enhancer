@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Icon } from '../canvas/icons'
 import { Popover } from '../canvas/Popover'
 import { Markdown } from './Markdown'
+import illustration from './empty-illustration.svg?raw'
 import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, streamAnswer, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
 
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
@@ -17,7 +18,10 @@ const store = {
 }
 const openTab = (url: string) => { if (chromeApi?.tabs) void chromeApi.tabs.create({ url }); else window.open(url, '_blank', 'noopener') }
 
-const SUGGESTIONS = ['Explain this concept with a simple example', 'Write 3 quick quiz questions about it', 'Summarize the key points in a list']
+// Meet's four-point sparkle (as in its AI features), drawn in the accent color.
+const Sparkle = () => (
+  <svg className="as-info__icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3c.9 5.3 2.5 6.9 7.8 7.8-5.3.9-6.9 2.5-7.8 7.8-.9-5.3-2.5-6.9-7.8-7.8C7.5 9.9 9.1 8.3 10 3zm8.5-1.5c.4 2.1 1 2.7 3.1 3.1-2.1.4-2.7 1-3.1 3.1-.4-2.1-1-2.7-3.1-3.1 2.1-.4 2.7-1 3.1-3.1z"/></svg>
+)
 const AUTH_ERRORS: Record<string, string> = {
   declined: 'Sign-in was cancelled.',
   failed: 'Sign-in didn’t finish. Try again.',
@@ -34,6 +38,8 @@ export function Assistant({ meeting }: { meeting: string }) {
   const [error, setError] = useState<ChatError | null>(null)
   const [menu, setMenu] = useState(false)
   const [welcome, setWelcome] = useState(false)
+  // Cards Meet's chat shows above its conversation (content.js): 2 for a host. We mirror its layout.
+  const [meetCards, setMeetCards] = useState<number | null>(null)
   const abort = useRef<AbortController | null>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -58,31 +64,37 @@ export function Assistant({ meeting }: { meeting: string }) {
   }, [auth?.signedIn])
   useEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight }, [turns, busy, error])
   useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => { if (e.source === window.parent && e.data?.type === 'meet-chat-cards') setMeetCards(e.data.cards ?? null) }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
 
   if (!auth) return null
 
   if (!auth.signedIn) {
     return (
       <div className="lc-root as-root">
-        <div className="as-launch">
-          <span className="as-empty__icon"><Icon name="chatgpt" size={28} /></span>
+        <div className="as-launch as-launch--signin">
+          <span className="as-empty__icon as-empty__icon--large"><Icon name="chatgpt" size={38} /></span>
           <p className="as-empty__title">Your AI assistant</p>
-          <p className="as-empty__text">Use your ChatGPT plan right here in the meeting. Only you see this chat; nothing is shared with the meeting.</p>
+          <p className="as-empty__text">Use ChatGPT directly in your meeting. Only you can see this conversation.</p>
           {auth.error && AUTH_ERRORS[auth.error] && <p className="as-field__error" role="alert">{AUTH_ERRORS[auth.error]}</p>}
           {auth.pending
             ? <p className="as-empty__text" role="status">Finish signing in in the ChatGPT tab…</p>
             : null}
-          <button type="button" className="lc-btn lc-btn--primary" onClick={() => { void dismissAuthError(); void signIn().then(() => void refresh()) }}>
-            <Icon name="chatgpt" size={18} />
+          <button type="button" className="lc-btn lc-btn--primary as-signin" onClick={() => { void dismissAuthError(); void signIn().then(() => void refresh()) }}>
+            <Icon name="chatgpt" size={22} />
             {auth.pending ? 'Open sign-in again' : 'Continue with ChatGPT'}
           </button>
-          <p className="as-note">Requires ChatGPT Plus or Pro. Requests count toward your plan’s usage, not an API key.</p>
+          <p className="as-note">Requires ChatGPT Plus or Pro.</p>
         </div>
       </div>
     )
   }
 
   const current = models.find((m) => m.slug === model)
+  const topCard = meetCards === 2
 
   async function run(base: ChatTurn[]) {
     if (!model) return
@@ -125,31 +137,6 @@ export function Assistant({ meeting }: { meeting: string }) {
 
   return (
     <div className="lc-root as-root">
-      <div className="as-bar">
-        <button ref={menuRef} type="button" className="lc-select as-provider" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-          <Icon name="chatgpt" size={18} />
-          <span>ChatGPT</span>
-          {current && <span className="as-model">{current.name}</span>}
-          <Icon name="arrowDropDown" size={20} />
-        </button>
-        <Popover anchorRef={menuRef} open={menu} onClose={() => setMenu(false)} role="menu" ariaLabel="Assistant" className="lc-menu" placement="bottom-start">
-          {auth.profile?.email && <p className="as-menu-account">{auth.profile.name || auth.profile.email}<span>{auth.profile.email}</span></p>}
-          {models.map((m) => (
-            <button key={m.slug} type="button" role="menuitemradio" aria-checked={m.slug === model} className="lc-menu__item"
-              onClick={choose(() => { setModel(m.slug); store.set('assistantModel', m.slug) })}>
-              {m.name}
-            </button>
-          ))}
-          <button type="button" role="menuitem" className="lc-menu__item" onClick={choose(() => openTab(USAGE_URL))}>Manage usage</button>
-          <button type="button" role="menuitem" className="lc-menu__item" onClick={choose(() => { abort.current?.abort(); void signOut().then(() => void refresh()) })}>Sign out</button>
-        </Popover>
-        <div className="as-bar__spacer" />
-        <button type="button" className="lc-icon-btn" aria-label="New chat" title="New chat" disabled={busy || !turns.length}
-          onClick={() => { setTurns([]); setError(null); store.set(chatKey, []); inputRef.current?.focus() }}>
-          <Icon name="add" />
-        </button>
-      </div>
-
       {welcome && (
         <div className="as-notice" role="dialog" aria-label="You're using your ChatGPT plan">
           <p className="as-notice__title">You’re using your ChatGPT plan</p>
@@ -161,16 +148,36 @@ export function Assistant({ meeting }: { meeting: string }) {
         </div>
       )}
 
+      {topCard && (
+        // Where Meet's chat has its host switch card: same size and place, with the model and New chat.
+        <div className="as-card as-bar">
+          <button ref={menuRef} type="button" className="lc-select as-provider" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+            <Icon name="chatgpt" size={18} />
+            <span>ChatGPT</span>
+            {current && <span className="as-model">{current.name}</span>}
+            <Icon name="arrowDropDown" size={20} />
+          </button>
+          <div className="as-bar__spacer" />
+          <button type="button" className="lc-icon-btn" aria-label="New chat" disabled={busy || !turns.length}
+            onClick={() => { setTurns([]); setError(null); store.set(chatKey, []); inputRef.current?.focus() }}>
+            <Icon name="add" />
+          </button>
+        </div>
+      )}
+      {!turns.length && !busy && (
+        <div className={`as-card as-info${topCard ? ' as-info--second' : ''}`}>
+          <p className="as-info__title"><Sparkle />Only you see this conversation</p>
+          <p>Use ChatGPT to take notes, summarize the meeting, answer questions and more. Messages aren’t shared with the other participants.</p>
+        </div>
+      )}
+
       <div className="as-list" ref={listRef} aria-live="polite"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>
         {!turns.length && !busy && (
-          <div className="as-launch">
-            <span className="as-empty__icon"><Icon name="chatgpt" size={28} /></span>
-            <p className="as-empty__title">Ask anything</p>
-            <p className="as-empty__text">Using your ChatGPT plan · <button type="button" className="as-link" onClick={() => openTab(USAGE_URL)}>Manage usage</button></p>
-            <div className="as-suggestions">
-              {SUGGESTIONS.map((s) => <button key={s} type="button" className="as-chip" onClick={() => { setDraft(s); inputRef.current?.focus() }}>{s}</button>)}
-            </div>
+          // Like Meet's chat (div.o57rq): fills the message area, art in a 208 px box, caption 32 px below.
+          <div className="as-empty">
+            <span className="as-empty__art" dangerouslySetInnerHTML={{ __html: illustration }} />
+            <p>No AI conversations yet</p>
           </div>
         )}
         {turns.map((turn, i) => turn.role === 'user'
@@ -188,13 +195,31 @@ export function Assistant({ meeting }: { meeting: string }) {
       </div>
 
       <form className="as-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); send(draft) }}>
-        <textarea ref={inputRef} rows={1} value={draft} placeholder="Ask ChatGPT" aria-label="Message ChatGPT"
-          onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px` }}
+        <textarea ref={inputRef} rows={1} value={draft} placeholder={topCard ? 'Send a message to ChatGPT' : 'Message ChatGPT'} aria-label="Message ChatGPT"
+          onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; e.target.style.overflowY = e.target.scrollHeight > 160 ? 'auto' : 'hidden' }}
           onKeyDown={onKey} />
+        {/* Model and account menu: in the message box when Meet's chat shows a single card. */}
+        {!topCard && <button ref={menuRef} type="button" className="as-model-chip" aria-haspopup="menu" aria-expanded={menu} aria-label="ChatGPT model and account" onClick={() => setMenu((v) => !v)}>
+          <span>{current?.name ?? 'ChatGPT'}</span>
+          <Icon name="arrowDropDown" size={20} />
+        </button>}
         {busy
-          ? <button type="button" className="lc-icon-btn as-send" aria-label="Stop" title="Stop" onClick={() => abort.current?.abort()}><Icon name="stop" /></button>
-          : <button type="submit" className="lc-icon-btn as-send" aria-label="Send" title="Send" disabled={!draft.trim() || !model}><Icon name="send" /></button>}
+          ? <button type="button" className="lc-icon-btn as-send" aria-label="Stop" onClick={() => abort.current?.abort()}><Icon name="stop" size={24} /></button>
+          : <button type="submit" className="lc-icon-btn as-send" aria-label="Send" disabled={!draft.trim() || !model}><Icon name="send" size={24} /></button>}
       </form>
+        <Popover anchorRef={menuRef} open={menu} onClose={() => setMenu(false)} role="menu" ariaLabel="Assistant" className="lc-menu" placement={topCard ? 'bottom-start' : 'top-start'}>
+          {auth.profile?.email && <p className="as-menu-account">{auth.profile.name || auth.profile.email}<span>{auth.profile.email}</span></p>}
+          <button type="button" role="menuitem" className="lc-menu__item" disabled={busy || !turns.length}
+            onClick={choose(() => { setTurns([]); setError(null); store.set(chatKey, []); inputRef.current?.focus() })}>New chat</button>
+          {models.map((m) => (
+            <button key={m.slug} type="button" role="menuitemradio" aria-checked={m.slug === model} className="lc-menu__item"
+              onClick={choose(() => { setModel(m.slug); store.set('assistantModel', m.slug) })}>
+              {m.name}
+            </button>
+          ))}
+          <button type="button" role="menuitem" className="lc-menu__item" onClick={choose(() => openTab(USAGE_URL))}>Manage usage</button>
+          <button type="button" role="menuitem" className="lc-menu__item" onClick={choose(() => { abort.current?.abort(); void signOut().then(() => void refresh()) })}>Sign out</button>
+        </Popover>
     </div>
   )
 }

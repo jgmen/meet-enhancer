@@ -179,6 +179,14 @@
     for (const [key, name] of Object.entries(THEME_VARS)) { const v = s.getPropertyValue(`--gm3-sys-color-${name}`).trim(); if (!v) return null; out[key] = v; }
     return out;
   }
+  // How many cards Meet's chat shows above its conversation: 2 for a host ("Let participants send
+  // messages" switch + the continuous-chat card), 1 otherwise; null before the chat was ever opened.
+  // Meet keeps the panel in the page once opened, hidden, so this works with the chat closed.
+  function chatCards() {
+    const chat = panelContentOf(PANEL.chat);
+    if (!chat) return null;
+    return chat.querySelector('button[role="switch"]') ? 2 : 1;
+  }
   // Names shown in the popup's Meet compatibility.
   const NAMES = { stage: 'Video area', tiles: 'Video tiles', controls: 'Call controls bar', panelNav: 'Panel buttons bar', featureBar: 'Top-right buttons',
     rightShell: 'Right side panel', leftShell: 'Left side panel', people: 'People', chat: 'Chat', meetingDetails: 'Meeting details', meetingTools: 'Meeting tools',
@@ -198,5 +206,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, chatCards, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();
