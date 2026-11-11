@@ -23,7 +23,7 @@
   --lc-on-accent-container: #c2e7ff;
   --lc-shadow: 0 2px 6px 2px rgba(0, 0, 0, 0.15), 0 1px 2px rgba(0, 0, 0, 0.3);
   --lc-radius: 8px;
-  --lc-font: 'Google Sans Text', 'Google Sans', Roboto, Arial, sans-serif;
+  --lc-font: 'Google Sans', Roboto, Arial, sans-serif;
   --lc-font-display: 'Google Sans', Roboto, Arial, sans-serif;
   color-scheme: dark;
 }
@@ -36,11 +36,10 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 0 12px 12px;
+  padding: 0 16px 16px;
   background: var(--lc-bg);
   color: var(--lc-text);
   font: 400 14px/20px var(--lc-font);
-  letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
 }
 .lc-root--header { grid-template-rows: 40px minmax(0, 1fr); row-gap: 12px; }
@@ -93,7 +92,6 @@
   background: transparent;
   color: var(--lc-accent);
   font: 500 14px/20px var(--lc-font-display);
-  letter-spacing: 0.01em;
   cursor: pointer;
 }
 .lc-btn:hover:not(:disabled) { background: rgba(168, 199, 250, 0.08); }

@@ -1,5 +1,5 @@
 /* Assistant: Canvas tokens (canvas.css) and Meet's Material 3 dark look. */
-.as-root { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 0 12px 12px; }
+.as-root { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 0 16px 16px; }
 /* .lc-root button { color: inherit } would otherwise win over the primary button color. */
 .as-root .lc-btn--primary { color: var(--lc-on-accent); }
 .as-root .as-link { color: var(--lc-accent); }
@@ -18,7 +18,7 @@
 .as-empty__title { margin: 4px 0 0; font: 400 22px/28px var(--lc-font-display); color: var(--lc-text); }
 .as-empty__text { margin: 0 0 8px; max-width: 320px; color: var(--lc-text-muted); }
 .as-launch > .lc-btn { margin-top: 4px; }
-.as-note { margin: 4px 0 0; max-width: 320px; color: var(--lc-text-muted); font-size: 12px; line-height: 18px; }
+.as-note { margin: 4px 0 0; max-width: 320px; color: var(--lc-text-muted); font-size: 12px; line-height: 16px; }
 .as-link { padding: 0; border: 0; background: none; color: var(--lc-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .as-field__error { margin: 0; max-width: 320px; color: #f2b8b5; font-size: 13px; }
 
