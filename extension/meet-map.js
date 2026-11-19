@@ -23,6 +23,7 @@
     leave: 'button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]',
     main: 'main,[role="main"]',
     tile: `[${ATTR.tile}]`,
+    tileIdentity: '[data-participant-id],[data-tile-media-id]',
     region: '[role="region"]',
     nav: 'nav,[role="navigation"]',
     aside: 'aside',
@@ -39,6 +40,13 @@
   // Lookups shared by the extension (no visibility filter unless the name says so).
   const leave = () => [...document.querySelectorAll(SEL.leave)].find(visible) || null;
   const stage = () => [...document.querySelectorAll(SEL.main)].find((e) => e.querySelector(SEL.tile)) || null;
+  // A participant can have both camera and presentation tiles. Never deduplicate by name
+  // or participant alone; the media id distinguishes those two surfaces.
+  function tileMediaKey(tile) {
+    const owner = tile.closest(SEL.tileIdentity) || tile.querySelector(SEL.tileIdentity);
+    const media = owner?.getAttribute('data-tile-media-id');
+    return media ? JSON.stringify([owner.getAttribute('data-participant-id'), media]) : null;
+  }
   const panelButtonOf = (id) => document.querySelector(SEL.panelButton(id));
   const panelContentOf = (id) => document.querySelector(SEL.panelContent(id));
   const panelIdOf = (e) => e?.getAttribute(ATTR.panelId) ?? null;
@@ -213,5 +221,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

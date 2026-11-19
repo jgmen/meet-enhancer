@@ -137,7 +137,7 @@
       if(!active||!current) return;
       const {plan,items}=current;
       offset=Math.max(0,Math.min(offset,plan.axis==='x'?plan.scrollWidth-plan.rail.width:plan.scrollHeight-plan.rail.height));
-      const css=[],pendingMoves=[];
+      const css=[`[data-meet-support-duplicate="${scope}"]{display:none!important}`],pendingMoves=[];
       const railStyles={position:'fixed',left:`${plan.rail.x}px`,top:`${plan.rail.y}px`,width:`${plan.rail.width}px`,height:`${plan.rail.height}px`,zIndex:'2147482800',borderRadius:'12px',background:'#202124',outlineOffset:'-3px'};
       for(const [name,value] of Object.entries(railStyles))if(railStyleValues.get(name)!==value){rail.style[name]=value;railStyleValues.set(name,value);}
       rail.setAttribute('aria-description',plan.axis==='x'?'Thumbnails below the stage. Use the wheel or the horizontal arrow keys to scroll.':'Thumbnails beside the stage. Use the wheel or the vertical arrow keys to scroll.');
@@ -168,10 +168,28 @@
       const roots=[...document.querySelectorAll(SEL.main)].filter(e=>e.getBoundingClientRect().width>220&&e.getBoundingClientRect().height>180&&e.querySelector(SEL.tile)&&!e.querySelector(SEL.leave));
       const main=roots.sort((a,b)=>{const x=box(a),y=box(b);return y.width*y.height-x.width*x.height;})[0];
       if(!main) { release({animate:false}); return null; }
-      const candidates=[...main.querySelectorAll(SEL.tile)].filter(e=>!e.parentElement?.closest(SEL.tile)).filter(e=>{
-        const r=box(e);
-        return !e.closest('[aria-hidden="true"]')&&(records.has(e)||(r.width>=48&&r.height>=40&&getComputedStyle(e).visibility!=='hidden'));
-      });
+      // Read native eligibility without our fixed sizes, forced visibility or duplicate
+      // suppression. Otherwise a tile Meet retires stays eligible through records.has(),
+      // and a hidden replacement can be promoted into an extra thumbnail.
+      let nativeTiles;
+      sheet.disabled=true;
+      try {
+        nativeTiles=[...main.querySelectorAll(SEL.tile)].filter(e=>!e.parentElement?.closest(SEL.tile)).filter(e=>{
+          const r=box(e);
+          return !e.closest('[aria-hidden="true"]')&&r.width>=48&&r.height>=40&&getComputedStyle(e).visibility!=='hidden';
+        });
+      } finally { sheet.disabled=false; }
+      const candidates=[],duplicates=[],media=new Set(),tracks=new Set();
+      for(const tile of nativeTiles) {
+        const key=MeetMap.tileMediaKey(tile);
+        // Separate MediaStream objects can still carry the same camera track.
+        const ids=[...tile.querySelectorAll('video')].flatMap(video=>
+          [...(video.srcObject?.getVideoTracks?.()||[])].filter(track=>track.readyState!=='ended').map(track=>track.id));
+        if((key&&media.has(key))||ids.some(id=>tracks.has(id)))duplicates.push(tile);
+        else candidates.push(tile);
+        if(key)media.add(key);
+        for(const id of ids)tracks.add(id);
+      }
       if(!candidates.length) { release({animate:false}); return null; }
       const resuming=new Map([...exits.keys()].map(root=>[root,box(root)]));
       if(!active) {cancelExits();generation++;motion=nativeMotion(main);}
@@ -183,14 +201,14 @@
       if(previous&&previous.axis===plan.axis&&previous.tiles.length===plan.tiles.length&&closeRect(previous.panel,plan.panel)&&closeRect(previous.rail,plan.rail)&&previous.tiles.every((r,i)=>closeRect(r,plan.tiles[i])))plan=previous;
       if(plan.hidden) { release(); return null; }
       // Refresh topology when Meet mounts/unmounts a tile; do not move its DOM nodes.
-      const same=candidates.length===records.size&&candidates.every(e=>records.has(e)&&records.get(e).root.isConnected&&records.get(e).root.contains(e)&&main.contains(records.get(e).root));
+      const same=duplicates.length===(current?.duplicates.length||0)&&duplicates.every(e=>current?.duplicates.includes(e))&&candidates.length===records.size&&candidates.every(e=>records.has(e)&&records.get(e).root.isConnected&&records.get(e).root.contains(e)&&main.contains(records.get(e).root));
       if(!same) {
         const starts=new Map([...records].map(([tile,r])=>[tile,box(r.root)])),previousOffset=offset;
         release({animate:false});offset=previousOffset;
         for(const [index,tile] of candidates.entries()) {
           let root=tile;
           for(let parent=root.parentElement;parent&&parent!==main;parent=parent.parentElement) {
-            if(candidates.some(other=>other!==tile&&parent.contains(other))) break;
+            if(nativeTiles.some(other=>other!==tile&&parent.contains(other))) break;
             root=parent;
           }
           const key=`${scope}-${index}`;
@@ -201,6 +219,7 @@
           for(let node=root.parentElement;node&&node!==main.parentElement;node=node.parentElement) mark(node,'data-meet-support-unclip',scope);
         }
       }
+      for(const tile of duplicates)mark(tile,'data-meet-support-duplicate',scope);
       // Native renderers may replace inner wrappers while retaining the tile/root.
       for(const tile of candidates) {
         rememberMedia(tile);
@@ -209,7 +228,7 @@
         for(const video of tile.querySelectorAll('video')) for(let node=video.parentElement;node&&node!==tile;node=node.parentElement) mark(node,'data-meet-support-fill',scope);
       }
       if(current&&current.plan.axis!==plan.axis)offset=0;
-      active=true; current={plan,items:candidates.map(e=>records.get(e))};
+      active=true; current={plan,items:candidates.map(e=>records.get(e)),duplicates};
       if(!sheet.isConnected) document.head.append(sheet);
       // Share the native main's stacking context so this backdrop never covers its tiles.
       if(rail.parentElement!==main) main.append(rail);
