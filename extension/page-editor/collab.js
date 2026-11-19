@@ -51,6 +51,7 @@
     } else if (m?.type === 'peer-left') {
       C.members.delete(m.peer); removeCursor(m.peer); changed();
     } else if (m?.type === 'message' && m.body && typeof m.body === 'object') {
+      PE.emit('collab-message', { from: m.from, body: m.body });
       receive(m.from, m.body);
     }
   }
@@ -168,6 +169,10 @@
     c.timer = setTimeout(() => { c.el.style.display = 'none'; }, 8000);
   }
   function removeCursor(id) { const c = cursors.get(id); if (c) { clearTimeout(c.timer); c.el.remove(); cursors.delete(id); } }
+
+  C.send = send;
+  C.showCursor = showCursor;
+  C.removeCursor = removeCursor;
 
   let lastCursor = 0;
   /** This person's pointer, in page coordinates, at most ~16 times a second. */

@@ -308,7 +308,7 @@
     els.reset = h('button', { class: 'btn', type: 'button', 'aria-label': 'Reset page', 'data-tip': 'Restore the original page', onclick: () => resetPage() }, icon('restart_alt'));
     els.collab = h('button', { class: 'btn menu', type: 'button', 'aria-label': 'Collaborate', 'data-tip': 'Edit together in your meeting', onclick: () => togglePopover('collab', els.collab) }, icon('group'));
     els.save = h('button', { class: 'btn menu', type: 'button', 'aria-label': 'Save and export', 'data-tip': 'Save and export', onclick: () => togglePopover('save', els.save) }, icon('download'));
-    els.close = h('button', { class: 'btn', type: 'button', 'aria-label': 'Close editor', 'data-tip': 'Close editor (edits stay)', 'data-key': 'Alt+Shift+E', onclick: () => U.close() }, icon('close'));
+    els.close = h('button', { class: 'btn', type: 'button', 'aria-label': 'Close editor', 'data-tip': 'Close editor (edits stay)', 'data-key': 'Alt+Shift+E', onclick: () => U.close({ reason: 'user' }) }, icon('close'));
     bar.append(els.undo, els.redo, h('div', { class: 'sep' }), els.clear, els.reset, els.collab, els.save, h('div', { class: 'sep' }), els.close);
     els.layer.append(bar);
     makeDraggable(handle, bar, (pos) => { try { void chrome.storage.local.set({ peToolbarPos: pos }); } catch {} });
@@ -359,7 +359,7 @@
     els.redo.disabled = !PE.canRedo();
     els.reset.disabled = !PE.hasPageChanges();
     els.collab.querySelector('.live')?.remove();
-    if (PE.collab?.session) els.collab.append(h('span', { class: 'live' }));
+    if (PE.collab?.session || PE.stream?.id) els.collab.append(h('span', { class: 'live' }));
   }
   U.updateToolbar = updateToolbar;
 
@@ -563,8 +563,16 @@
   U.guides = []; // [{ x } | { y }, from, to]
   U.drop = null; // { rect, vertical } | { inside: rect }
   U.draft = null; // element used by tools for a temporary preview
+  let looping = false;
+  U.kick = () => { if (S.open && !looping) { looping = true; requestAnimationFrame(frame); } };
   function frame() {
-    if (!S.open) return;
+    if (!S.open) { looping = false; return; }
+    if (S.tool === 'browse' && !S.sel.length && !U.spot?.active() && !S.editing) {
+      looping = false;
+      for (const list of [pool.boxes, pool.handles, pool.guides]) for (const el of list) el.style.display = 'none';
+      els.ctx?.remove(); els.ctx = null;
+      return;
+    }
     requestAnimationFrame(frame);
     pruneSelection();
     let bi = 0;
@@ -735,6 +743,8 @@
     if (S.tool !== name) prev?.deactivate?.();
     U.endEdit?.();
     S.tool = name;
+    // Picking a tool makes an auto-opened toolbar the person's own: the end of the call leaves it open.
+    if (name !== 'browse') S.auto = false;
     S.hover = null;
     U.guides = []; U.drop = null;
     const tool = PE.tools[name];
@@ -744,6 +754,7 @@
     if (!(name === 'select' || name === 'style')) { U.clearSelection(); U.closePanel?.(); }
     updateToolbar();
     renderCtx();
+    U.kick();
   };
 
   // ---------- Keyboard ----------
@@ -753,6 +764,8 @@
   };
   function onKey(e) {
     if (!S.open || U.dialogOpen) return;
+    // Interact mode: the keyboard belongs to the page (its shortcuts, its own undo).
+    if (S.tool === 'browse' && !S.editing) return;
     if (S.editing) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); U.endEdit(); }
       else e.stopPropagation(); // the page's own shortcuts stay out of the text being edited
@@ -782,8 +795,10 @@
   // ---------- Open / close ----------
   let topLayerTimer = 0;
   const seenTop = new WeakSet();
-  U.open = async ({ join } = {}) => {
+  /** auto: opened by itself during a Meet call (Interact mode, at the bottom, no greeting). */
+  U.open = async ({ join, auto = false } = {}) => {
     if (S.open) { if (join) PE.collab?.join(join); return; }
+    S.auto = auto;
     if (!host) { build(); wireHandles(); }
     try {
       const v = await chrome.storage.local.get(['peToolPrefs', 'peToolbarPos', 'peAutosave']);
@@ -794,11 +809,11 @@
     document.documentElement.append(host);
     try { host.showPopover(); } catch {}
     S.open = true;
-    placeToolbar(U.savedPos);
-    U.setTool(S.tool === 'browse' ? 'select' : S.tool);
+    placeToolbar(auto ? null : U.savedPos);
+    U.setTool(auto ? 'browse' : S.tool === 'browse' ? 'select' : S.tool);
     addEventListener('keydown', onKey, true);
     addEventListener('resize', onResize);
-    requestAnimationFrame(frame);
+    U.kick();
     // Dialogs and popovers the page opens later go above ours: bring the editor back on top.
     topLayerTimer = setInterval(() => {
       for (const el of document.querySelectorAll(':modal, :popover-open')) {
@@ -807,16 +822,19 @@
         try { host.hidePopover(); host.showPopover(); } catch {}
       }
     }, 800);
-    PE.collab?.connect();
+    // The meeting room is joined on demand (Collaborate menu, a live session), not by every auto-opened tab.
+    if (!auto) PE.collab?.connect();
     if (join) PE.collab?.join(join);
     const restored = await PE.restoreSaved();
     if (restored?.applied) U.toast(`${restored.applied} saved change${restored.applied > 1 ? 's' : ''} restored on this page.`, { action: 'Undo all', onAction: () => { while (PE.canUndo()) PE.undo(); } });
-    else if (!join) U.toast('Editing this page. Your changes stay in this browser only.', { ms: 3500 });
+    else if (!join && !auto) U.toast('Editing this page. Your changes stay in this browser only.', { ms: 3500 });
     updateToolbar();
     PE.emit('open');
   };
-  U.close = () => {
+  /** reason 'user': the person closed it, so the meeting does not open it again in this tab. */
+  U.close = ({ reason = 'api' } = {}) => {
     if (!S.open) return;
+    if (reason === 'user') { try { void chrome.runtime.sendMessage({ type: 'PE_DISMISSED' }).catch(() => {}); } catch {} }
     U.endEdit?.();
     PE.tools[S.tool]?.deactivate?.();
     closePopover();
@@ -836,6 +854,7 @@
 
   PE.on('change', () => { if (S.open) { updateToolbar(); pruneSelection(); renderCtx(); U.refreshPanel?.(); } });
   PE.on('collab', () => { if (S.open) { updateToolbar(); if (popover?.name === 'collab') U.refreshPopover(); } });
+  PE.on('stream', () => { if (S.open) { updateToolbar(); if (popover?.name === 'collab') U.refreshPopover(); } });
   PE.on('collab-ended', ({ name }) => U.toast(`${name || 'The host'} stopped sharing this page.`));
   PE.on('collab-synced', (r) => U.toast(r.missing ? `Joined. ${r.missing} change${r.missing > 1 ? 's' : ''} could not be applied on your copy of the page.` : 'Joined. You see the same edits as the meeting, live.'));
   PE.on('collab-dropped', () => U.toast('An image was too large to share live with the meeting (48 KB limit). It is saved on your device.'));
@@ -843,8 +862,9 @@
   // ---------- Messages from the extension (toolbar icon, shortcut, context menu) ----------
   chrome.runtime.onMessage.addListener((m, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
-    if (m?.type === 'PE_TOGGLE') { void (S.open ? (U.close(), null) : U.open()); respond({ open: !S.open }); }
-    else if (m?.type === 'PE_OPEN') { void U.open({ join: typeof m.join === 'string' ? m.join : undefined }); respond({ open: true }); }
+    if (m?.type === 'PE_TOGGLE') { const was = S.open; if (was) U.close({ reason: 'user' }); else void U.open(); respond({ open: !was }); }
+    else if (m?.type === 'PE_OPEN') { void U.open({ join: typeof m.join === 'string' ? m.join : undefined, auto: !!m.auto && !m.join }); respond({ open: true }); }
+    else if (m?.type === 'PE_CLOSE') { if (S.open && S.auto) U.close({ reason: m.reason || 'api' }); respond({ open: S.open }); }
     else if (m?.type === 'PE_STATUS') { respond({ open: S.open, changes: PE.history.index, key: PE.pageKey() }); }
   });
 })();

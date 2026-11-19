@@ -54,9 +54,38 @@
     const sessions = new Map(); // id -> { url, title, name, at }
     const dismissed = new Set();
     let unsubscribe = [];
+    // The page editor opens by itself on other pages during the call (background.js); this tab
+    // says when the call starts and ends. Without the permission for all sites, one card asks.
+    let inCall = null, offer = false, offerDismissed = false;
+    async function checkCall() {
+      let now = false;
+      try { now = !!MeetMap.leave(); } catch {}
+      if (now === inCall) return;
+      inCall = now;
+      const reply = await chrome.runtime.sendMessage({ type: 'PE_MEETING', inCall: now }).catch(() => null);
+      offer = now && !!reply?.needsPermission && !offerDismissed;
+      render();
+    }
+    const callTimer = setInterval(() => void checkCall(), 2000);
+    void checkCall();
+    const onHide = () => { try { void chrome.runtime.sendMessage({ type: 'PE_MEETING', inCall: false }).catch(() => {}); } catch {} };
+    addEventListener('pagehide', onHide);
 
     function render() {
       const cards = [];
+      if (offer) {
+        cards.push(el('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Page editor during the call' },
+          el('div', { class: 'icon', 'aria-hidden': 'true' }, icon()),
+          el('div', {},
+            el('p', { class: 'title' }, 'Page editor on your other tabs'),
+            el('p', { class: 'text', style: 'white-space:normal' }, 'During the call, the editor toolbar opens at the bottom of every page you visit. Chrome asks you to allow it on all sites, once.')),
+          el('div', { class: 'actions' },
+            el('button', { type: 'button', onclick: () => { offer = false; offerDismissed = true; render(); } }, 'Not now'),
+            el('button', { type: 'button', class: 'primary', onclick: () => {
+              offer = false; offerDismissed = true; render();
+              void chrome.runtime.sendMessage({ type: 'PE_ASK_ALL_SITES' }).catch(() => {});
+            } }, 'Allow'))));
+      }
       for (const [id, s] of sessions) {
         if (dismissed.has(id)) continue;
         let site = '';
@@ -97,7 +126,7 @@
     }
     const offConnection = MeetRoom.onConnection(attach);
     attach(MeetRoom.current()?.connection ?? null);
-    return { stop() { offConnection(); attach(null); host.remove(); } };
+    return { stop() { clearInterval(callTimer); removeEventListener('pagehide', onHide); onHide(); offConnection(); attach(null); host.remove(); } };
   }
 
   globalThis.MeetPageEditShare = { start };

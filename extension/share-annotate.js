@@ -1,0 +1,448 @@
+/* Annotate and edit through the screen share (viewer side). When someone in the room presents a
+   tab that has the Page Editor on with "Allow on my shared tab" (page-editor/stream.js), a
+   toolbar appears over that presentation in Meet: laser, pen, highlighter, arrow, rectangle,
+   text and eraser, and, when they allow it, selecting and editing the page itself. Everything is
+   applied by the presenter's extension on the real page, so all the call sees it in the video.
+
+   The presentation video is the visible <video> whose shape matches the presenter's tab
+   (announced width/height): that also confirms the shared tab is the one with the editor.
+   Points are sent as fractions (0..1) of the video picture. While a stroke travels, a local
+   copy is shown and fades once it is in the video. Built without HTML parsing (Trusted Types). */
+(() => {
+  'use strict';
+  const COLORS = ['#ea4335', '#fbbc04', '#34a853', '#4285f4', '#a142f4', '#ffffff', '#202124'];
+  const HL = '#fde293';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICONS = () => globalThis.PageEditorIcons || {};
+
+  const CSS = `
+    :host { all: initial; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .root { pointer-events: none; font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; color: #e3e3e3; --ease: cubic-bezier(.2,0,0,1); }
+    svg { fill: currentColor; flex: none; }
+    .layer { position: fixed; pointer-events: none; overflow: hidden; }
+    .layer.active { pointer-events: auto; }
+    .layer svg.draw { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+    .layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .fade { transition: opacity 600ms ease; }
+    .sel { position: absolute; border: 2px solid #1a73e8; border-radius: 4px; box-shadow: 0 0 0 3px rgba(26,115,232,.2); pointer-events: none; }
+    .sel.drag { border-style: dashed; }
+    .textin { position: absolute; min-width: 160px; padding: 2px 4px; border: 1.5px dashed #a8c7fa; border-radius: 4px; background: rgba(32,33,36,.6); color: #fff; font: 400 18px/1.3 "Google Sans",Roboto,Arial,sans-serif; outline: none; pointer-events: auto; }
+    .bar, .ctx, .pop, .dialog { position: fixed; pointer-events: auto; background: #1e1f20; box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); }
+    .bar { display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 20px; animation: in 220ms var(--ease); }
+    .ctx { display: flex; align-items: center; padding: 4px; border-radius: 14px; animation: in 140ms var(--ease); }
+    .pill { all: unset; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: #1e1f20; color: #e3e3e3; cursor: pointer;
+      font: 500 14px/40px "Google Sans",Roboto,Arial,sans-serif; box-shadow: 0 2px 6px 2px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.3); position: fixed; pointer-events: auto; animation: in 220ms var(--ease); }
+    .pill:hover { background: #2d2e31; }
+    .pill svg { width: 20px; height: 20px; color: #a8c7fa; }
+    .btn { all: unset; position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; color: #e3e3e3; cursor: pointer; transition: background-color 150ms var(--ease), border-radius 250ms var(--ease); }
+    .ctx .btn { width: 34px; height: 34px; border-radius: 10px; }
+    .btn svg { width: 22px; height: 22px; }
+    .ctx .btn svg { width: 20px; height: 20px; }
+    .btn:hover { background: rgba(227,227,227,.08); }
+    .btn:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: #a8c7fa; color: #062e6f; border-radius: 12px; }
+    .btn .dot { position: absolute; left: 50%; bottom: 4px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--c); }
+    .btn[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 4px; background: #e3e3e3; color: #1f1f1f;
+      font: 500 12px/16px "Google Sans",Roboto,Arial,sans-serif; white-space: nowrap; pointer-events: none; }
+    .sep { width: 1px; height: 22px; margin: 0 4px; background: #444746; }
+    .label { padding: 0 10px 0 8px; color: #c4c7c5; font: 500 12px/34px "Google Sans Mono","Roboto Mono",monospace; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who { padding: 0 8px; color: #c4c7c5; font-size: 12px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+    .pop { display: flex; gap: 8px; padding: 12px; border-radius: 12px; animation: in 160ms var(--ease); }
+    .sw { all: unset; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+    .sw:hover { transform: scale(1.08); }
+    .dialog { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 20px; border-radius: 24px; background: #2d2e31; }
+    .dialog h2 { margin: 0 0 6px; font: 400 20px/28px "Google Sans",Roboto,Arial,sans-serif; }
+    .dialog p { margin: 0 0 12px; color: #c4c7c5; font-size: 13px; }
+    .dialog textarea { width: 100%; min-height: 140px; padding: 10px; border: 1px solid #8e918f; border-radius: 8px; background: transparent; color: #e3e3e3; font: 400 14px/20px "Google Sans Text",Roboto,Arial,sans-serif; resize: vertical; outline: none; }
+    .dialog textarea:focus { border-color: #a8c7fa; box-shadow: inset 0 0 0 1px #a8c7fa; }
+    .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .tbtn, .fbtn { all: unset; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; cursor: pointer; color: #a8c7fa; }
+    .tbtn:hover { background: rgba(168,199,250,.08); }
+    .fbtn { background: #a8c7fa; color: #062e6f; }
+    @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  `;
+
+  function h(tag, props = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style') el.style.cssText = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+    return el;
+  }
+  function icon(name) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 -960 960 960');
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', ICONS()[name] || '');
+    svg.append(p);
+    return svg;
+  }
+  const svgEl = (tag, attrs) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+
+  function start() {
+    const host = h('div', { id: 'meet-enhancer-share-annotate', style: 'position:fixed;inset:0;z-index:2147483000;pointer-events:none;color-scheme:dark' });
+    const shadow = host.attachShadow({ mode: 'open' });
+    const style = document.createElement('style'); style.textContent = CSS;
+    const root = h('div', { class: 'root' });
+    shadow.append(style, root);
+    const layer = h('div', { class: 'layer' });
+    const draw = svgEl('svg', { class: 'draw' });
+    const laser = h('canvas', {});
+    layer.append(laser, draw);
+    root.append(layer);
+
+    const streams = new Map(); // s -> { from, w, h, edits, name, title, at }
+    const S = { open: false, tool: 'off', color: COLORS[0], stream: null, view: null, sel: null, drag: null, name: '' };
+    let connection = null, unsubscribe = [], raf = 0, bar = null, pill = null, ctx = null, pop = null, dialog = null;
+    void chrome.storage.local.get('meetAccountName').then((v) => { S.name = String(v.meetAccountName || '').slice(0, 40); }).catch(() => {});
+
+    const send = (body) => {
+      const st = S.stream;
+      if (!st || connection?.status !== 'open') return;
+      try { connection.send({ ch: 'page-edit', body: { ...body, s: st.id, name: S.name } }, { to: st.from }); } catch {}
+    };
+
+    // ---------- Finding the presentation picture ----------
+    function findView(st) {
+      const want = st.w / st.h;
+      let best = null;
+      for (const video of document.querySelectorAll('video')) {
+        if (!video.videoWidth || !video.videoHeight || host.contains(video)) continue;
+        const ratio = video.videoWidth / video.videoHeight;
+        if (Math.abs(ratio / want - 1) > 0.04) continue;
+        const r = video.getBoundingClientRect();
+        if (r.width < 120 || r.height < 80 || r.bottom < 0 || r.top > innerHeight || getComputedStyle(video).visibility === 'hidden') continue;
+        const fit = getComputedStyle(video).objectFit;
+        let cw = r.width, ch = r.height;
+        if (fit === 'contain' || fit === 'cover' || fit === 'scale-down') {
+          const s = (fit === 'cover' ? Math.max : Math.min)(r.width / video.videoWidth, r.height / video.videoHeight);
+          cw = video.videoWidth * s; ch = video.videoHeight * s;
+        }
+        const content = new DOMRect(r.left + (r.width - cw) / 2, r.top + (r.height - ch) / 2, cw, ch);
+        const area = r.width * r.height;
+        if (!best || area > best.area) best = { video, box: r, content, area };
+      }
+      return best;
+    }
+
+    // ---------- Layout every frame while someone shares ----------
+    function frame() {
+      raf = 0;
+      const now = Date.now();
+      for (const [id, st] of streams) if (now - st.at > 14000) streams.delete(id);
+      const st = [...streams.values()].sort((a, b) => b.at - a.at).find((s) => findView(s)) || null;
+      if (st?.id !== S.stream?.id) { S.sel = null; S.drag = null; if (!st) setTool('off'); }
+      S.stream = st;
+      S.view = st ? findView(st) : null;
+      if (!S.view) { hideAll(); if (streams.size) raf = requestAnimationFrame(frame); return; }
+      if (!host.isConnected) (document.body || document.documentElement).append(host);
+      const { box, content } = S.view;
+      layer.style.left = `${content.left}px`; layer.style.top = `${content.top}px`;
+      layer.style.width = `${content.width}px`; layer.style.height = `${content.height}px`;
+      // Only the part of the picture inside its tile.
+      layer.style.clipPath = `inset(${Math.max(0, box.top - content.top)}px ${Math.max(0, content.right - box.right)}px ${Math.max(0, content.bottom - box.bottom)}px ${Math.max(0, box.left - content.left)}px)`;
+      layer.style.display = '';
+      renderChrome();
+      renderSel();
+      raf = requestAnimationFrame(frame);
+    }
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(frame); };
+    function hideAll() {
+      layer.style.display = 'none';
+      bar?.remove(); bar = null; pill?.remove(); pill = null; ctx?.remove(); ctx = null; pop?.remove(); pop = null;
+      if (!streams.size) host.remove();
+    }
+
+    // ---------- Toolbar ----------
+    const TOOLS = [['off', 'arrow_selector_tool', 'Stop annotating'], ['laser', 'near_me', 'Laser pointer'], ['pen', 'stylus', 'Pen'], ['hl', 'ink_highlighter', 'Highlighter'],
+      ['arrow', 'arrow_right_alt', 'Arrow'], ['rect', 'rectangle', 'Rectangle'], ['text', 'title', 'Text'], ['eraser', 'ink_eraser', 'Eraser']];
+    /** Where the toolbar goes: in the gap under the presentation (above Meet's controls) when it
+        fits, so it never covers the picture; otherwise at the top edge of the picture. */
+    function chromeTop(height) {
+      const { box } = S.view;
+      let floor = innerHeight - 8;
+      try { const controls = MeetMap.REGIONS.controls(); if (controls) floor = Math.min(floor, controls.getBoundingClientRect().top - 8); } catch {}
+      const below = Math.min(box.bottom, innerHeight) + 10;
+      if (below + height <= floor) return below;
+      return Math.max(8, box.top + 12);
+    }
+    function renderChrome() {
+      const { box } = S.view;
+      if (!S.open) {
+        bar?.remove(); bar = null; pop?.remove(); pop = null;
+        if (!pill) {
+          pill = h('button', { class: 'pill', type: 'button', onclick: () => { S.open = true; setTool('pen'); } }, icon('edit_note'), `Annotate ${S.stream.name ? `${S.stream.name}’s` : 'the'} tab`);
+          root.append(pill);
+        }
+        pill.style.left = `${Math.round(box.left + box.width / 2 - pill.offsetWidth / 2)}px`;
+        pill.style.top = `${Math.round(chromeTop(pill.offsetHeight))}px`;
+        return;
+      }
+      pill?.remove(); pill = null;
+      if (!bar || bar.dataset.edits !== String(!!S.stream.edits)) {
+        bar?.remove();
+        bar = h('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Annotate the presentation', 'data-edits': String(!!S.stream.edits) });
+        bar.append(h('span', { class: 'who', title: S.stream.title || '' }, S.stream.name || 'Shared tab'), h('div', { class: 'sep' }));
+        for (const [name, ic, label] of TOOLS) {
+          const b = h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-tip': label, 'data-tool': name, onclick: () => setTool(name) }, icon(ic));
+          if (name === 'pen') b.append(h('span', { class: 'dot', style: `--c:${S.color}` }));
+          bar.append(b);
+        }
+        if (S.stream.edits) bar.append(h('div', { class: 'sep' }), h('button', { class: 'btn', type: 'button', 'aria-label': 'Select on the page', 'data-tip': 'Select and edit the page', 'data-tool': 'select', onclick: () => setTool('select') }, icon('frame_inspect')));
+        const colorBtn = h('button', { class: 'btn', type: 'button', 'aria-label': 'Color', 'data-tip': 'Color', onclick: () => colors(colorBtn, (c) => { S.color = c; bar?.querySelector('.dot')?.style.setProperty('--c', c); }) }, icon('palette'));
+        bar.append(h('div', { class: 'sep' }), colorBtn,
+          h('button', { class: 'btn', type: 'button', 'aria-label': 'Undo', 'data-tip': 'Undo my last change', onclick: () => send({ t: 's-act', a: 'undo' }) }, icon('undo')),
+          h('button', { class: 'btn', type: 'button', 'aria-label': 'Clear my annotations', 'data-tip': 'Clear my annotations', onclick: () => send({ t: 's-clear' }) }, icon('delete_sweep')),
+          h('div', { class: 'sep' }),
+          h('button', { class: 'btn', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', onclick: () => { setTool('off'); S.open = false; } }, icon('close')));
+        root.append(bar);
+      }
+      for (const b of bar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === S.tool));
+      bar.style.left = `${Math.round(Math.max(8, Math.min(box.left + box.width / 2 - bar.offsetWidth / 2, innerWidth - bar.offsetWidth - 8)))}px`;
+      bar.style.top = `${Math.round(chromeTop(bar.offsetHeight))}px`;
+    }
+    function colors(anchor, pick, list = COLORS) {
+      pop?.remove();
+      pop = h('div', { class: 'pop', role: 'menu' });
+      for (const c of list) pop.append(h('button', { class: 'sw', type: 'button', 'aria-label': c, style: `background:${c}`, onclick: () => { pick(c); pop.remove(); pop = null; } }));
+      root.append(pop);
+      const r = anchor.getBoundingClientRect();
+      pop.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`;
+      pop.style.top = `${r.top - pop.offsetHeight - 10 < 8 ? r.bottom + 10 : r.top - pop.offsetHeight - 10}px`;
+    }
+    function setTool(name) {
+      S.tool = name;
+      layer.classList.toggle('active', name !== 'off');
+      layer.style.cursor = { laser: 'none', pen: 'crosshair', hl: 'crosshair', arrow: 'crosshair', rect: 'crosshair', text: 'text', eraser: 'cell', select: 'default' }[name] || '';
+      if (name !== 'select') { if (S.sel) send({ t: 's-act', a: 'deselect' }); S.sel = null; }
+      pop?.remove(); pop = null;
+      schedule();
+    }
+
+    // ---------- Pointer over the picture ----------
+    const norm = (e) => { const c = S.view.content; return [(e.clientX - c.left) / c.width, (e.clientY - c.top) / c.height]; };
+    const px = ([x, y]) => [x * S.view.content.width, y * S.view.content.height];
+    let stroke = null, lastPointer = 0, lastErase = 0;
+    const trail = [];
+    layer.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !S.view || S.tool === 'off') return;
+      e.preventDefault(); e.stopPropagation();
+      pop?.remove(); pop = null;
+      const p = norm(e);
+      if (S.tool === 'text') { textInput(p); return; }
+      if (S.tool === 'select') {
+        const r = S.sel?.rect;
+        if (r && p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h) { S.drag = { start: p, now: p }; layer.setPointerCapture(e.pointerId); return; }
+        send({ t: 's-pick', x: p[0], y: p[1] });
+        return;
+      }
+      layer.setPointerCapture(e.pointerId);
+      if (S.tool === 'eraser') { send({ t: 's-erase', x: p[0], y: p[1] }); stroke = { erase: true }; return; }
+      if (S.tool === 'laser') return;
+      stroke = { tool: S.tool, pts: [p], color: S.tool === 'hl' ? HL : S.color, el: null };
+      preview();
+    });
+    layer.addEventListener('pointermove', (e) => {
+      if (!S.view || S.tool === 'off') return;
+      const p = norm(e);
+      const t = performance.now();
+      if (S.tool === 'laser') {
+        const [x, y] = px(p);
+        trail.push({ x, y, t });
+        drawLaser();
+        if (t - lastPointer > 40) { lastPointer = t; send({ t: 's-pointer', x: p[0], y: p[1], laser: true }); }
+        return;
+      }
+      if (t - lastPointer > 120) { lastPointer = t; send({ t: 's-pointer', x: p[0], y: p[1] }); }
+      if (S.drag) { S.drag.now = p; renderSel(); return; }
+      if (!stroke) return;
+      if (stroke.erase) { if (t - lastErase > 50) { lastErase = t; send({ t: 's-erase', x: p[0], y: p[1] }); } return; }
+      if (stroke.tool === 'pen' || stroke.tool === 'hl') { for (const ev of e.getCoalescedEvents?.() || [e]) stroke.pts.push(norm(ev)); }
+      else stroke.pts = [stroke.pts[0], p];
+      preview();
+    });
+    const end = (e) => {
+      if (S.drag) {
+        const d = S.drag; S.drag = null;
+        const dx = d.now[0] - d.start[0], dy = d.now[1] - d.start[1];
+        if (Math.abs(dx) + Math.abs(dy) > 0.003) send({ t: 's-act', a: 'move', dx, dy });
+        renderSel();
+        return;
+      }
+      if (!stroke) return;
+      const s = stroke; stroke = null;
+      if (s.erase) return;
+      const item = toItem(s);
+      if (item) send({ t: 's-annot', id: Math.random().toString(36).slice(2, 10), a: item });
+      // The presenter's page draws it into the video; the local copy fades once it is there.
+      const el = s.el;
+      if (el) { setTimeout(() => { el.classList.add('fade'); el.style.opacity = '0'; setTimeout(() => el.remove(), 700); }, 1400); }
+    };
+    layer.addEventListener('pointerup', end);
+    layer.addEventListener('pointercancel', end);
+    layer.addEventListener('wheel', () => {}, { passive: true });
+
+    function preview() {
+      const s = stroke;
+      if (!s.el) { s.el = svgEl('g', {}); draw.append(s.el); }
+      s.el.replaceChildren();
+      const pts = s.pts.map(px);
+      const presenterPx = S.view.content.width / S.stream.w; // one presenter pixel, on this screen
+      const sw = (s.tool === 'hl' ? 18 : 4) * presenterPx;
+      const common = { stroke: s.color, 'stroke-width': sw, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none', opacity: s.tool === 'hl' ? 0.4 : 1 };
+      if (s.tool === 'pen' || s.tool === 'hl') s.el.append(svgEl('path', { d: pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ') + (pts.length === 1 ? ' l0.01 0' : ''), ...common }));
+      else if (s.tool === 'rect') { const [[x1, y1], [x2, y2] = [x1, y1]] = pts; s.el.append(svgEl('rect', { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), rx: 8 * presenterPx, ...common })); }
+      else if (s.tool === 'arrow') {
+        const [[x1, y1], [x2, y2] = [x1, y1]] = pts;
+        const a = Math.atan2(y2 - y1, x2 - x1), size = (6 + 4 * 2.4) * presenterPx;
+        s.el.append(svgEl('path', { d: `M${x1} ${y1} L${x2} ${y2} M${x2 + Math.cos(a + 2.67) * size} ${y2 + Math.sin(a + 2.67) * size} L${x2} ${y2} L${x2 + Math.cos(a - 2.67) * size} ${y2 + Math.sin(a - 2.67) * size}`, ...common }));
+      }
+    }
+    function toItem(s) {
+      const pts = s.pts;
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      for (const [x, y] of pts) { l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x); b = Math.max(b, y); }
+      const w = Math.max(0.001, r - l), hh = Math.max(0.001, b - t);
+      const width = (s.tool === 'hl' ? 18 : 4) / S.stream.w;
+      if ((s.tool === 'rect' || s.tool === 'arrow') && pts.length < 2) return null;
+      const item = { type: s.tool, x: l, y: t, w, h: hh, color: s.color, width };
+      if (s.tool === 'pen' || s.tool === 'hl' || s.tool === 'arrow') {
+        // Thin the points, keeping at most ~600 (the room limits message size).
+        const step = Math.max(1, Math.ceil(pts.length / 600));
+        const kept = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+        item.pts = kept.map(([x, y]) => [+((x - l) / w).toFixed(4), +((y - t) / hh).toFixed(4)]);
+      }
+      return item;
+    }
+    function textInput(p) {
+      const [x, y] = px(p);
+      const input = h('div', { class: 'textin', contenteditable: 'plaintext-only', style: `left:${x}px;top:${y - 14}px;color:${S.color}` });
+      layer.append(input);
+      setTimeout(() => input.focus(), 0);
+      const done = () => {
+        const text = input.innerText.trim();
+        input.remove();
+        if (!text) return;
+        const size = 22 / S.stream.w;
+        send({ t: 's-annot', id: Math.random().toString(36).slice(2, 10), a: { type: 'text', x: p[0], y: Math.max(0, p[1] - (14 / S.view.content.height)), w: 0.3, h: (22 * 1.4) / S.stream.h, color: S.color, size, text } });
+      };
+      input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); input.blur(); } if (e.key === 'Escape') { input.textContent = ''; input.blur(); } });
+      input.addEventListener('blur', done, { once: true });
+    }
+    let laserRaf = 0;
+    function drawLaser() {
+      if (laserRaf) return;
+      const tick = () => {
+        laserRaf = 0;
+        const dpr = devicePixelRatio || 1, W = layer.clientWidth, H = layer.clientHeight;
+        if (laser.width !== Math.round(W * dpr) || laser.height !== Math.round(H * dpr)) { laser.width = Math.round(W * dpr); laser.height = Math.round(H * dpr); }
+        const c = laser.getContext('2d');
+        c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+        const now = performance.now();
+        while (trail.length && now - trail[0].t > 450) trail.shift();
+        c.lineCap = 'round';
+        for (let i = 1; i < trail.length; i++) {
+          const life = 1 - (now - trail[i].t) / 450;
+          c.strokeStyle = `rgba(234,67,53,${0.85 * life})`; c.lineWidth = 2 + 5 * life;
+          c.beginPath(); c.moveTo(trail[i - 1].x, trail[i - 1].y); c.lineTo(trail[i].x, trail[i].y); c.stroke();
+        }
+        const last = trail.at(-1);
+        if (last) { c.shadowColor = 'rgba(234,67,53,.8)'; c.shadowBlur = 14; c.fillStyle = '#ea4335'; c.beginPath(); c.arc(last.x, last.y, 6, 0, 7); c.fill(); c.shadowBlur = 0; }
+        if (trail.length) laserRaf = requestAnimationFrame(tick);
+      };
+      laserRaf = requestAnimationFrame(tick);
+    }
+
+    // ---------- Remote selection (page edits) ----------
+    let selBox = null;
+    function renderSel() {
+      if (!S.sel || S.tool !== 'select' || !S.view) { selBox?.remove(); selBox = null; ctx?.remove(); ctx = null; return; }
+      const { content } = S.view;
+      let { x, y, w, h: hh } = S.sel.rect;
+      if (S.drag) { x += S.drag.now[0] - S.drag.start[0]; y += S.drag.now[1] - S.drag.start[1]; }
+      if (!selBox) { selBox = h('div', { class: 'sel' }); layer.append(selBox); }
+      selBox.classList.toggle('drag', !!S.drag);
+      selBox.style.left = `${x * content.width - 3}px`; selBox.style.top = `${y * content.height - 3}px`;
+      selBox.style.width = `${w * content.width + 6}px`; selBox.style.height = `${hh * content.height + 6}px`;
+      if (!ctx) {
+        const b = (ic, label, fn) => h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-tip': label, onclick: fn }, icon(ic));
+        const act = (a, extra = {}) => send({ t: 's-act', a, ...extra });
+        const colorBtn = b('format_color_fill', 'Text color', () => colors(colorBtn, (c) => act('style', { p: { color: c } })));
+        const bgBtn = b('palette', 'Background', () => colors(bgBtn, (c) => act('style', { p: { 'background-color': c } }), [...COLORS, '#fde293', '#c2e7ff', 'transparent']));
+        ctx = h('div', { class: 'ctx', role: 'toolbar', 'aria-label': 'Selection on the shared page' },
+          h('span', { class: 'label' }, S.sel.label || 'Element'),
+          b('north', 'Select parent', () => act('parent')),
+          S.sel.text != null ? b('title', 'Edit text', () => editText()) : null,
+          S.sel.text != null ? b('format_bold', 'Bold', () => act('style', { p: { 'font-weight': '700' } })) : null,
+          S.sel.text != null ? b('unfold_more', 'Bigger text', () => act('size', { d: 2 })) : null,
+          S.sel.text != null ? b('line_weight', 'Smaller text', () => act('size', { d: -2 })) : null,
+          S.sel.text != null ? colorBtn : null, bgBtn,
+          h('div', { class: 'sep' }),
+          b('content_copy', 'Duplicate', () => act('duplicate')),
+          b('visibility_off', 'Hide', () => act('style', { p: { display: 'none' } })),
+          b('delete', 'Delete', () => act('delete')),
+          b('close', 'Deselect', () => { act('deselect'); S.sel = null; renderSel(); }));
+        root.append(ctx);
+      }
+      ctx.style.visibility = S.drag ? 'hidden' : '';
+      const top = content.top + y * content.height - ctx.offsetHeight - 14;
+      ctx.style.left = `${Math.round(Math.max(8, Math.min(content.left + (x + w / 2) * content.width - ctx.offsetWidth / 2, innerWidth - ctx.offsetWidth - 8)))}px`;
+      ctx.style.top = `${Math.round(top < 8 ? content.top + (y + hh) * content.height + 14 : top)}px`;
+    }
+    function editText() {
+      dialog?.remove();
+      const area = h('textarea', { spellcheck: 'true' });
+      area.value = S.sel?.text || '';
+      const close = () => { dialog?.remove(); dialog = null; };
+      dialog = h('div', { class: 'dialog', role: 'dialog', 'aria-label': 'Edit text' },
+        h('h2', {}, 'Edit text'),
+        h('p', {}, S.sel?.rich ? 'Links and formatting inside this element are replaced by plain text.' : `The change appears on ${S.stream?.name || 'the presenter'}’s page.`),
+        area,
+        h('div', { class: 'acts' }, h('button', { class: 'tbtn', type: 'button', onclick: close }, 'Cancel'),
+          h('button', { class: 'fbtn', type: 'button', onclick: () => { send({ t: 's-act', a: 'text', text: area.value }); close(); } }, 'Apply')));
+      area.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); });
+      root.append(dialog);
+      setTimeout(() => area.focus(), 0);
+    }
+
+    // ---------- Room ----------
+    function receive(from, m) {
+      if (!m || typeof m.s !== 'string' || m.s.length > 40) return;
+      if (m.t === 'stream' && +m.w > 0 && +m.h > 0) {
+        const fresh = !streams.has(m.s);
+        streams.set(m.s, { id: m.s, from, w: +m.w, h: +m.h, edits: !!m.edits, name: String(m.name || '').slice(0, 40), title: String(m.title || '').slice(0, 120), at: Date.now() });
+        if (fresh || !raf) schedule();
+      } else if (m.t === 'stream-end') {
+        streams.delete(m.s); schedule();
+      } else if (m.t === 's-sel' && m.s === S.stream?.id) {
+        S.sel = m.none || !m.rect ? null : { rect: { x: +m.rect.x, y: +m.rect.y, w: +m.rect.w, h: +m.rect.h }, label: String(m.label || '').slice(0, 60), text: typeof m.text === 'string' ? m.text : null, rich: !!m.rich };
+        ctx?.remove(); ctx = null;
+        renderSel();
+      }
+    }
+    function attach(next) {
+      for (const off of unsubscribe) off();
+      unsubscribe = [];
+      connection = next;
+      if (!next) return;
+      unsubscribe = [
+        next.on('message', ({ from, data }) => { if (data && data.ch === 'page-edit') receive(from, data.body); }),
+        next.on('peer-left', (p) => { for (const [id, st] of streams) if (st.from === p.participantId) streams.delete(id); schedule(); }),
+      ];
+    }
+    const offConnection = MeetRoom.onConnection(attach);
+    attach(MeetRoom.current()?.connection ?? null);
+    const onKey = (e) => { if (e.key === 'Escape' && S.open && S.tool !== 'off' && !dialog) { setTool('off'); e.stopPropagation(); } };
+    addEventListener('keydown', onKey, true);
+    return { stop() { offConnection(); attach(null); cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); host.remove(); } };
+  }
+
+  globalThis.MeetShareAnnotate = { start };
+})();

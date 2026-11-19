@@ -132,6 +132,22 @@ $('invite').addEventListener('click', async () => {
 void load().then(refresh);
 setInterval(refresh, 1500);
 
+// ---------- Page editor during calls (background.js): needs the permission for all sites ----------
+(async () => {
+  const ALL_SITES = ['https://*/*', 'http://*/*'];
+  const { peAutoMeeting = true } = await chrome.storage.local.get('peAutoMeeting');
+  $('editor-meeting').checked = peAutoMeeting && await chrome.permissions.contains({ origins: ALL_SITES });
+  $('editor-meeting').addEventListener('change', async () => {
+    if ($('editor-meeting').checked) {
+      const granted = await chrome.permissions.request({ origins: ALL_SITES }).catch(() => false);
+      if (!granted) { $('editor-meeting').checked = false; return; }
+      await chrome.storage.local.set({ peAutoMeeting: true });
+    } else {
+      await chrome.storage.local.set({ peAutoMeeting: false });
+    }
+  });
+})();
+
 // ---------- Page editor (page-editor/) for the active tab ----------
 (async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

@@ -55,21 +55,21 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 // to other sites. Sites where the person turns on "Apply on every visit" are granted one by one
 // (optional host permission) and get page-editor/core.js, which restores the saved edits.
 const EDITOR_FILES = ['page-editor/icons.js', 'page-editor/core.js', 'page-editor/collab.js', 'page-editor/ui.js',
-  'page-editor/tools.js', 'page-editor/style-panel.js', 'page-editor/share-menus.js'];
+  'page-editor/tools.js', 'page-editor/style-panel.js', 'page-editor/share-menus.js', 'page-editor/stream.js'];
 const AUTO_APPLY_ID = 'pe-auto-apply';
 const isWebUrl = (url) => /^https?:\/\//.test(url || '');
 const originOf = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.origin : null; } catch { return null; } };
 
 /** Opens (or, without join, toggles) the editor in a tab; loads it the first time. */
-async function openEditor(tabId, { join, toggle = true } = {}) {
-  const message = join || !toggle ? { type: 'PE_OPEN', join } : { type: 'PE_TOGGLE' };
+async function openEditor(tabId, { join, toggle = true, auto = false } = {}) {
+  const message = join || !toggle || auto ? { type: 'PE_OPEN', join, auto } : { type: 'PE_TOGGLE' };
   try {
     const reply = await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
     if (reply) return { ok: true, open: reply.open };
   } catch {}
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: EDITOR_FILES });
-    await chrome.tabs.sendMessage(tabId, { type: 'PE_OPEN', join }, { frameId: 0 });
+    await chrome.tabs.sendMessage(tabId, { type: 'PE_OPEN', join, auto }, { frameId: 0 });
     return { ok: true, open: true };
   } catch (error) {
     return { ok: false, error: String(error?.message || error) };
@@ -180,4 +180,89 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((m) => { if (m?.type === 'send') { try { room?.postMessage({ type: 'send', body: m.body, to: m.to }); } catch {} } });
   port.onDisconnect.addListener(() => { closed = true; try { room?.disconnect(); } catch {} });
   void open();
+});
+
+// During a Meet call, the editor toolbar opens by itself at the bottom of every other page (in
+// Interact mode, so the page works as usual), and closes when the call ends. Needs the optional
+// permission for all sites, granted once by the person (Meet notice, popup or permission window).
+// A toolbar the person closes stays closed in that tab until it navigates. "peAutoMeeting" (popup)
+// turns it off. State survives service-worker restarts in storage.session.
+const ALL_SITES = ['https://*/*', 'http://*/*'];
+const auto = { meetings: new Set(), opened: new Set(), dismissed: new Set(), loaded: false };
+async function loadAuto() {
+  if (auto.loaded) return;
+  auto.loaded = true;
+  const { peAuto } = await chrome.storage.session.get('peAuto').catch(() => ({}));
+  for (const k of ['meetings', 'opened', 'dismissed']) for (const id of peAuto?.[k] || []) auto[k].add(id);
+}
+const saveAuto = () => chrome.storage.session.set({ peAuto: { meetings: [...auto.meetings], opened: [...auto.opened], dismissed: [...auto.dismissed] } }).catch(() => {});
+const hasAllSites = () => chrome.permissions.contains({ origins: ALL_SITES }).catch(() => false);
+async function autoWanted() {
+  await loadAuto();
+  if (!auto.meetings.size) return false;
+  const { peAutoMeeting = true } = await chrome.storage.local.get('peAutoMeeting');
+  return peAutoMeeting && hasAllSites();
+}
+const autoEligible = (tab) => tab?.id != null && /^https?:\/\//.test(tab.url || '') && !/^https:\/\/(meet\.google\.com|chromewebstore\.google\.com)\//.test(tab.url) && tab.status === 'complete';
+async function autoOpen(tab) {
+  if (!autoEligible(tab) || auto.dismissed.has(tab.id) || auto.opened.has(tab.id) || !(await autoWanted())) return;
+  const r = await openEditor(tab.id, { auto: true });
+  if (r.ok) { auto.opened.add(tab.id); void saveAuto(); }
+}
+async function autoOpenVisible() {
+  for (const tab of await chrome.tabs.query({ active: true })) await autoOpen(tab);
+}
+async function autoCloseAll() {
+  await loadAuto();
+  for (const id of auto.opened) chrome.tabs.sendMessage(id, { type: 'PE_CLOSE', reason: 'meeting' }, { frameId: 0 }).catch(() => {});
+  auto.opened.clear(); auto.dismissed.clear();
+  void saveAuto();
+}
+async function setMeeting(tabId, inCall) {
+  await loadAuto();
+  const had = auto.meetings.size > 0;
+  if (inCall) auto.meetings.add(tabId); else auto.meetings.delete(tabId);
+  void saveAuto();
+  if (!had && auto.meetings.size) await autoOpenVisible();
+  if (had && !auto.meetings.size) await autoCloseAll();
+}
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status === 'loading') {
+    void loadAuto().then(() => { if (auto.opened.delete(tabId) | auto.dismissed.delete(tabId)) void saveAuto(); });
+    if (auto.meetings.has(tabId) && !/^https:\/\/meet\.google\.com\//.test(tab.url || '')) void setMeeting(tabId, false);
+  }
+  if (change.status === 'complete' && tab.active) void autoOpen(tab);
+});
+chrome.tabs.onActivated.addListener(({ tabId }) => { chrome.tabs.get(tabId).then(autoOpen, () => {}); });
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void loadAuto().then(() => {
+    auto.opened.delete(tabId); auto.dismissed.delete(tabId);
+    if (auto.meetings.has(tabId)) void setMeeting(tabId, false); else void saveAuto();
+  });
+});
+chrome.permissions.onAdded.addListener(() => { void autoOpenVisible(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !('peAutoMeeting' in changes)) return;
+  if (changes.peAutoMeeting.newValue === false) void autoCloseAll(); else void autoOpenVisible();
+});
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id) return;
+  if (message?.type === 'PE_MEETING' && isMeetSender(sender)) {
+    (async () => {
+      await setMeeting(sender.tab.id, !!message.inCall);
+      const { peAutoMeeting = true } = await chrome.storage.local.get('peAutoMeeting');
+      return { needsPermission: !!message.inCall && peAutoMeeting && !(await hasAllSites()) };
+    })().then(respond, () => respond({}));
+    return true;
+  }
+  if (message?.type === 'PE_ASK_ALL_SITES' && (isMeetSender(sender) || !sender.tab)) {
+    void askForSite({ mode: 'all' });
+    respond({ ok: true });
+    return;
+  }
+  if (message?.type === 'PE_DISMISSED' && sender.tab) {
+    void loadAuto().then(() => { auto.dismissed.add(sender.tab.id); auto.opened.delete(sender.tab.id); void saveAuto(); });
+    respond({ ok: true });
+  }
 });
