@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Meet Enhancer · Page editor</title>
+  <link rel="stylesheet" href="../settings.css">
+  <style>
+    body { width: auto; min-height: 100vh; display: grid; place-items: center; }
+    .card { width: min(400px, calc(100vw - 32px)); padding: 24px; border-radius: 28px; }
+    h1 { margin: 0 0 12px; font-size: 22px; line-height: 28px; }
+    p { margin: 0 0 8px; color: var(--muted); }
+    .site { color: var(--on-surface); font-weight: 500; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img src="../assets/icon-48.png" alt="" width="40" height="40">
+    <h1 id="title"></h1>
+    <p id="text"></p>
+    <p class="site" id="site"></p>
+    <p id="error" class="supporting supporting--error" role="alert"></p>
+    <div class="actions actions--end">
+      <button type="button" id="cancel" class="btn btn--text">Cancel</button>
+      <button type="button" id="allow" class="btn btn--filled"></button>
+    </div>
+  </main>
+  <script src="permission.js"></script>
+</body>
+</html>

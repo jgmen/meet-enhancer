@@ -102,3 +102,8 @@ main { display: grid; gap: 8px; padding: 8px 12px 12px; }
   .result-icon .mark { stroke-dashoffset: 0; }
 }
 
+
+/* Page editor card */
+.shortcut { color: var(--muted); font: 500 12px/16px "Google Sans Mono", "Roboto Mono", monospace; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
+#editor-saved { margin: 8px 0 0; }
+#editor-saved .link { font-size: 12px; }

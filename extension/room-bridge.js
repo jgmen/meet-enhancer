@@ -1,4 +1,5 @@
-/* Relays the meeting room to extension frames in this tab (the Canvas iframe), one named
+/* Relays the meeting room to extension frames in this tab (the Canvas iframe) and to the service
+   worker (live Page Editor sessions, channel "page-edit"), one named
    channel per port. Frames connect with chrome.tabs.connect(tabId, { name: 'room:<channel>' });
    only extension pages are accepted, so Meet's page never sees room traffic. Messages travel
    in the room as { ch, body } and reach only ports of the same channel. */
@@ -41,7 +42,9 @@
     const onConnect = (port) => {
       if (!port.name.startsWith(PREFIX)) return;
       const channel = port.name.slice(PREFIX.length);
-      const fromExtension = port.sender?.id === chrome.runtime.id && String(port.sender?.url || '').startsWith(chrome.runtime.getURL(''));
+      // Extension pages (the Canvas iframe) and the service worker (no tab: it relays the Page
+      // Editor's live session). Content scripts always come with a tab and are refused.
+      const fromExtension = port.sender?.id === chrome.runtime.id && (!port.sender.tab || String(port.sender?.url || '').startsWith(chrome.runtime.getURL('')));
       if (!fromExtension || !CHANNEL.test(channel)) { port.disconnect(); return; }
       const entry = { port, channel };
       ports.add(entry);

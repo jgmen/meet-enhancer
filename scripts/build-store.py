@@ -4,10 +4,10 @@ Minification only (no obfuscation): esbuild removes whitespace and comments and 
 names; top-level names shared between the extension's scripts are kept. The Canvas (canvas/) is
 already minified by Vite and is copied as is.
 
-  python3 scripts/build-store.py [--server https://<worker>.workers.dev]
+  python3 scripts/build-store.py [--server https://<worker>.workers.dev | --server off]
 
---server sets the default rooms server in the build's room-config.js (the source stays empty),
-so the shared Canvas works right after installing from the store.
+The rooms server comes from extension/room-config.js (the published Worker). --server replaces it
+in the build only (the source is not changed); --server off builds without realtime.
 """
 from pathlib import Path
 import argparse, hashlib, json, re, shutil, subprocess, tempfile, zipfile
@@ -17,11 +17,11 @@ source = root / 'extension'
 esbuild = root / 'server' / 'node_modules' / '.bin' / 'esbuild'
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--server', default='', help='default rooms server for the build')
+parser.add_argument('--server', default=None, help='rooms server for the build (default: the one in room-config.js; "off" disables)')
 args = parser.parse_args()
 if not esbuild.exists():
     raise SystemExit('esbuild not found: run "npm --prefix server install" first')
-if args.server and not re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?', args.server.rstrip('/')):
+if args.server not in (None, 'off') and not re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d+)?', args.server.rstrip('/')):
     raise SystemExit('--server must be an https origin, e.g. https://meet-enhancer-rooms.you.workers.dev')
 
 version = json.loads((source / 'manifest.json').read_text())['version']
@@ -35,13 +35,15 @@ for path in sorted(p for p in build.rglob('*') if p.is_file()):
     if f'extension/{path.relative_to(build).as_posix()}' not in tracked:
         skipped.append(path.relative_to(build).as_posix()); path.unlink()
 
-if args.server:
-    config = build / 'room-config.js'
-    text = config.read_text()
-    patched = text.replace("server: '',", f"server: '{args.server.rstrip('/')}',", 1)
-    if patched == text:
-        raise SystemExit('room-config.js: could not set the server')
-    config.write_text(patched)
+config = build / 'room-config.js'
+text = config.read_text()
+match = re.search(r"server:\s*'([^']*)',", text)
+if not match:
+    raise SystemExit('room-config.js: server not found')
+server = match.group(1)
+if args.server is not None:
+    server = '' if args.server == 'off' else args.server.rstrip('/')
+    config.write_text(text[:match.start()] + f"server: '{server}'," + text[match.end():])
 
 def minify(path):
     # The loader (js/css) follows the file extension.
@@ -84,6 +86,6 @@ print(json.dumps({
     'version': version, 'zip': str(dest.relative_to(root)), 'zipBytes': dest.stat().st_size,
     'sha256': hashlib.sha256(dest.read_bytes()).hexdigest(), 'files': len(files),
     'extensionCode': {'beforeBytes': before, 'afterBytes': after},
-    'server': args.server.rstrip('/') or None, 'unpacked': str(unpacked.relative_to(root)),
+    'server': server or None, 'unpacked': str(unpacked.relative_to(root)),
     'skippedNotCommitted': skipped,
 }, indent=2))

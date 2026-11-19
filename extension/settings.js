@@ -131,3 +131,54 @@ $('invite').addEventListener('click', async () => {
 
 void load().then(refresh);
 setInterval(refresh, 1500);
+
+// ---------- Page editor (page-editor/) for the active tab ----------
+(async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let url = null;
+  try { url = tab?.url ? new URL(tab.url) : null; } catch {}
+  const web = url && /^https?:$/.test(url.protocol) && !/^https:\/\/chromewebstore\.google\.com/.test(url.href);
+  if (!web) {
+    $('editor-site').textContent = 'Open a web page in this tab to edit it. Chrome doesn’t let extensions change its own pages.';
+    $('editor-open').disabled = true;
+    return;
+  }
+  $('editor-site').textContent = `Draw, highlight, edit text, restyle and rearrange ${url.hostname.replace(/^www\./, '')}. Changes stay in this browser.`;
+  const status = await chrome.tabs.sendMessage(tab.id, { type: 'PE_STATUS' }, { frameId: 0 }).catch(() => null);
+  if (status?.open) $('editor-open').textContent = 'Close the editor';
+  $('editor-open').addEventListener('click', async () => {
+    $('editor-open').disabled = true;
+    const reply = await chrome.runtime.sendMessage({ type: 'PE_TOGGLE_TAB', tabId: tab.id }).catch(() => null);
+    if (reply?.ok) { window.close(); return; }
+    $('editor-open').disabled = false;
+    $('editor-result').textContent = 'This page can’t be edited (Chrome blocks extensions on it).';
+  });
+
+  // Apply on every visit: a permission for this site only, asked here (it needs a click on an extension page).
+  const origin = url.origin;
+  $('editor-auto-row').hidden = false;
+  $('editor-auto-site').textContent = url.hostname;
+  const { peAutoApply = [] } = await chrome.storage.local.get('peAutoApply');
+  $('editor-auto').checked = peAutoApply.includes(origin) && await chrome.permissions.contains({ origins: [`${origin}/*`] });
+  $('editor-auto').addEventListener('change', async () => {
+    const on = $('editor-auto').checked;
+    if (on) {
+      const granted = await chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => false);
+      if (!granted) { $('editor-auto').checked = false; return; }
+      await chrome.runtime.sendMessage({ type: 'PE_SITE_GRANTED', origin });
+    } else {
+      await chrome.runtime.sendMessage({ type: 'PE_AUTO_APPLY', origin, on: false });
+    }
+  });
+
+  // What is saved for this page.
+  const key = `pe:page:${url.origin}${url.pathname}${url.search}`;
+  const saved = (await chrome.storage.local.get(key))[key];
+  if (saved?.ops?.length) {
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'link'; del.textContent = 'Delete';
+    del.addEventListener('click', async () => { await chrome.storage.local.remove(key); $('editor-saved').textContent = 'Saved edits deleted.'; });
+    $('editor-saved').replaceChildren(`${saved.ops.length} saved change${saved.ops.length > 1 ? 's' : ''} for this page · `, del);
+    $('editor-saved').hidden = false;
+  }
+})();

@@ -1,13 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Meet Enhancer",
-  "version": "0.36.0",
-  "description": "A window for Google Meet: docked on the right or left side, floating, or expanded over the stage with native thumbnails.",
+  "version": "0.37.0",
+  "description": "Edit and annotate any web page, and a window for Google Meet: docked, floating or over the stage.",
   "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",
     "scripting",
-    "storage"
+    "storage",
+    "activeTab",
+    "contextMenus"
   ],
   "background": {
     "service_worker": "background.js"
@@ -45,6 +47,7 @@
         "room-bridge.js",
         "room-ui.js",
         "canvas-follow.js",
+        "page-edit-share.js",
         "meet-health.js",
         "meet-panels.js",
         "content.js"
@@ -60,8 +63,12 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["canvas/*"],
-      "matches": ["https://meet.google.com/*"]
+      "resources": [
+        "canvas/*"
+      ],
+      "matches": [
+        "https://meet.google.com/*"
+      ]
     }
   ],
   "host_permissions": [
@@ -69,5 +76,17 @@
     "https://auth.openai.com/*",
     "https://api.openai.com/*",
     "http://127.0.0.1/*"
-  ]
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "commands": {
+    "toggle-page-editor": {
+      "suggested_key": {
+        "default": "Alt+Shift+E"
+      },
+      "description": "Edit this page (open or close the editor)"
+    }
+  }
 }

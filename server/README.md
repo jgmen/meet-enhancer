@@ -63,14 +63,14 @@ npm run dev            # http://127.0.0.1:8787, estado em server/.wrangler/ (ign
 npm test               # sobe um wrangler dev temporário e roda os testes de protocolo
 ```
 
-O endereço do servidor não aparece na interface (nem no popup, nem no Meet): ele vem no build ([scripts/build-store.py](../scripts/build-store.py) `--server`, gravado em [room-config.js](../extension/room-config.js)). Para apontar a extensão para o servidor local durante o desenvolvimento:
+O endereço do servidor não aparece na interface (nem no popup, nem no Meet). O padrão é o Worker publicado, definido em [room-config.js](../extension/room-config.js): a extensão descompactada (testes) já conecta sem configurar nada. O build ([scripts/build-store.py](../scripts/build-store.py)) mantém esse valor; `--server <url>` troca só no pacote e `--server off` gera sem tempo real. Para apontar a extensão para o servidor local durante o desenvolvimento:
 
 1. Abra `chrome://extensions`, ative o **Modo do desenvolvedor** e clique em **service worker** na Meet Enhancer.
 2. No console que abrir, rode `chrome.storage.local.set({ meetRoomServer: 'http://127.0.0.1:8787' })`.
 
 As abas do Meet reconectam na hora. O botão **Test connection** do popup testa o caminho real, a partir da aba do Meet, e avisa se o Chrome bloqueou o acesso à rede local.
 
-`chrome.storage.local.remove('meetRoomServer')` volta ao valor de [room-config.js](../extension/room-config.js), que vem vazio no código-fonte. Vazio desativa o tempo real: nenhuma requisição sai da extensão.
+`chrome.storage.local.remove('meetRoomServer')` volta ao valor de [room-config.js](../extension/room-config.js) (o Worker publicado). Um valor vazio desativa o tempo real: nenhuma requisição sai da extensão.
 
 ## Deploy
 
@@ -80,7 +80,7 @@ npx wrangler deploy    # imprime https://meet-enhancer-rooms.<subdomínio>.worke
 ROOMS_URL=https://meet-enhancer-rooms.<subdomínio>.workers.dev npm test   # mesmos testes contra a produção
 ```
 
-Depois, coloque esse endereço em `server` de [extension/room-config.js](../extension/room-config.js) e recarregue a extensão em `chrome://extensions`. A migração `v1` cria a classe `Room` como Durable Object SQLite. Mudanças futuras de classe exigem uma nova migração. Logs: `npx wrangler tail`.
+Se o endereço mudar, troque `server` em [extension/room-config.js](../extension/room-config.js) (ou só no pacote, com `--server`) e recarregue a extensão em `chrome://extensions`. A migração `v1` cria a classe `Room` como Durable Object SQLite. Mudanças futuras de classe exigem uma nova migração. Logs: `npx wrangler tail`.
 
 ## Testar com dois navegadores
 
