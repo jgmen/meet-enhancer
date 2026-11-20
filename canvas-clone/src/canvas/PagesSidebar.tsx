@@ -1,9 +1,11 @@
-import { memo, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useMemo, useRef, useState } from 'react'
 import { generateHTML } from '@tiptap/react'
 import { Icon } from './icons'
 import type { AnyExtension } from '@tiptap/core'
 import { Popover } from './Popover'
-import type { CanvasPage } from './types'
+import type { CanvasPage, CanvasPageKind } from './types'
+
+const PdfThumb = lazy(() => import('./PdfThumb'))
 
 interface PagesSidebarProps {
   pages: CanvasPage[]
@@ -11,7 +13,7 @@ interface PagesSidebarProps {
   collapsed: boolean
   extensions: AnyExtension[]
   onSelect: (id: string) => void
-  onAdd: (kind: 'text' | 'whiteboard') => void
+  onAdd: (kind: CanvasPageKind) => void
   onDelete: (id: string) => void
   onUploadPdf?: () => void
   onToggle: () => void
@@ -24,10 +26,12 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
   const [menu, setMenu] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const whiteboard = page.kind === 'whiteboard'
+  const pdf = page.kind === 'pdf'
   const html = useMemo(() => {
-    if (whiteboard || !page.content) return ''
+    if (whiteboard || pdf || !page.content) return ''
     try { return generateHTML(page.content, extensions) } catch { return '' }
-  }, [whiteboard, page.content, extensions])
+  }, [whiteboard, pdf, page.content, extensions])
+  const kindLabel = whiteboard ? ', whiteboard' : pdf ? `, PDF${page.pdf?.name ? ` ${page.pdf.name}` : ''}` : ''
 
   return (
     <a
@@ -36,15 +40,19 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
       data-active={active}
       aria-current={active ? 'page' : undefined}
       onClick={(e) => { e.preventDefault(); onSelect(page.id) }}
+      title={pdf ? page.pdf?.name : undefined}
     >
       <div className="lc-thumb__preview" aria-hidden="true">
         {whiteboard
           ? <div className="lc-thumb__board"><Icon name="draw" size={24} /></div>
-          : <div className="lc-thumb__page" dangerouslySetInnerHTML={{ __html: html }} />}
+          : pdf
+            ? <Suspense fallback={<div className="lc-thumb__board"><Icon name="pdf" size={24} /></div>}><PdfThumb pageId={page.id} file={page.pdf} /></Suspense>
+            : <div className="lc-thumb__page" dangerouslySetInnerHTML={{ __html: html }} />}
       </div>
       <div className="lc-thumb__footer">
-        <p className="lc-thumb__num" style={{ margin: 0 }} aria-label={`Page ${index + 1}${whiteboard ? ', whiteboard' : ''}`}>
-          {whiteboard && <Icon name="draw" size={14} className="lc-thumb__kind" />}{index + 1}
+        <p className="lc-thumb__num" style={{ margin: 0 }} aria-label={`Page ${index + 1}${kindLabel}`}>
+          {whiteboard && <Icon name="draw" size={14} className="lc-thumb__kind" />}
+          {pdf && <Icon name="pdf" size={14} className="lc-thumb__kind" />}{index + 1}
         </p>
         <button ref={btn} type="button" className="lc-icon-btn lc-icon-btn--sm lc-thumb__actions" aria-label="Page actions"
           aria-haspopup="menu" aria-expanded={menu}
@@ -86,6 +94,9 @@ export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect,
             </button>
             <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onAdd('whiteboard'); setAddMenu(false) }}>
               <Icon name="draw" />Whiteboard
+            </button>
+            <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onAdd('pdf'); setAddMenu(false) }}>
+              <Icon name="pdf" />PDF
             </button>
             {onUploadPdf && (
               <button type="button" role="menuitem" className="lc-menu__item" onClick={() => { onUploadPdf(); setAddMenu(false) }}>

@@ -25,7 +25,6 @@ function Demo() {
         currentPersonId={person}
         onPersonChange={setPerson}
         onHome={() => console.log('home')}
-        onUploadPdf={() => alert('Upload de PDF: conecte seu backend aqui.')}
         onRate={(r, c) => console.log('rating', r, c)}
       />
     </div>

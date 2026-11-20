@@ -1,12 +1,16 @@
 // Following another participant's page. The content script (canvas-follow.js) says whom to
 // follow with a local note { t:'follow', peer } when the Canvas was opened because that person
 // opened theirs. Over the room channel:
-//   { t:'view', page }    the page a participant is on (sent when it changes, or on request)
+//   { t:'view', page, spot? }  the page a participant is on (sent when it changes, or on request);
+//                              on a PDF page, `spot` is the page of the PDF (0-based)
 //   { t:'view-request' }  ask a participant for its current page
 // Following stops when this participant changes page themselves, or when told to.
 import type { RoomChannel } from './room-channel'
 
-export function followPages(channel: RoomChannel, { current, show }: { current: () => string | null; show: (page: string) => void }) {
+type View = { page: string; spot?: number }
+const viewMessage = ({ page, spot }: View) => (spot === undefined ? { t: 'view', page } : { t: 'view', page, spot })
+
+export function followPages(channel: RoomChannel, { current, show }: { current: () => View | null; show: (page: string, spot?: number) => void }) {
   let leader: string | null = null
   const ask = () => { if (leader) channel.send({ t: 'view-request' }, leader) }
   const off = channel.on((event) => {
@@ -16,15 +20,19 @@ export function followPages(channel: RoomChannel, { current, show }: { current: 
     } else if (event.type === 'state') {
       if (event.connected) ask() // after a reconnection
     } else if (event.type === 'message') {
-      const m = event.body as { t?: unknown; page?: unknown }
+      const m = event.body as { t?: unknown; page?: unknown; spot?: unknown }
       if (!m) return
-      if (m.t === 'view' && event.from === leader && typeof m.page === 'string' && m.page.length <= 100) show(m.page)
-      else if (m.t === 'view-request') { const page = current(); if (page) channel.send({ t: 'view', page }, event.from) }
+      if (m.t === 'view' && event.from === leader && typeof m.page === 'string' && m.page.length <= 100) {
+        const spot = Number.isInteger(m.spot) && (m.spot as number) >= 0 && (m.spot as number) < 100000 ? m.spot as number : undefined
+        show(m.page, spot)
+      } else if (m.t === 'view-request') { const view = current(); if (view) channel.send(viewMessage(view), event.from) }
     }
   })
   return {
-    /** This participant changed page: tell the others (followers use it) and stop following. */
-    moved(page: string) { leader = null; channel.send({ t: 'view', page }) },
+    /** This participant changed page (or page of a PDF): tell the others (followers use it) and stop following. */
+    moved(page: string, spot?: number) { leader = null; channel.send(viewMessage({ page, spot })) },
+    /** The view changed without this participant choosing it (a PDF opening where it was left): followers still follow. */
+    announce(page: string, spot?: number) { channel.send(viewMessage({ page, spot })) },
     destroy: off,
   }
 }

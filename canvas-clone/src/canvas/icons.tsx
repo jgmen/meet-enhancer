@@ -41,6 +41,18 @@ import eraser from '@material-symbols/svg-400/rounded/ink_eraser.svg?raw'
 import laser from '@material-symbols/svg-400/rounded/stylus_laser_pointer.svg?raw'
 import lock from '@material-symbols/svg-400/rounded/lock.svg?raw'
 import lockOpen from '@material-symbols/svg-400/rounded/lock_open.svg?raw'
+// PDF pages
+import chevronLeft from '@material-symbols/svg-400/rounded/chevron_left.svg?raw'
+import chevronRight from '@material-symbols/svg-400/rounded/chevron_right.svg?raw'
+import fitWidth from '@material-symbols/svg-400/rounded/fit_width.svg?raw'
+import fitPage from '@material-symbols/svg-400/rounded/fit_page.svg?raw'
+import inkHighlighter from '@material-symbols/svg-400/rounded/ink_highlighter.svg?raw'
+import addComment from '@material-symbols/svg-400/rounded/add_comment.svg?raw'
+import download from '@material-symbols/svg-400/rounded/download.svg?raw'
+import deleteIcon from '@material-symbols/svg-400/rounded/delete.svg?raw'
+import zoomIn from '@material-symbols/svg-400/rounded/zoom_in.svg?raw'
+import zoomOut from '@material-symbols/svg-400/rounded/zoom_out.svg?raw'
+import horizontalRule from '@material-symbols/svg-400/rounded/horizontal_rule.svg?raw'
 // Assistant
 import stars from '@material-symbols/svg-400/rounded/stars_2.svg?raw'
 // ChatGPT logo (OpenAI's Sign in with ChatGPT asset), filled with currentColor.
@@ -53,6 +65,7 @@ const ICONS = {
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
   moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo,
   arrowSelector, panTool, square, circle, northEast, line, stylus, title, image, eraser, laser, lock, lockOpen,
+  chevronLeft, chevronRight, fitWidth, fitPage, inkHighlighter, addComment, download, delete: deleteIcon, zoomIn, zoomOut, horizontalRule,
   stars, send, stop, chatgpt,
 }
 export type IconName = keyof typeof ICONS

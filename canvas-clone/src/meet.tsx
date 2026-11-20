@@ -58,14 +58,25 @@ async function load(): Promise<CanvasCollab> {
 
 function persist(collab: CanvasCollab) {
   let timer = 0
+  // A canvas holding PDFs is large: write it once edits pause rather than every 400 ms.
+  let large = false
   const save = () => {
     clearTimeout(timer); timer = 0
     const state = Y.encodeStateAsUpdate(collab.doc)
+    large = state.length > 2 * 1024 * 1024
     let binary = ''
     for (let i = 0; i < state.length; i += 0x8000) binary += String.fromCharCode(...state.subarray(i, i + 0x8000))
     write({ [DOC_KEY]: btoa(binary), [PAGES_KEY]: collab.snapshot() })
   }
-  const later = () => { if (!timer) timer = window.setTimeout(save, 400) }
+  let firstPending = 0
+  const later = () => {
+    if (!large) { if (!timer) timer = window.setTimeout(save, 400); return }
+    // Debounced, but never more than 10 s behind.
+    const now = Date.now()
+    if (!timer) firstPending = now
+    clearTimeout(timer)
+    timer = window.setTimeout(save, now - firstPending > 10000 ? 0 : 1500)
+  }
   collab.doc.on('update', later)
   // Flush the last edit when the iframe goes away.
   const flush = () => { if (timer) save() }
@@ -83,6 +94,9 @@ function MeetCanvas() {
   const activeRef = useRef<string | undefined>(undefined)
   activeRef.current = active
   const pagesFollow = useRef<ReturnType<typeof followPages> | null>(null)
+  // Page of the PDF this participant is on, and a request to show one (following someone).
+  const pdfSpot = useRef<{ page: string; spot: number } | null>(null)
+  const [pdfRequest, setPdfRequest] = useState<{ page: string; spot: number; seq: number } | null>(null)
   useEffect(() => {
     let alive = true, cleanup = () => {}
     void load().then((c) => {
@@ -93,8 +107,15 @@ function MeetCanvas() {
       const live = channel ? new Presence(channel) : undefined
       const following = channel ? followPages(channel, {
         // Before any change, LessonCanvas shows the last page.
-        current: () => activeRef.current ?? c.pages().at(-1)?.id ?? null,
-        show: (page) => setActive(page),
+        current: () => {
+          const page = activeRef.current ?? c.pages().at(-1)?.id
+          if (!page) return null
+          return { page, spot: pdfSpot.current?.page === page ? pdfSpot.current.spot : undefined }
+        },
+        show: (page, spot) => {
+          setActive(page)
+          if (spot !== undefined) setPdfRequest((r) => ({ page, spot, seq: (r?.seq ?? 0) + 1 }))
+        },
       }) : null
       pagesFollow.current = following
       const carets = channel ? syncAwareness(c.doc, channel) : null
@@ -122,7 +143,13 @@ function MeetCanvas() {
     color: me.id ? colorFor(me.id).stroke : '#4285f4',
   }
   return <LessonCanvas collab={collab} presence={presence} awareness={awareness} caretUser={caretUser} placeholder={PLACEHOLDER}
-    activePageId={active} onActivePageChange={(id) => { setActive(id); pagesFollow.current?.moved(id) }} />
+    activePageId={active} onActivePageChange={(id) => { setActive(id); pagesFollow.current?.moved(id) }}
+    pdfRequest={pdfRequest}
+    onPdfPageChange={(page, spot, byUser) => {
+      pdfSpot.current = { page, spot }
+      if (byUser) pagesFollow.current?.moved(page, spot)
+      else pagesFollow.current?.announce(page, spot)
+    }} />
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><MeetCanvas /></StrictMode>)

@@ -315,6 +315,69 @@
 .lc-whiteboard--loading { display: grid; place-items: center; color: var(--lc-text-muted); }
 .lc-whiteboard .excalidraw { --ui-font: var(--lc-font); }
 .lc-thumb__board { display: grid; place-items: center; height: 100%; color: var(--lc-text-muted); }
+
+/* ---------- PDF pages (PdfBoard.tsx) ---------- */
+.lc-pdf { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lc-pdf__stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--lc-surface);
+  --epdf-accent: var(--lc-accent);
+  --epdf-scrollbar-thumb: var(--lc-line);
+  --epdf-page-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15);
+}
+.lc-pdf__stage > * { width: 100%; height: 100%; }
+.lc-pdf__status { display: grid; place-items: center; padding: 16px; color: var(--lc-text-muted); text-align: center; }
+/* Groups after the first get the toolbar's divider. */
+.lc-toolbar__group--divided::before { content: ''; flex: none; width: 1px; height: 20px; margin: 0 4px; background: var(--lc-line); }
+.lc-pdf-nav__zoom { min-width: 44px; color: var(--lc-text-muted); font: 500 13px/20px var(--lc-font-display); text-align: center; }
+/* Other participants' pointers, over each page. */
+.lc-pdf__peers { position: absolute; inset: 0; z-index: 10; overflow: visible; pointer-events: none; }
+.lc-pdf__peer { position: absolute; display: flex; align-items: flex-start; gap: 2px; transform-origin: 0 0; transition: left 80ms linear, top 80ms linear; }
+.lc-pdf__peer span { margin-top: 12px; padding: 2px 6px; border-radius: 4px; color: #fff; font: 500 11px/14px var(--lc-font-display); white-space: nowrap; }
+.lc-pdf-nav__pages { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--lc-text-muted); font: 500 14px/20px var(--lc-font-display); white-space: nowrap; }
+.lc-pdf-nav__input {
+  min-width: 2ch;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--lc-line);
+  border-radius: var(--lc-radius);
+  background: transparent;
+  color: var(--lc-text);
+  font: inherit;
+  text-align: center;
+}
+.lc-pdf-nav__input:hover:not(:disabled) { border-color: var(--lc-outline); }
+.lc-pdf-nav__input:focus { outline: none; border: 2px solid var(--lc-accent); padding: 0 6px; height: 28px; }
+.lc-pdf-nav__input:disabled { opacity: 0.38; }
+
+.lc-thumb__pdf { place-items: start center; padding-top: 6px; }
+.lc-thumb__pdf img { display: block; width: 56px; height: auto; border-radius: 2px; background: #fff; }
+
+/* Material snackbar (inverse surface), for short messages such as PDF import problems. */
+.lc-snackbar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  min-height: 48px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 4px;
+  background: #e3e3e3;
+  color: #303030;
+  box-shadow: var(--lc-shadow);
+  font: 400 14px/20px var(--lc-font);
+  transform: translateX(-50%);
+}
+.lc-snackbar > span { padding: 10px 12px 10px 0; }
+.lc-snackbar .lc-icon-btn { width: 40px; height: 40px; color: #303030; }
+.lc-snackbar .lc-icon-btn:hover:not(:disabled) { background: rgba(48, 48, 48, 0.08); }
 .lc-thumb__num { display: inline-flex; align-items: center; gap: 2px; }
 
 /* ---------- Rating (optional) ---------- */

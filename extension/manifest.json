@@ -4,10 +4,14 @@
   "version": "0.37.0",
   "description": "Edit and annotate any web page, and a window for Google Meet: docked, floating or over the stage.",
   "minimum_chrome_version": "116",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
   "permissions": [
     "sidePanel",
     "scripting",
     "storage",
+    "unlimitedStorage",
     "activeTab",
     "contextMenus"
   ],

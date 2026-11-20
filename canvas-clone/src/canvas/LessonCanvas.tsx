@@ -15,11 +15,12 @@ import { PagesSidebar } from './PagesSidebar'
 import { Popover } from './Popover'
 import { FormulaDialog, RateDialog } from './Dialogs'
 import { DEFAULT_PLACEHOLDER } from './constants'
-import { useCollabPages, type CanvasCollab } from './collab'
+import { MAX_DOC_BYTES, MAX_PDF_BYTES, bytesToBase64, useCollabPages, type CanvasCollab } from './collab'
 import type { Presence } from '../sync/presence'
-import type { CanvasPage, CanvasPerson, WhiteboardScene } from './types'
+import type { CanvasPage, CanvasPageKind, CanvasPerson, PdfState, WhiteboardScene } from './types'
 
 const Whiteboard = lazy(() => import('./Whiteboard'))
+const PdfBoard = lazy(() => import('./PdfBoard'))
 
 export interface LessonCanvasProps {
   /** Controlled pages. Omit to use `defaultPages` (uncontrolled mode). */
@@ -58,6 +59,16 @@ export interface LessonCanvasProps {
   awareness?: Awareness
   /** Name and color on this participant's caret. */
   caretUser?: { name: string; color: string }
+  /**
+   * Show a page of a PDF page's document (0-based `spot`), e.g. the one a followed participant is
+   * on. A new `seq` repeats the request.
+   */
+  pdfRequest?: { page: string; spot: number; seq: number } | null
+  /**
+   * Another page of a PDF page's document is shown (0-based): `byUser` when this participant
+   * moved there, false when the canvas did (opening the PDF, following a request).
+   */
+  onPdfPageChange?: (page: string, spot: number, byUser: boolean) => void
 
   placeholder?: string
   editable?: boolean
@@ -75,7 +86,7 @@ export function LessonCanvas({
   onHome, joinLessonLabel = 'Join lesson', joinLessonDisabled = true, onJoinLesson,
   onUploadPdf, uploadMedia = readAsDataUrl,
   showRating, onRate,
-  collab, presence, awareness, caretUser, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
+  collab, presence, awareness, caretUser, pdfRequest, onPdfPageChange, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
 }: LessonCanvasProps) {
   // ----- pages (controlled or uncontrolled) -----
   const [innerPages, setInnerPages] = useState<CanvasPage[]>(() => defaultPages?.length ? defaultPages : [{ id: uid(), content: null }])
@@ -91,6 +102,9 @@ export function LessonCanvas({
   const activeId = activePageId ?? innerActive
   const active = pages.find((p) => p.id === activeId) ?? pages[0]
   const whiteboard = active.kind === 'whiteboard'
+  const pdfPage = active.kind === 'pdf'
+  // Whiteboards and PDF pages keep their content apart from the text editor.
+  const textPage = !whiteboard && !pdfPage
   const setActive = useCallback((id: string) => { setInnerActive(id); onActivePageChange?.(id) }, [onActivePageChange])
 
   const [collapsed, setCollapsed] = useState(false)
@@ -98,6 +112,15 @@ export function LessonCanvas({
   const [rateOpen, setRateOpen] = useState(false)
   const [formula, setFormula] = useState<null | { latex: string; pos?: number; kind: 'inline' | 'block' }>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const pdfRef = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
+  // Short message at the bottom of the card (PDF import problems).
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => {
+    if (!notice) return
+    const t = window.setTimeout(() => setNotice(null), 6000)
+    return () => clearTimeout(t)
+  }, [notice])
 
   // ----- editor -----
   const editMath = useRef<(n: PMNode, pos: number, kind: 'inline' | 'block') => void>(() => {})
@@ -110,12 +133,12 @@ export function LessonCanvas({
   // Read when an editor is created; later name changes go through updateUser (below).
   const caretUserRef = useRef(caretUser); caretUserRef.current = caretUser
   const editorExtensions = useMemo(() => (collab
-    ? whiteboard ? localExtensions : [
+    ? !textPage ? localExtensions : [
       ...extensions,
       Collaboration.configure({ fragment: collab.text(active.id) }),
       ...(awareness ? [CollaborationCaret.configure({ provider: { awareness }, user: caretUserRef.current ?? { name: 'Participant', color: '#4285f4' } })] : []),
     ]
-    : extensions), [extensions, localExtensions, collab, whiteboard, active.id, awareness])
+    : extensions), [extensions, localExtensions, collab, textPage, active.id, awareness])
 
   // One editor instance per page: undo/redo history is isolated per page.
   const currentIdRef = useRef(active.id)
@@ -125,7 +148,7 @@ export function LessonCanvas({
     editable,
     // Whiteboard pages keep their scene apart; the text editor only sees text pages.
     // Shared pages take their content from the Yjs fragment.
-    ...(collab ? {} : { content: whiteboard ? '' : active.content ?? '' }),
+    ...(collab ? {} : { content: !textPage ? '' : active.content ?? '' }),
     immediatelyRender: true,
     autofocus: 'end',
     editorProps: { attributes: { 'aria-label': 'Page content', spellcheck: 'true' } },
@@ -144,11 +167,42 @@ export function LessonCanvas({
   }, [editor, caretUser?.name, caretUser?.color])
 
   // ----- actions -----
-  const addPage = (kind: 'text' | 'whiteboard' = 'text') => {
+  const addPage = (kind: CanvasPageKind = 'text') => {
+    // A PDF page starts from a file: pick it first (importPdf creates the page).
+    if (kind === 'pdf') { if (!importing) pdfRef.current?.click(); return }
     if (collab) { setActive(collab.addPage(kind)); return }
     const page: CanvasPage = kind === 'whiteboard' ? { id: uid(), kind, content: null, scene: null } : { id: uid(), kind, content: null }
     setPages([...pages, page]); setActive(page.id)
   }
+  const importPdf = async (file: File) => {
+    const mb = (n: number) => Math.round(n / 1024 / 1024)
+    if (file.size > MAX_PDF_BYTES) { setNotice(`This PDF is too large (${mb(file.size)} MB). The limit is ${mb(MAX_PDF_BYTES)} MB.`); return }
+    setImporting(true)
+    setNotice(null)
+    try {
+      // Everyone in the meeting receives the whole canvas: keep it within what the sync carries.
+      if (collab && collab.byteSize() + file.size > MAX_DOC_BYTES) {
+        setNotice('This canvas has no room for this PDF. Delete a PDF page or use a smaller file.')
+        return
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const { checkPdf } = await import('./pdf-engine')
+      const problem = await checkPdf(bytes)
+      if (problem) {
+        setNotice(problem === 'password' ? 'This PDF is password-protected. Remove the password and try again.' : 'This file is not a PDF that can be opened.')
+        return
+      }
+      const name = file.name.slice(0, 200)
+      if (collab) { setActive(collab.addPage('pdf', { name, data: bytes })); return }
+      const page: CanvasPage = { id: uid(), kind: 'pdf', content: null, scene: null, pdf: { name, data: bytesToBase64(bytes) } }
+      setPages([...pagesRef.current, page]); setActive(page.id)
+    } catch {
+      setNotice('The PDF could not be read. Try again.')
+    } finally {
+      setImporting(false)
+    }
+  }
+  const savePdfState = (id: string, pdfState: PdfState) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, pdfState } : p)))
   const saveScene = (id: string, scene: WhiteboardScene) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, scene } : p)))
   const deletePage = (id: string) => {
     if (pages.length <= 1) return
@@ -220,8 +274,18 @@ export function LessonCanvas({
         <PagesSidebar pages={pages} activeId={active.id} collapsed={collapsed} extensions={extensions}
           onSelect={setActive} onAdd={addPage} onDelete={deletePage} onUploadPdf={onUploadPdf} onToggle={() => setCollapsed((v) => !v)} />
 
-        <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : ''}`}>
-          {whiteboard ? (
+        <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : pdfPage ? ', PDF' : ''}`}>
+          {pdfPage ? (
+            <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading PDF…</div>}>
+              <PdfBoard key={active.id} pageId={active.id} file={active.pdf}
+                {...(collab
+                  ? { shared: { annots: collab.pdfAnnots(active.id), form: collab.pdfForm(active.id) }, presence }
+                  : { state: active.pdfState ?? null, onStateChange: (pdfState: PdfState) => savePdfState(active.id, pdfState) })}
+                me={caretUser ? { id: caretUser.name, name: caretUser.name } : undefined}
+                request={pdfRequest?.page === active.id ? pdfRequest : null}
+                onPageChange={(spot, byUser) => onPdfPageChange?.(active.id, spot, byUser)} />
+            </Suspense>
+          ) : whiteboard ? (
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
               {collab
                 ? <Whiteboard key={active.id} board={collab.board(active.id)} pageId={active.id} presence={presence} />
@@ -236,6 +300,16 @@ export function LessonCanvas({
                 <EditorContent editor={editor} />
               </div>
             </>
+          )}
+          {(notice || importing) && (
+            <div className="lc-snackbar" role="status">
+              <span>{importing ? 'Opening the PDF…' : notice}</span>
+              {!importing && (
+                <button type="button" className="lc-icon-btn lc-icon-btn--sm" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                  <Icon name="close" size={18} />
+                </button>
+              )}
+            </div>
           )}
           {rateVisible && (
             <div className="lc-rate">
@@ -253,6 +327,8 @@ export function LessonCanvas({
 
       <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" hidden
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = '' }} />
+      <input ref={pdfRef} type="file" accept="application/pdf,.pdf" hidden
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void importPdf(f); e.target.value = '' }} />
       {formula && <FormulaDialog initial={formula.latex} onSubmit={submitFormula} onClose={() => setFormula(null)} />}
       {rateOpen && <RateDialog onClose={() => setRateOpen(false)} onSubmit={(r, c) => { onRate?.(r, c); setRateOpen(false); setRateVisible(false) }} />}
     </div>
