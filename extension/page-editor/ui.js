@@ -58,8 +58,8 @@
   const CSS = `
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
-    .root { --bg: #1e1f20; --surf: #2d2e31; --surf-2: #37383b; --on: #e3e3e3; --muted: #c4c7c5; --line: #444746; --outline: #8e918f;
-      --primary: #a8c7fa; --on-primary: #062e6f; --tonal: #004a77; --on-tonal: #c2e7ff; --hover: rgba(227,227,227,.08); --press: rgba(227,227,227,.12);
+    .root { --bg: var(--me-1e1f20,#1e1f20); --surf: var(--me-2d2e31,#2d2e31); --surf-2: var(--me-37393b,#37383b); --on: var(--me-e3e3e3,#e3e3e3); --muted: var(--me-c4c7c5,#c4c7c5); --line: var(--me-444746,#444746); --outline: var(--me-8e918f,#8e918f);
+      --primary: var(--me-a8c7fa,#a8c7fa); --on-primary: var(--me-062e6f,#062e6f); --tonal: var(--me-004a77,#004a77); --on-tonal: var(--me-c2e7ff,#c2e7ff); --hover: color-mix(in srgb,var(--on) 8%,transparent); --press: color-mix(in srgb,var(--on) 12%,transparent);
       --sel: #1a73e8; --guide: #f439a0; --ease: cubic-bezier(.2,0,0,1);
       font: 400 14px/20px "Google Sans Text", "Google Sans", Roboto, Arial, sans-serif; letter-spacing: .1px; color: var(--on); -webkit-font-smoothing: antialiased; }
     svg { fill: currentColor; flex: none; }
@@ -101,12 +101,12 @@
       transition: left 150ms var(--ease), top 150ms var(--ease), width 150ms var(--ease), height 150ms var(--ease); }
 
     /* Tooltip and snackbar */
-    .tip { position: fixed; z-index: 3; max-width: 260px; padding: 4px 8px; border-radius: 4px; background: #e3e3e3; color: #1f1f1f; font: 500 12px/16px "Google Sans", Roboto, Arial, sans-serif;
+    .tip { position: fixed; z-index: 3; max-width: 260px; padding: 4px 8px; border-radius: 4px; background: var(--me-e3e3e3,#e3e3e3); color: var(--me-inverse-text,#1f1f1f); font: 500 12px/16px "Google Sans", Roboto, Arial, sans-serif;
       pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity 120ms var(--ease), transform 120ms var(--ease); white-space: nowrap; }
     .tip.show { opacity: 1; transform: none; }
     .tip kbd { margin-left: 8px; color: #5e5e5e; font: inherit; }
     .snack { position: fixed; left: 16px; bottom: 16px; z-index: 4; display: flex; align-items: center; gap: 4px; min-height: 48px; max-width: min(560px, calc(100vw - 32px)); padding: 6px 8px 6px 16px;
-      border-radius: 4px; background: #e3e3e3; color: #1f1f1f; box-shadow: 0 2px 6px 2px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.3); pointer-events: auto; animation: snack-in 220ms var(--ease); }
+      border-radius: 4px; background: var(--me-e3e3e3,#e3e3e3); color: var(--me-inverse-text,#1f1f1f); box-shadow: 0 2px 6px 2px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.3); pointer-events: auto; animation: snack-in 220ms var(--ease); }
     .snack span { flex: 1; padding: 8px 8px 8px 0; }
     .snack button { all: unset; height: 36px; padding: 0 12px; border-radius: 18px; color: #0b57d0; font: 500 14px/36px "Google Sans", Roboto, Arial, sans-serif; cursor: pointer; }
     .snack button:hover { background: rgba(11,87,208,.08); }

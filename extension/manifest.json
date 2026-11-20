@@ -39,6 +39,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "theme.js",
         "meet-map.js",
         "layout.js",
         "presentation-layout.js",

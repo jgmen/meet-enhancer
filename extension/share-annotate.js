@@ -18,8 +18,8 @@
   const CSS = `
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
-    .root { --bg: #1e1f20; --surf: #2d2e31; --on: #e3e3e3; --muted: #c4c7c5; --line: #444746; --primary: #a8c7fa; --on-primary: #062e6f; --tonal: #004a77; --on-tonal: #c2e7ff;
-      --hover: rgba(227,227,227,.08); --press: rgba(227,227,227,.12); --ease: cubic-bezier(.2,0,0,1);
+    .root { --bg: var(--me-1e1f20,#1e1f20); --surf: var(--me-2d2e31,#2d2e31); --on: var(--me-e3e3e3,#e3e3e3); --muted: var(--me-c4c7c5,#c4c7c5); --line: var(--me-444746,#444746); --primary: var(--me-a8c7fa,#a8c7fa); --on-primary: var(--me-062e6f,#062e6f); --tonal: var(--me-004a77,#004a77); --on-tonal: var(--me-c2e7ff,#c2e7ff);
+      --hover: color-mix(in srgb,var(--on) 8%,transparent); --press: color-mix(in srgb,var(--on) 12%,transparent); --ease: cubic-bezier(.2,0,0,1);
       pointer-events: none; font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; letter-spacing: .1px; color: var(--on); -webkit-font-smoothing: antialiased; }
     svg { fill: currentColor; flex: none; }
     .layer { position: fixed; pointer-events: none; overflow: hidden; }
@@ -29,7 +29,7 @@
     .fade { transition: opacity 600ms ease; }
     .sel { position: absolute; border: 2px solid #1a73e8; border-radius: 4px; box-shadow: 0 0 0 3px rgba(26,115,232,.2); pointer-events: none; }
     .sel.drag { border-style: dashed; }
-    .textin { position: absolute; min-width: 160px; padding: 2px 4px; border: 1.5px dashed #a8c7fa; border-radius: 4px; background: rgba(32,33,36,.6); color: #fff; font: 400 18px/1.3 "Google Sans",Roboto,Arial,sans-serif; outline: none; pointer-events: auto; }
+    .textin { position: absolute; min-width: 160px; padding: 2px 4px; border: 1.5px dashed var(--me-a8c7fa,#a8c7fa); border-radius: 4px; background: rgba(32,33,36,.6); color: #fff; font: 400 18px/1.3 "Google Sans",Roboto,Arial,sans-serif; outline: none; pointer-events: auto; }
     /* The tools: the same toolbar as the Page Editor's own (page-editor/ui.js .bar). */
     .fbar { position: fixed; display: flex; align-items: center; gap: 2px; padding: 8px 10px 8px 4px; border-radius: 20px; background: var(--bg); pointer-events: auto; user-select: none; touch-action: none;
       box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); transform-origin: var(--origin, 50% 100%); animation: grow 220ms var(--ease); }
@@ -55,11 +55,11 @@
     .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     .btn[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-radius: 12px; }
     .btn .dot { position: absolute; left: 50%; bottom: 3px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--c); }
-    .btn[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 4px; background: #e3e3e3; color: #1f1f1f;
+    .btn[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 4px; background: var(--me-e3e3e3,#e3e3e3); color: var(--me-inverse-text,#1f1f1f);
       font: 500 12px/16px "Google Sans",Roboto,Arial,sans-serif; white-space: nowrap; pointer-events: none; }
     .sep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--line); }
-    .label { padding: 0 10px 0 8px; color: #c4c7c5; font: 500 12px/34px "Google Sans Mono","Roboto Mono",monospace; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .who { padding: 0 8px; color: #c4c7c5; font-size: 12px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+    .label { padding: 0 10px 0 8px; color: var(--me-c4c7c5,#c4c7c5); font: 500 12px/34px "Google Sans Mono","Roboto Mono",monospace; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .who { padding: 0 8px; color: var(--me-c4c7c5,#c4c7c5); font-size: 12px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
     /* Option sheets: as the Page Editor's menus (.pop.sheet). */
     .pop { min-width: 200px; padding: 12px 16px 14px; border-radius: 12px; background: var(--surf); animation: in 160ms var(--ease); }
     .pop h3 { margin: 4px 0 8px; color: var(--muted); font: 500 12px/16px "Google Sans",Roboto,Arial,sans-serif; letter-spacing: .3px; }
@@ -69,9 +69,9 @@
     .sw:hover { transform: scale(1.08); }
     .sw[aria-pressed="true"]::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--primary); }
     .grid { display: flex; gap: 4px; }
-    .seg { display: inline-flex; border: 1px solid #8e918f; border-radius: 20px; overflow: hidden; }
+    .seg { display: inline-flex; border: 1px solid var(--me-8e918f,#8e918f); border-radius: 20px; overflow: hidden; }
     .seg button { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; color: var(--on); font: 500 13px/32px "Google Sans",Roboto,Arial,sans-serif; cursor: pointer; }
-    .seg button + button { border-left: 1px solid #8e918f; }
+    .seg button + button { border-left: 1px solid var(--me-8e918f,#8e918f); }
     .seg button:hover { background: var(--hover); }
     .seg button[aria-pressed="true"] { background: var(--tonal); color: var(--on-tonal); }
     .seg button[disabled] { opacity: .38; cursor: default; background: none; }
@@ -81,15 +81,15 @@
     .tile svg { width: 24px; height: 24px; }
     .tile:hover { background: var(--hover); }
     .tile[aria-pressed="true"] { background: var(--tonal); color: var(--on-tonal); }
-    .dialog { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 20px; border-radius: 24px; background: #2d2e31; }
+    .dialog { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 20px; border-radius: 24px; background: var(--me-2d2e31,#2d2e31); }
     .dialog h2 { margin: 0 0 6px; font: 400 20px/28px "Google Sans",Roboto,Arial,sans-serif; }
-    .dialog p { margin: 0 0 12px; color: #c4c7c5; font-size: 13px; }
-    .dialog textarea { width: 100%; min-height: 140px; padding: 10px; border: 1px solid #8e918f; border-radius: 8px; background: transparent; color: #e3e3e3; font: 400 14px/20px "Google Sans Text",Roboto,Arial,sans-serif; resize: vertical; outline: none; }
-    .dialog textarea:focus { border-color: #a8c7fa; box-shadow: inset 0 0 0 1px #a8c7fa; }
+    .dialog p { margin: 0 0 12px; color: var(--me-c4c7c5,#c4c7c5); font-size: 13px; }
+    .dialog textarea { width: 100%; min-height: 140px; padding: 10px; border: 1px solid var(--me-8e918f,#8e918f); border-radius: 8px; background: transparent; color: var(--me-e3e3e3,#e3e3e3); font: 400 14px/20px "Google Sans Text",Roboto,Arial,sans-serif; resize: vertical; outline: none; }
+    .dialog textarea:focus { border-color: var(--me-a8c7fa,#a8c7fa); box-shadow: inset 0 0 0 1px var(--me-a8c7fa,#a8c7fa); }
     .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-    .tbtn, .fbtn { all: unset; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; cursor: pointer; color: #a8c7fa; }
+    .tbtn, .fbtn { all: unset; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; cursor: pointer; color: var(--me-a8c7fa,#a8c7fa); }
     .tbtn:hover { background: rgba(168,199,250,.08); }
-    .fbtn { background: #a8c7fa; color: #062e6f; }
+    .fbtn { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); }
     @keyframes in { from { opacity: 0; transform: translateY(6px); } }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   `;
@@ -213,21 +213,21 @@
       :host { all: initial; display: inline-flex; align-items: center; gap: 12px; height: 48px; color-scheme: dark; }
       * { box-sizing: border-box; }
       svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
-      button { all: unset; position: relative; display: grid; place-items: center; cursor: pointer; color: #e3e3e3; transition: background-color 150ms cubic-bezier(.2,0,0,1), color 150ms, border-radius 250ms cubic-bezier(.2,0,0,1); }
-      button:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
-      .main { width: 56px; height: 48px; border-radius: 24px; background: #333537; }
+      button { all: unset; position: relative; display: grid; place-items: center; cursor: pointer; color: var(--me-e3e3e3,#e3e3e3); transition: background-color 150ms cubic-bezier(.2,0,0,1), color 150ms, border-radius 250ms cubic-bezier(.2,0,0,1); }
+      button:focus-visible { outline: 2px solid var(--me-a8c7fa,#a8c7fa); outline-offset: 2px; }
+      .main { width: 56px; height: 48px; border-radius: 24px; background: var(--me-333537,#333537); }
       .main:hover { background: #3c3e40; }
-      .main[aria-pressed="true"] { background: #a8c7fa; color: #062e6f; }
-      .group { display: inline-flex; align-items: center; gap: 2px; height: 48px; padding: 0 6px; border-radius: 24px; background: #333537; animation: in 200ms cubic-bezier(.2,0,0,1); }
+      .main[aria-pressed="true"] { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); }
+      .group { display: inline-flex; align-items: center; gap: 2px; height: 48px; padding: 0 6px; border-radius: 24px; background: var(--me-333537,#333537); animation: in 200ms cubic-bezier(.2,0,0,1); }
       .group[hidden] { display: none; }
       .t { width: 40px; height: 40px; border-radius: 20px; }
       .t svg { width: 22px; height: 22px; }
       .t:hover { background: rgba(227,227,227,.08); }
-      .t[aria-pressed="true"] { background: #a8c7fa; color: #062e6f; border-radius: 12px; }
+      .t[aria-pressed="true"] { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); border-radius: 12px; }
       .t .dot { position: absolute; left: 50%; bottom: 4px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--c); }
       .sep { width: 1px; height: 24px; margin: 0 4px; background: #5f6368; }
       button[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 4px;
-        background: #e3e3e3; color: #1f1f1f; font: 500 12px/16px "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; pointer-events: none; }
+        background: var(--me-e3e3e3,#e3e3e3); color: var(--me-inverse-text,#1f1f1f); font: 500 12px/16px "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; pointer-events: none; }
       @keyframes in { from { opacity: 0; transform: scaleX(.92); } }
       @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
     `;

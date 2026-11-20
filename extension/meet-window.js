@@ -27,10 +27,10 @@
   // background), -high #282a2c, on-surface #e3e3e3, on-surface-variant #c4c7c5, outline-variant
   // #444746, primary #a8c7fa. ui.js replaces them with Meet's live values (MeetMap.theme()).
   const CSS = `
-    .meet-window { --mw-surface:#1e1f20; --mw-surface-raised:#282a2c; --mw-on-surface:#e3e3e3; --mw-muted:#c4c7c5; --mw-outline:#444746; --mw-hover:rgba(227,227,227,.08); --mw-pressed:rgba(227,227,227,.12); --mw-icon-hover:rgba(196,199,197,.08); --mw-icon-pressed:rgba(196,199,197,.12); --mw-focus:#a8c7fa; --mw-accent:#a8c7fa;
+    .meet-window { --mw-surface:var(--me-1e1f20,#1e1f20); --mw-surface-raised:var(--me-282a2c,#282a2c); --mw-on-surface:var(--me-e3e3e3,#e3e3e3); --mw-muted:var(--me-c4c7c5,#c4c7c5); --mw-outline:var(--me-444746,#444746); --mw-hover:color-mix(in srgb,var(--mw-on-surface) 8%,transparent); --mw-pressed:color-mix(in srgb,var(--mw-on-surface) 12%,transparent); --mw-icon-hover:color-mix(in srgb,var(--mw-muted) 8%,transparent); --mw-icon-pressed:color-mix(in srgb,var(--mw-muted) 12%,transparent); --mw-focus:var(--me-a8c7fa,#a8c7fa); --mw-accent:var(--me-a8c7fa,#a8c7fa);
       position:fixed; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; overscroll-behavior:contain;
-      border:1px solid var(--mw-outline); border-radius:16px; background:var(--mw-surface); color:var(--mw-on-surface);
-      font:400 14px/20px "Google Sans",Roboto,Arial,sans-serif; box-shadow:0 4px 8px 3px #00000026,0 1px 3px #0000004d; }
+      border:1px solid var(--me-panel-border,var(--mw-outline)); border-radius:16px; background:var(--mw-surface); color:var(--mw-on-surface);
+      font:400 14px/20px "Google Sans",Roboto,Arial,sans-serif; box-shadow:var(--me-panel-shadow,0 4px 8px 3px #00000026,0 1px 3px #0000004d); }
     .meet-window[hidden] { display:none!important; }
     :where(.meet-window) :where(button) { all:unset; box-sizing:border-box; cursor:pointer; }
     .meet-window button:focus-visible { outline:2px solid var(--mw-focus); outline-offset:2px; }

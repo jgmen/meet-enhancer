@@ -1,6 +1,6 @@
 // Excalidraw page. Loaded on demand (React.lazy) so text-only canvases stay light.
 // With `board`, the scene lives in the shared Yjs document; otherwise in `scene`/`onChange`.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CaptureUpdateAction, Excalidraw, MainMenu, getSceneVersion, reconcileElements, restoreElements } from '@excalidraw/excalidraw'
 import type { Collaborator, ExcalidrawImperativeAPI, SocketId } from '@excalidraw/excalidraw/types'
 import '@excalidraw/excalidraw/index.css'
@@ -11,6 +11,13 @@ import { applyExcalidrawTheme } from './excalidraw-theme'
 import { WhiteboardToolbar, useWhiteboardToolState } from './WhiteboardToolbar'
 
 applyExcalidrawTheme()
+// Appearance stays local; changing it never writes a shared board's scene or background.
+const subscribeTheme = (notify: () => void) => {
+  window.addEventListener('meet-theme-change', notify)
+  return () => window.removeEventListener('meet-theme-change', notify)
+}
+const readTheme = () => document.documentElement.getAttribute('data-meet-theme') === 'light' ? 'light' as const : 'dark' as const
+const useTheme = () => useSyncExternalStore(subscribeTheme, readTheme)
 // New boards are transparent, so the board shows the Canvas card surface exactly (a color would be
 // passed through Excalidraw's dark-mode inversion filter). A color picked in the menu still applies.
 const BOARD_BACKGROUND = 'transparent'
@@ -43,6 +50,7 @@ export default function Whiteboard({ scene, onChange, board, pageId, presence }:
 
 function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; onChange: (scene: WhiteboardScene) => void }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
+  const theme = useTheme()
   const tools = useWhiteboardToolState()
   // Excalidraw reports every pointer move; only content changes are passed on.
   const last = useRef({
@@ -55,7 +63,7 @@ function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; 
       <WhiteboardToolbar api={api} state={tools.state} container={tools.container} />
       <div className="lc-whiteboard__board" ref={tools.ref}>
       <Excalidraw
-        theme="dark"
+        theme={theme}
         excalidrawAPI={setApi}
         initialData={{
           elements: (scene?.elements ?? []) as Elements,
@@ -87,6 +95,7 @@ function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId
   const api = useRef<ExcalidrawImperativeAPI | null>(null)
   const [collaborating, setCollaborating] = useState(false)
   const [toolbarApi, setToolbarApi] = useState<ExcalidrawImperativeAPI | null>(null)
+  const theme = useTheme()
   const tools = useWhiteboardToolState()
 
   // Live cursors of the people on this same board, drawn by Excalidraw itself (collaborators).
@@ -164,7 +173,7 @@ function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId
       <WhiteboardToolbar api={toolbarApi} state={tools.state} container={tools.container} />
       <div className="lc-whiteboard__board" ref={tools.ref}>
       <Excalidraw
-        theme="dark"
+        theme={theme}
         initialData={initialData}
         excalidrawAPI={(a) => { api.current = a; (window as unknown as { __excalidrawAPI?: unknown }).__excalidrawAPI = a; applyRemote.current(); showPeers.current(); setToolbarApi(a) }}
         isCollaborating={collaborating}

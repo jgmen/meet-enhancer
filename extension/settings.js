@@ -7,14 +7,15 @@ const $ = (id) => document.getElementById(id);
 const defaults = globalThis.MEET_ROOM_CONFIG || {};
 
 async function load() {
-  const stored = await chrome.storage.local.get(['meetRoomAutoKnock', 'meetFollowCanvas']);
+  const stored = await chrome.storage.local.get(['meetRoomAutoKnock', 'meetFollowCanvas', 'meetLightTheme']);
   $('auto-knock').checked = stored.meetRoomAutoKnock ?? defaults.autoKnock ?? true;
   $('follow').checked = stored.meetFollowCanvas ?? true;
+  $('light-theme').checked = stored.meetLightTheme === true;
 }
 
 $('settings').addEventListener('submit', async (event) => {
   event.preventDefault();
-  await chrome.storage.local.set({ meetRoomAutoKnock: $('auto-knock').checked, meetFollowCanvas: $('follow').checked });
+  await chrome.storage.local.set({ meetRoomAutoKnock: $('auto-knock').checked, meetFollowCanvas: $('follow').checked, meetLightTheme: $('light-theme').checked });
   $('saved').textContent = 'Saved.';
   setTimeout(() => { $('saved').textContent = ''; }, 4000);
   void refresh();

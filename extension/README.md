@@ -169,3 +169,12 @@ Versão 0.37.0: **Editor visual de páginas** (Visual Page Editor & Interactive 
 - **Limites:** páginas internas do Chrome e a Chrome Web Store não podem ser editadas. Anotações acompanham a rolagem da página, não a de painéis internos com rolagem própria. A captura de tela precisa que o editor tenha sido aberto pelo ícone, atalho ou menu nessa aba.
 
 Testado no Chromium 157 numa cópia real da Wikipédia e numa página com Trusted Types estrito: mover com guias, desfazer/refazer, edição de texto, caneta, retângulo, marcação de texto, painel de estilo, excluir/desfazer, inserir, duplicar, borracha, spotlight, restaurar a página (e desfazer), exportações e restauração das alterações depois de recarregar a página. A sala de colaboração foi verificada até a ponte do Meet; o fluxo com dois participantes precisa do servidor de salas.
+
+
+**Tema claro:** no ícone da extensão, ative **Settings → Light theme → Save**. Aplica na hora ao Meet, às janelas Canvas/Assistant, menus, avisos, ferramentas de anotação no Meet e painel do editor. A preferência é local (`chrome.storage.local.meetLightTheme`); outras pessoas mantêm o próprio tema. Desativar restaura as cores originais. Vídeos e conteúdo compartilhado não recebem filtros.
+
+Implementação em [theme.js](theme.js): tokens Material 3, escopo nativo `.P9KVBf` e superfícies antigas medidos pelo REA no Meet aberto (Chromium 157, 20/11/2026). Os componentes em Shadow DOM usam variáveis herdadas com fallback para o tema original; Canvas, Assistant e o painel do editor observam a mesma preferência nos próprios documentos. O quadro branco também acompanha a troca, sem alterar o documento compartilhado.
+
+Validação: `REA_PLAYWRIGHT_MODULE=... node tests/extension/theme-smoke.cjs` verifica salvar no popup, propagação para janelas e frames, menus criados depois da troca, quadro branco, novas abas e reversão/remoção da preferência.
+
+A paleta clara mantém fundos nativos dos tiles e estados dos badges, com nomes legíveis sobre vídeo. No Canvas, a página é branca; hover, botões desabilitados, mensagens de erro, tooltips e avisos usam cores do tema. O teste de tema também cobre esses contrastes e a preservação das cores de mídia.

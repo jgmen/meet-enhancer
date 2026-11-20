@@ -43,28 +43,28 @@ ${W} ${sel}:not(:has(.ToolIcon__icon))::before{${paint(svg, 'flex:none;')}}`),
 // Canvas tokens (canvas.css) mapped onto Excalidraw's theme variables.
 const COLORS = `${W}, ${W}.theme--dark {
   --ui-font: var(--lc-font);
-  --color-primary: #a8c7fa; --color-primary-darker: #c2e7ff; --color-primary-darkest: #d3e3fd;
-  --color-primary-hover: #c2e7ff; --color-primary-light: #004a77; --color-primary-light-darker: #0b57d0;
-  --color-brand-hover: #c2e7ff; --color-brand-active: #d3e3fd;
-  --color-surface-primary-container: #004a77; --color-on-primary-container: #c2e7ff;
-  --color-surface-lowest: #1e1f20; --color-surface-low: #282a2c; --color-surface-mid: #333537; --color-surface-high: #37393b;
-  --color-on-surface: #e3e3e3; --text-primary-color: #e3e3e3; --icon-fill-color: #e3e3e3;
-  --color-border-outline: #8e918f; --color-border-outline-variant: #444746;
-  --color-gray-80: #444746; --color-gray-85: #333537; --color-gray-90: #282a2c; --color-gray-100: #1e1f20;
-  --island-bg-color: #333537; --popup-bg-color: #333537; --popup-secondary-bg-color: #37393b; --popup-text-color: #e3e3e3;
-  --sidebar-bg-color: #282a2c; --sidebar-border-color: #444746; --dialog-border-color: #444746; --default-border-color: #444746;
-  --default-bg-color: #282a2c; --overlay-bg-color: rgba(0, 0, 0, .4);
-  --input-bg-color: #1e1f20; --input-border-color: #444746; --input-hover-bg-color: #333537; --input-label-color: #e3e3e3;
-  --button-hover-bg: rgba(227, 227, 227, .08); --button-active-bg: rgba(227, 227, 227, .12); --button-active-border: #a8c7fa;
-  --button-gray-1: #37393b; --button-gray-2: #333537; --button-gray-3: #282a2c;
-  --focus-highlight-color: #a8c7fa; --select-highlight-color: #a8c7fa; --link-color: #a8c7fa; --color-selection: #7cacf8;
-  --keybinding-color: #c4c7c5; --scrollbar-thumb: #444746; --scrollbar-thumb-hover: #8e918f;
-  --color-slider-track: #444746; --color-slider-thumb: #a8c7fa;
+  --color-primary: var(--me-a8c7fa,#a8c7fa); --color-primary-darker: var(--me-c2e7ff,#c2e7ff); --color-primary-darkest: #d3e3fd;
+  --color-primary-hover: var(--me-c2e7ff,#c2e7ff); --color-primary-light: var(--me-004a77,#004a77); --color-primary-light-darker: #0b57d0;
+  --color-brand-hover: var(--me-c2e7ff,#c2e7ff); --color-brand-active: #d3e3fd;
+  --color-surface-primary-container: var(--me-004a77,#004a77); --color-on-primary-container: var(--me-c2e7ff,#c2e7ff);
+  --color-surface-lowest: var(--me-1e1f20,#1e1f20); --color-surface-low: var(--me-282a2c,#282a2c); --color-surface-mid: var(--me-333537,#333537); --color-surface-high: var(--me-37393b,#37393b);
+  --color-on-surface: var(--me-e3e3e3,#e3e3e3); --text-primary-color: var(--me-e3e3e3,#e3e3e3); --icon-fill-color: var(--me-e3e3e3,#e3e3e3);
+  --color-border-outline: var(--me-8e918f,#8e918f); --color-border-outline-variant: var(--me-444746,#444746);
+  --color-gray-80: var(--me-444746,#444746); --color-gray-85: var(--me-333537,#333537); --color-gray-90: var(--me-282a2c,#282a2c); --color-gray-100: var(--me-1e1f20,#1e1f20);
+  --island-bg-color: var(--me-333537,#333537); --popup-bg-color: var(--me-333537,#333537); --popup-secondary-bg-color: var(--me-37393b,#37393b); --popup-text-color: var(--me-e3e3e3,#e3e3e3);
+  --sidebar-bg-color: var(--me-282a2c,#282a2c); --sidebar-border-color: var(--me-444746,#444746); --dialog-border-color: var(--me-444746,#444746); --default-border-color: var(--me-444746,#444746);
+  --default-bg-color: var(--me-282a2c,#282a2c); --overlay-bg-color: rgba(0, 0, 0, .4);
+  --input-bg-color: var(--me-1e1f20,#1e1f20); --input-border-color: var(--me-444746,#444746); --input-hover-bg-color: var(--me-333537,#333537); --input-label-color: var(--me-e3e3e3,#e3e3e3);
+  --button-hover-bg: rgba(227, 227, 227, .08); --button-active-bg: rgba(227, 227, 227, .12); --button-active-border: var(--me-a8c7fa,#a8c7fa);
+  --button-gray-1: var(--me-37393b,#37393b); --button-gray-2: var(--me-333537,#333537); --button-gray-3: var(--me-282a2c,#282a2c);
+  --focus-highlight-color: var(--me-a8c7fa,#a8c7fa); --select-highlight-color: var(--me-a8c7fa,#a8c7fa); --link-color: var(--me-a8c7fa,#a8c7fa); --color-selection: #7cacf8;
+  --keybinding-color: var(--me-c4c7c5,#c4c7c5); --scrollbar-thumb: var(--me-444746,#444746); --scrollbar-thumb-hover: var(--me-8e918f,#8e918f);
+  --color-slider-track: var(--me-444746,#444746); --color-slider-thumb: var(--me-a8c7fa,#a8c7fa);
   --border-radius-md: 8px; --border-radius-lg: 12px;
   --shadow-island: 0 2px 6px 2px rgba(0, 0, 0, .15), 0 1px 2px rgba(0, 0, 0, .3);
   --modal-shadow: 0 4px 8px 3px rgba(0, 0, 0, .15), 0 1px 3px rgba(0, 0, 0, .3);
   --library-dropdown-shadow: var(--shadow-island); --sidebar-shadow: var(--modal-shadow);
-  --RadioGroup-choice-color-on: #062e6f;
+  --RadioGroup-choice-color-on: var(--me-062e6f,#062e6f);
   font-family: var(--lc-font);
 }
 ${W} { background: var(--lc-surface); }

@@ -1,7 +1,5 @@
 /* Assistant: Canvas tokens (canvas.css) and Meet's Material 3 dark look. */
 .as-root { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 0 16px 16px; }
-/* .lc-root button { color: inherit } would otherwise win over the primary button color. */
-.as-root .lc-btn--primary { color: var(--lc-on-accent); }
 .as-root .as-link { color: var(--lc-accent); }
 
 .as-bar { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; }
@@ -38,7 +36,7 @@
 .as-launch > .lc-btn { margin-top: 4px; }
 .as-note { margin: 4px 0 0; max-width: 320px; color: var(--lc-text-muted); font-size: 12px; line-height: 16px; }
 .as-link { padding: 0; border: 0; background: none; color: var(--lc-accent); font: inherit; text-decoration: underline; cursor: pointer; }
-.as-field__error { margin: 0; max-width: 320px; color: #f2b8b5; font-size: 13px; }
+.as-field__error { margin: 0; max-width: 320px; color: var(--lc-error); font-size: 13px; }
 
 
 .as-notice { flex: none; padding: 16px; border-radius: 16px; background: var(--lc-surface-high); color: var(--lc-text-muted); }
@@ -66,7 +64,7 @@
 .as-typing i:nth-child(3) { animation-delay: .3s; }
 @keyframes as-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 
-.as-error { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 16px; border-radius: 12px; background: rgba(242, 139, 130, .12); color: #f2b8b5; }
+.as-error { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--lc-error-container); color: var(--lc-error); }
 .as-error p { margin: 0; }
 
 /* Message box like Meet's chat: outlined pill, transparent, plain send icon. */

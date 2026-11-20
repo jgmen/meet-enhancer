@@ -48,16 +48,16 @@
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = `
-        :host { all:initial; position:fixed; inset:auto; z-index:2147483000; width:var(--support-size,44px); height:var(--support-size,44px); display:block; color-scheme:dark; }
+        :host { all:initial; position:fixed; inset:auto; z-index:2147483000; width:var(--support-size,44px); height:var(--support-size,44px); display:block; color-scheme:var(--me-color-scheme,dark); }
         :host([data-sidebar="true"]) { position:absolute; inset:0; left:0!important; top:0!important; width:100%; height:100%; }
         :host([hidden]) { display:none!important; }
-        .launcher { all:unset; box-sizing:border-box; display:grid; place-items:center; width:100%; height:100%; border-radius:14px; background:#303134; color:#c2e7ff; border:1px solid #5f636855; cursor:pointer; box-shadow:0 2px 8px #0003; transition:background 120ms,box-shadow 120ms; }
+        .launcher { all:unset; box-sizing:border-box; display:grid; place-items:center; width:100%; height:100%; border-radius:14px; background:var(--me-303134,#303134); color:var(--me-c2e7ff,#c2e7ff); border:1px solid #5f636855; cursor:pointer; box-shadow:0 2px 8px #0003; transition:background 120ms,box-shadow 120ms; }
         .launcher[hidden] { display:none!important; }
-        .launcher:hover { background:#3c4043; box-shadow:0 3px 12px #0004; }
-        .launcher:focus-visible { outline:3px solid #a8c7fa; outline-offset:3px; }
+        .launcher:hover { background:var(--me-3c4043,#3c4043); box-shadow:0 3px 12px #0004; }
+        .launcher:focus-visible { outline:3px solid var(--me-a8c7fa,#a8c7fa); outline-offset:3px; }
         .launcher:disabled { opacity:.55; cursor:wait; }
         svg { width:22px; height:22px; pointer-events:none; }
-        .hint { position:absolute; right:0; bottom:calc(100% + 10px); width:max-content; max-width:220px; padding:10px 12px; border-radius:10px; background:#e3e3e3; color:#202124; font:12px/1.4 Arial,sans-serif; box-shadow:0 2px 8px #0003; }
+        .hint { position:absolute; right:0; bottom:calc(100% + 10px); width:max-content; max-width:220px; padding:10px 12px; border-radius:10px; background:var(--me-e3e3e3,#e3e3e3); color:var(--me-202124,#202124); font:12px/1.4 Arial,sans-serif; box-shadow:0 2px 8px #0003; }
         .hint[hidden] { display:none; }
         @media (prefers-reduced-motion:reduce) { .launcher { transition:none; } }
         @media print { :host { display:none!important; } }
@@ -112,7 +112,7 @@
       .meet-window[data-mode="stage"] .edge-handle, .meet-window[data-mode="stage"] .resize-handle { display:none; }
       .meet-window[data-sidebar="true"] { position:absolute; left:0!important; top:0!important; width:100%!important; height:100%!important; max-height:100%!important; border:0; border-radius:var(--sidebar-radius,16px); box-shadow:none; }
       .meet-window[data-mode="stage"] { border-radius:12px; }
-      .snap-preview { position:fixed; box-sizing:border-box; pointer-events:none; border:2px solid #a8c7fa; border-radius:16px; background:#a8c7fa26; }
+      .snap-preview { position:fixed; box-sizing:border-box; pointer-events:none; border:2px solid var(--me-a8c7fa,#a8c7fa); border-radius:16px; background:#a8c7fa26; }
       .snap-preview[hidden] { display:none!important; }
       /* While dragging, the content (an iframe) must not take the pointer: Chromium then sends the moves and
          the release into the iframe and the drag never ends (seen in Meet when narrowing a docked window). */
@@ -208,10 +208,14 @@
     // Meet's live palette on our window (meet-window.js keeps the measured values as defaults).
     function applyTheme() {
       const t = MeetMap.theme();
-      if (!t) return;
+      if (!t) {
+        for (const name of ['surface','surface-raised','on-surface','muted','outline','focus','accent']) panel.style.removeProperty(`--mw-${name}`);
+        return;
+      }
       const vars = { '--mw-surface':t.surface, '--mw-surface-raised':t.raised, '--mw-on-surface':t.onSurface, '--mw-muted':t.muted, '--mw-outline':t.outline, '--mw-focus':t.accent, '--mw-accent':t.accent };
       for (const [name, value] of Object.entries(vars)) if (panel.style.getPropertyValue(name) !== value) panel.style.setProperty(name, value);
     }
+    globalThis.addEventListener('meet-theme-change', applyTheme);
     function transition(next, reason, focus = true) {
       if (next === state) return;
       const from = state;
@@ -518,6 +522,7 @@
     document.addEventListener('transitionend', schedule, true);
     document.addEventListener('animationend', schedule, true);
     function destroy() {
+      globalThis.removeEventListener('meet-theme-change', applyTheme);
       if (!alive) return;
       transition('closed', 'destroy', false);
       if(stageTransitionFrame!==null)cancelAnimationFrame(stageTransitionFrame);stageTransitionFrame=null;stageStartRect=null;

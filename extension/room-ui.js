@@ -7,17 +7,17 @@
   const CSS = `
     :host { all: initial; }
     .stack { position: fixed; z-index: 2147483000; left: 16px; bottom: 96px; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 32px)); }
-    .card { box-sizing: border-box; padding: 16px 16px 10px; border-radius: 16px; background: #2d2e31; color: #e3e3e3; box-shadow: 0 4px 8px 3px #00000026, 0 1px 3px #0000004d;
+    .card { box-sizing: border-box; padding: 16px 16px 10px; border-radius: 16px; background: var(--me-2d2e31,#2d2e31); color: var(--me-e3e3e3,#e3e3e3); box-shadow: 0 4px 8px 3px #00000026, 0 1px 3px #0000004d;
       font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; letter-spacing: .01em; animation: enter 200ms cubic-bezier(0.4,0,0.2,1); }
-    .title { margin: 0 0 4px; font: 500 16px/24px "Google Sans",Roboto,Arial,sans-serif; color: #e3e3e3; }
-    .text { margin: 0; color: #c4c7c5; }
-    .code { display: inline-block; margin-left: 2px; padding: 0 8px; border-radius: 8px; background: #004a77; color: #c2e7ff; font: 500 15px/24px "Google Sans Mono","Roboto Mono",monospace; letter-spacing: .12em; }
+    .title { margin: 0 0 4px; font: 500 16px/24px "Google Sans",Roboto,Arial,sans-serif; color: var(--me-e3e3e3,#e3e3e3); }
+    .text { margin: 0; color: var(--me-c4c7c5,#c4c7c5); }
+    .code { display: inline-block; margin-left: 2px; padding: 0 8px; border-radius: 8px; background: var(--me-004a77,#004a77); color: var(--me-c2e7ff,#c2e7ff); font: 500 15px/24px "Google Sans Mono","Roboto Mono",monospace; letter-spacing: .12em; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-    button { all: unset; box-sizing: border-box; cursor: pointer; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; color: #a8c7fa; }
+    button { all: unset; box-sizing: border-box; cursor: pointer; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; color: var(--me-a8c7fa,#a8c7fa); }
     button:hover { background: #a8c7fa14; }
-    button:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
-    button.primary { background: #a8c7fa; color: #062e6f; }
-    button.primary:hover { background: #b9d3fb; }
+    button:focus-visible { outline: 2px solid var(--me-a8c7fa,#a8c7fa); outline-offset: 2px; }
+    button.primary { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); }
+    button.primary:hover { background: var(--me-b9d3fb,#b9d3fb); }
     @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
     @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
   `;
