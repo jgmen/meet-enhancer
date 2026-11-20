@@ -1,6 +1,6 @@
 /* Annotate and edit through the screen share (viewer side). When someone in the room presents a
-   tab that has the Page Editor on with "Allow on my shared tab" (page-editor/stream.js), a
-   toolbar appears over that presentation in Meet: laser, pen, highlighter, arrow, rectangle,
+   tab with annotations allowed (page-editor/stream.js), an "Annotate" button appears in Meet's
+   own control bar; it opens the tools right there: laser, pen, highlighter, arrow, rectangle,
    text and eraser, and, when they allow it, selecting and editing the page itself. Everything is
    applied by the presenter's extension on the real page, so all the call sees it in the video.
 
@@ -28,13 +28,13 @@
     .sel { position: absolute; border: 2px solid #1a73e8; border-radius: 4px; box-shadow: 0 0 0 3px rgba(26,115,232,.2); pointer-events: none; }
     .sel.drag { border-style: dashed; }
     .textin { position: absolute; min-width: 160px; padding: 2px 4px; border: 1.5px dashed #a8c7fa; border-radius: 4px; background: rgba(32,33,36,.6); color: #fff; font: 400 18px/1.3 "Google Sans",Roboto,Arial,sans-serif; outline: none; pointer-events: auto; }
-    .bar, .ctx, .pop, .dialog { position: fixed; pointer-events: auto; background: #1e1f20; box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); }
-    .bar { display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 20px; animation: in 220ms var(--ease); }
+    .fbar { position: fixed; display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 28px; background: #1e1f20; pointer-events: auto;
+      box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); transform-origin: var(--origin, 50% 100%); animation: grow 220ms var(--ease); }
+    .fbar .btn { width: 44px; height: 44px; border-radius: 22px; }
+    .fbar .btn svg { width: 24px; height: 24px; }
+    @keyframes grow { from { opacity: 0; transform: translateY(10px) scale(.9); } }
+    .ctx, .pop, .dialog { position: fixed; pointer-events: auto; background: #1e1f20; box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); }
     .ctx { display: flex; align-items: center; padding: 4px; border-radius: 14px; animation: in 140ms var(--ease); }
-    .pill { all: unset; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: #1e1f20; color: #e3e3e3; cursor: pointer;
-      font: 500 14px/40px "Google Sans",Roboto,Arial,sans-serif; box-shadow: 0 2px 6px 2px rgba(0,0,0,.15), 0 1px 2px rgba(0,0,0,.3); position: fixed; pointer-events: auto; animation: in 220ms var(--ease); }
-    .pill:hover { background: #2d2e31; }
-    .pill svg { width: 20px; height: 20px; color: #a8c7fa; }
     .btn { all: unset; position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; color: #e3e3e3; cursor: pointer; transition: background-color 150ms var(--ease), border-radius 250ms var(--ease); }
     .ctx .btn { width: 34px; height: 34px; border-radius: 10px; }
     .btn svg { width: 22px; height: 22px; }
@@ -86,7 +86,7 @@
   }
   const svgEl = (tag, attrs) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 
-  function start() {
+  function start({ notify } = {}) {
     const host = h('div', { id: 'meet-enhancer-share-annotate', style: 'position:fixed;inset:0;z-index:2147483000;pointer-events:none;color-scheme:dark' });
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style'); style.textContent = CSS;
@@ -100,7 +100,7 @@
 
     const streams = new Map(); // s -> { from, w, h, edits, name, title, at }
     const S = { open: false, tool: 'off', color: COLORS[0], stream: null, view: null, sel: null, drag: null, name: '' };
-    let connection = null, unsubscribe = [], raf = 0, bar = null, pill = null, ctx = null, pop = null, dialog = null;
+    let connection = null, unsubscribe = [], raf = 0, ctx = null, pop = null, dialog = null;
     void chrome.storage.local.get('meetAccountName').then((v) => { S.name = String(v.meetAccountName || '').slice(0, 40); }).catch(() => {});
 
     const send = (body) => {
@@ -138,7 +138,13 @@
       const now = Date.now();
       for (const [id, st] of streams) if (now - st.at > 14000) streams.delete(id);
       const st = [...streams.values()].sort((a, b) => b.at - a.at).find((s) => findView(s)) || null;
-      if (st?.id !== S.stream?.id) { S.sel = null; S.drag = null; if (!st) setTool('off'); }
+      if (st?.id !== S.stream?.id) {
+        // The presentation this person was annotating ended (stopped, tab closed, page changed,
+        // presenter left): they leave too, with a notice, and nothing stays switched on.
+        if (S.stream && S.open) notify?.(`${S.stream.name || 'The presenter'} stopped presenting. Annotations closed.`);
+        S.sel = null; S.drag = null;
+        if (!st) { S.open = false; setTool('off'); dialog?.remove(); dialog = null; }
+      }
       S.stream = st;
       S.view = st ? findView(st) : null;
       if (!S.view) { hideAll(); if (streams.size) raf = requestAnimationFrame(frame); return; }
@@ -156,57 +162,111 @@
     const schedule = () => { if (!raf) raf = requestAnimationFrame(frame); };
     function hideAll() {
       layer.style.display = 'none';
-      bar?.remove(); bar = null; pill?.remove(); pill = null; ctx?.remove(); ctx = null; pop?.remove(); pop = null;
+      tray.remove(); trayKey = ''; fbar?.remove(); fbar = null; fbarKey = ''; ctx?.remove(); ctx = null; pop?.remove(); pop = null;
       if (!streams.size) host.remove();
     }
 
-    // ---------- Toolbar ----------
-    const TOOLS = [['off', 'arrow_selector_tool', 'Stop annotating'], ['laser', 'near_me', 'Laser pointer'], ['pen', 'stylus', 'Pen'], ['hl', 'ink_highlighter', 'Highlighter'],
+    // ---------- Tools in Meet's own control bar ----------
+    // One "Annotate" button among Meet's buttons (before More options), shaped like them; pressed,
+    // the tools open right there in a compact group. Only while an annotatable presentation is
+    // on screen. Meet may redraw its bar: the button is put back on every frame.
+    const TOOLS = [['laser', 'near_me', 'Laser pointer'], ['pen', 'stylus', 'Pen'], ['hl', 'ink_highlighter', 'Highlighter'],
       ['arrow', 'arrow_right_alt', 'Arrow'], ['rect', 'rectangle', 'Rectangle'], ['text', 'title', 'Text'], ['eraser', 'ink_eraser', 'Eraser']];
-    /** Where the toolbar goes: in the gap under the presentation (above Meet's controls) when it
-        fits, so it never covers the picture; otherwise at the top edge of the picture. */
-    function chromeTop(height) {
-      const { box } = S.view;
-      let floor = innerHeight - 8;
-      try { const controls = MeetMap.REGIONS.controls(); if (controls) floor = Math.min(floor, controls.getBoundingClientRect().top - 8); } catch {}
-      const below = Math.min(box.bottom, innerHeight) + 10;
-      if (below + height <= floor) return below;
-      return Math.max(8, box.top + 12);
+    const TRAY_CSS = `
+      :host { all: initial; display: inline-flex; align-items: center; gap: 12px; height: 48px; color-scheme: dark; }
+      * { box-sizing: border-box; }
+      svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
+      button { all: unset; position: relative; display: grid; place-items: center; cursor: pointer; color: #e3e3e3; transition: background-color 150ms cubic-bezier(.2,0,0,1), color 150ms, border-radius 250ms cubic-bezier(.2,0,0,1); }
+      button:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
+      .main { width: 56px; height: 48px; border-radius: 24px; background: #333537; }
+      .main:hover { background: #3c3e40; }
+      .main[aria-pressed="true"] { background: #a8c7fa; color: #062e6f; }
+      .group { display: inline-flex; align-items: center; gap: 2px; height: 48px; padding: 0 6px; border-radius: 24px; background: #333537; animation: in 200ms cubic-bezier(.2,0,0,1); }
+      .group[hidden] { display: none; }
+      .t { width: 40px; height: 40px; border-radius: 20px; }
+      .t svg { width: 22px; height: 22px; }
+      .t:hover { background: rgba(227,227,227,.08); }
+      .t[aria-pressed="true"] { background: #a8c7fa; color: #062e6f; border-radius: 12px; }
+      .t .dot { position: absolute; left: 50%; bottom: 4px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--c); }
+      .sep { width: 1px; height: 24px; margin: 0 4px; background: #5f6368; }
+      button[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 4px;
+        background: #e3e3e3; color: #1f1f1f; font: 500 12px/16px "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; pointer-events: none; }
+      @keyframes in { from { opacity: 0; transform: scaleX(.92); } }
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+    `;
+    const tray = h('span', { 'data-meet-enhancer-owned': 'annotate', style: 'display:inline-flex;align-items:center' });
+    const trayRoot = tray.attachShadow({ mode: 'open' });
+    let trayKey = '';
+    function meetBar() {
+      try {
+        const leave = MeetMap.leave();
+        let n = leave?.parentElement;
+        while (n && n !== document.body && getComputedStyle(n).display !== 'grid') n = n.parentElement;
+        if (!n || n === document.body) return null;
+        let wrapper = leave; while (wrapper.parentElement !== n) wrapper = wrapper.parentElement;
+        return { grid: n, before: wrapper.previousElementSibling || wrapper };
+      } catch { return null; }
     }
+    let fbar = null, fbarKey = '';
     function renderChrome() {
-      const { box } = S.view;
-      if (!S.open) {
-        bar?.remove(); bar = null; pop?.remove(); pop = null;
-        if (!pill) {
-          pill = h('button', { class: 'pill', type: 'button', onclick: () => { S.open = true; setTool('pen'); } }, icon('edit_note'), `Annotate ${S.stream.name ? `${S.stream.name}’s` : 'the'} tab`);
-          root.append(pill);
-        }
-        pill.style.left = `${Math.round(box.left + box.width / 2 - pill.offsetWidth / 2)}px`;
-        pill.style.top = `${Math.round(chromeTop(pill.offsetHeight))}px`;
-        return;
+      const place = meetBar();
+      if (!place) { tray.remove(); fbar?.remove(); fbar = null; fbarKey = ''; return; }
+      if (tray.parentElement !== place.grid || (tray.nextElementSibling !== place.before && place.before !== tray)) place.grid.insertBefore(tray, place.before);
+      const key = `${S.open}|${S.stream.name}`;
+      if (key !== trayKey) {
+        trayKey = key;
+        const main = h('button', { class: 'main', type: 'button', 'aria-pressed': String(S.open), onclick: () => { S.open = !S.open; setTool(S.open ? 'pen' : 'off'); } }, icon('edit_note'));
+        const label = S.open ? 'Stop annotating' : `Annotate ${S.stream.name ? `${S.stream.name}’s` : 'the'} shared tab`;
+        main.setAttribute('aria-label', label); main.dataset.tip = label;
+        const style = document.createElement('style'); style.textContent = TRAY_CSS;
+        trayRoot.replaceChildren(style, main);
       }
-      pill?.remove(); pill = null;
-      if (!bar || bar.dataset.edits !== String(!!S.stream.edits)) {
-        bar?.remove();
-        bar = h('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Annotate the presentation', 'data-edits': String(!!S.stream.edits) });
-        bar.append(h('span', { class: 'who', title: S.stream.title || '' }, S.stream.name || 'Shared tab'), h('div', { class: 'sep' }));
+      renderFloating(place);
+    }
+    // The tools float just above Meet's control bar, centered on the Annotate button.
+    function renderFloating(place) {
+      if (!S.open) { fbar?.remove(); fbar = null; fbarKey = ''; return; }
+      const key = `${!!S.stream.edits}|${S.tool}|${S.color}`;
+      if (key !== fbarKey || !fbar) {
+        const fresh = !fbar;
+        fbarKey = key;
+        const btn = (ic, label, onclick, extra = {}) => h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-tip': label, onclick, ...extra }, icon(ic));
+        const items = [];
         for (const [name, ic, label] of TOOLS) {
-          const b = h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-tip': label, 'data-tool': name, onclick: () => setTool(name) }, icon(ic));
+          const b = btn(ic, label, () => setTool(name), { 'aria-pressed': String(S.tool === name) });
           if (name === 'pen') b.append(h('span', { class: 'dot', style: `--c:${S.color}` }));
-          bar.append(b);
+          items.push(b);
         }
-        if (S.stream.edits) bar.append(h('div', { class: 'sep' }), h('button', { class: 'btn', type: 'button', 'aria-label': 'Select on the page', 'data-tip': 'Select and edit the page', 'data-tool': 'select', onclick: () => setTool('select') }, icon('frame_inspect')));
-        const colorBtn = h('button', { class: 'btn', type: 'button', 'aria-label': 'Color', 'data-tip': 'Color', onclick: () => colors(colorBtn, (c) => { S.color = c; bar?.querySelector('.dot')?.style.setProperty('--c', c); }) }, icon('palette'));
-        bar.append(h('div', { class: 'sep' }), colorBtn,
-          h('button', { class: 'btn', type: 'button', 'aria-label': 'Undo', 'data-tip': 'Undo my last change', onclick: () => send({ t: 's-act', a: 'undo' }) }, icon('undo')),
-          h('button', { class: 'btn', type: 'button', 'aria-label': 'Clear my annotations', 'data-tip': 'Clear my annotations', onclick: () => send({ t: 's-clear' }) }, icon('delete_sweep')),
+        if (S.stream.edits) items.push(h('div', { class: 'sep' }), btn('frame_inspect', 'Select and edit the page', () => setTool('select'), { 'aria-pressed': String(S.tool === 'select') }));
+        const colorBtn = btn('palette', 'Color', () => colors(colorBtn, (c) => { S.color = c; fbarKey = ''; schedule(); }));
+        items.push(h('div', { class: 'sep' }), colorBtn,
+          btn('undo', 'Undo my last change', () => send({ t: 's-act', a: 'undo' })),
+          btn('delete_sweep', 'Clear my annotations', () => send({ t: 's-clear' })),
           h('div', { class: 'sep' }),
-          h('button', { class: 'btn', type: 'button', 'aria-label': 'Close', 'data-tip': 'Close', onclick: () => { setTool('off'); S.open = false; } }, icon('close')));
-        root.append(bar);
+          btn('close', 'Stop annotating', () => { S.open = false; setTool('off'); }));
+        const next = h('div', { class: 'fbar', role: 'toolbar', 'aria-label': 'Annotate the presentation' }, ...items);
+        if (fbar) { next.style.animation = 'none'; fbar.replaceWith(next); } else root.append(next);
+        fbar = next;
+        if (!fresh) fbar.style.animation = 'none';
       }
-      for (const b of bar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === S.tool));
-      bar.style.left = `${Math.round(Math.max(8, Math.min(box.left + box.width / 2 - bar.offsetWidth / 2, innerWidth - bar.offsetWidth - 8)))}px`;
-      bar.style.top = `${Math.round(chromeTop(bar.offsetHeight))}px`;
+      const button = trayRoot.querySelector('.main');
+      const br = button?.getBoundingClientRect();
+      let top = (br?.top ?? innerHeight - 80) - fbar.offsetHeight - 14;
+      try { const controls = MeetMap.REGIONS.controls(); if (controls) top = Math.min(top, controls.getBoundingClientRect().top - fbar.offsetHeight - 8); } catch {}
+      // Centered on Meet's control bar: its visible box (the first ancestor of the buttons with a
+      // background), or the buttons themselves; the grow animation still starts at the button.
+      let box = place.grid;
+      for (let n = place.grid; n && n !== document.body; n = n.parentElement) {
+        const bg = getComputedStyle(n).backgroundColor;
+        if (bg && bg !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(bg)) { box = n; break; }
+      }
+      const bx = box.getBoundingClientRect();
+      const center = bx.width ? bx.left + bx.width / 2 : br ? br.left + br.width / 2 : innerWidth / 2;
+      const buttonCenter = br ? br.left + br.width / 2 : center;
+      const left = Math.round(Math.max(8, Math.min(center - fbar.offsetWidth / 2, innerWidth - fbar.offsetWidth - 8)));
+      fbar.style.left = `${left}px`;
+      fbar.style.top = `${Math.round(Math.max(8, top))}px`;
+      fbar.style.setProperty('--origin', `${Math.round(buttonCenter - left)}px 100%`);
     }
     function colors(anchor, pick, list = COLORS) {
       pop?.remove();
@@ -229,7 +289,17 @@
     // ---------- Pointer over the picture ----------
     const norm = (e) => { const c = S.view.content; return [(e.clientX - c.left) / c.width, (e.clientY - c.top) / c.height]; };
     const px = ([x, y]) => [x * S.view.content.width, y * S.view.content.height];
-    let stroke = null, lastPointer = 0, lastErase = 0;
+    let stroke = null, lastPointer = 0, lastErase = 0, laserBatch = [], laserFlush = 0;
+    function flushLaser() {
+      laserFlush = 0;
+      if (!laserBatch.length) return;
+      // At most ~40 points per message (thinned evenly), so a fast stroke stays small.
+      const step = Math.max(1, Math.ceil(laserBatch.length / 40));
+      const pts = laserBatch.filter((_, i) => i % step === 0 || i === laserBatch.length - 1);
+      const last = pts.at(-1);
+      laserBatch = [];
+      send({ t: 's-pointer', x: last[0], y: last[1], laser: true, pts });
+    }
     const trail = [];
     layer.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || !S.view || S.tool === 'off') return;
@@ -257,7 +327,9 @@
         const [x, y] = px(p);
         trail.push({ x, y, t });
         drawLaser();
-        if (t - lastPointer > 40) { lastPointer = t; send({ t: 's-pointer', x: p[0], y: p[1], laser: true }); }
+        // Every point the pointer goes through, sent in batches (~20 a second, within the room's limit).
+        for (const ev of e.getCoalescedEvents?.() || [e]) { const q = norm(ev); laserBatch.push([+q[0].toFixed(4), +q[1].toFixed(4)]); }
+        if (!laserFlush) laserFlush = setTimeout(flushLaser, 50);
         return;
       }
       if (t - lastPointer > 120) { lastPointer = t; send({ t: 's-pointer', x: p[0], y: p[1] }); }
@@ -354,7 +426,11 @@
           c.beginPath(); c.moveTo(trail[i - 1].x, trail[i - 1].y); c.lineTo(trail[i].x, trail[i].y); c.stroke();
         }
         const last = trail.at(-1);
-        if (last) { c.shadowColor = 'rgba(234,67,53,.8)'; c.shadowBlur = 14; c.fillStyle = '#ea4335'; c.beginPath(); c.arc(last.x, last.y, 6, 0, 7); c.fill(); c.shadowBlur = 0; }
+        if (last) {
+          c.fillStyle = 'rgba(234,67,53,.2)'; c.beginPath(); c.arc(last.x, last.y, 12, 0, 7); c.fill();
+          c.fillStyle = '#ea4335'; c.beginPath(); c.arc(last.x, last.y, 6, 0, 7); c.fill();
+          c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
+        }
         if (trail.length) laserRaf = requestAnimationFrame(tick);
       };
       laserRaf = requestAnimationFrame(tick);
@@ -439,9 +515,9 @@
     }
     const offConnection = MeetRoom.onConnection(attach);
     attach(MeetRoom.current()?.connection ?? null);
-    const onKey = (e) => { if (e.key === 'Escape' && S.open && S.tool !== 'off' && !dialog) { setTool('off'); e.stopPropagation(); } };
+    const onKey = (e) => { if (e.key === 'Escape' && S.open && !dialog) { S.open = false; setTool('off'); e.stopPropagation(); } };
     addEventListener('keydown', onKey, true);
-    return { stop() { offConnection(); attach(null); cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); host.remove(); } };
+    return { stop() { offConnection(); attach(null); cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); host.remove(); tray.remove(); } };
   }
 
   globalThis.MeetShareAnnotate = { start };

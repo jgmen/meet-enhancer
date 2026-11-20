@@ -19,15 +19,22 @@ async function initialize() {
     // The same files, in the same order, as the manifest's content script.
     target:{ tabId:tab.id }, files:chrome.runtime.getManifest().content_scripts[0].js, world:'ISOLATED',
   })));
+  // Meet's screen-share hook (MAIN world) for calls already open.
+  await Promise.allSettled(tabs.map((tab) => chrome.scripting.executeScript({ target:{ tabId:tab.id }, files:['meet-capture-hook.js'], world:'MAIN' })));
 }
 chrome.runtime.onInstalled.addListener(() => { void initialize().catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { void initialize().catch(() => {}); });
 
 // A navigation resets eligibility; the new Meet document opts its own tab in.
 // No URL, meeting content, account data or tab history is read here.
+// The Page Editor's panel (page-editor/panel.html) stays: following a link in a shared tab must
+// not close it (reopening it would need another click); it reconnects to the new page by itself.
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status !== 'loading') return;
-  void chrome.sidePanel.setOptions({ tabId, enabled: false }).catch(() => {});
+  void chrome.sidePanel.getOptions({ tabId }).then((options) => {
+    if (String(options?.path || '').startsWith('page-editor/panel.html')) return;
+    return chrome.sidePanel.setOptions({ tabId, enabled: false });
+  }).catch(() => {});
 });
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
@@ -84,8 +91,8 @@ function createMenus() {
 }
 chrome.runtime.onInstalled.addListener(() => { createMenus(); void syncAutoApply(); });
 chrome.runtime.onStartup.addListener(() => { void syncAutoApply(); });
-chrome.contextMenus?.onClicked.addListener((info, tab) => { if (info.menuItemId === 'pe-edit' && tab?.id != null) void openEditor(tab.id, { toggle: false }); });
-chrome.commands?.onCommand.addListener((command, tab) => { if (command === 'toggle-page-editor' && tab?.id != null && isWebUrl(tab.url)) void openEditor(tab.id); });
+chrome.contextMenus?.onClicked.addListener((info, tab) => { if (info.menuItemId === 'pe-edit' && tab?.id != null) void openEditor(tab.id, { toggle: false }).then(userOpened); });
+chrome.commands?.onCommand.addListener((command, tab) => { if (command === 'toggle-page-editor' && tab?.id != null && isWebUrl(tab.url)) void openEditor(tab.id).then(userOpened); });
 
 async function syncAutoApply() {
   const { peAutoApply = [] } = await chrome.storage.local.get('peAutoApply');
@@ -119,6 +126,8 @@ async function openShared(url, session) {
     return { ok: true, pending: true };
   }
   const tab = await chrome.tabs.create({ url, active: true });
+  // Remembered so the tab can be closed when the session ends (PE_SESSION_ENDED).
+  void sessionGet('peSessionTabs').then((map) => { map[tab.id] = session; return chrome.storage.session.set({ peSessionTabs: map }); });
   await new Promise((resolve) => {
     const done = (id, change) => { if (id === tab.id && change.status === 'complete') { chrome.tabs.onUpdated.removeListener(done); resolve(); } };
     chrome.tabs.onUpdated.addListener(done);
@@ -131,7 +140,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || typeof message?.type !== 'string' || !message.type.startsWith('PE_')) return;
   const fromExtensionPage = !sender.tab || String(sender.url || '').startsWith(chrome.runtime.getURL(''));
   if (message.type === 'PE_TOGGLE_TAB' && fromExtensionPage) {
-    openEditor(message.tabId, { toggle: message.toggle !== false }).then(respond);
+    openEditor(message.tabId, { toggle: message.toggle !== false }).then(userOpened).then(respond);
     return true;
   }
   if (message.type === 'PE_CAPTURE' && sender.tab) {
@@ -188,24 +197,34 @@ chrome.runtime.onConnect.addListener((port) => {
 // A toolbar the person closes stays closed in that tab until it navigates. "peAutoMeeting" (popup)
 // turns it off. State survives service-worker restarts in storage.session.
 const ALL_SITES = ['https://*/*', 'http://*/*'];
-const auto = { meetings: new Set(), opened: new Set(), dismissed: new Set(), loaded: false };
+// closed: the person closed the toolbar (✕) in some tab — global: it closes in the other tabs and
+// no tab opens it again until they open it on purpose (icon, shortcut, right-click) or a new call.
+const auto = { meetings: new Set(), opened: new Set(), closed: false, loaded: false };
 async function loadAuto() {
   if (auto.loaded) return;
   auto.loaded = true;
   const { peAuto } = await chrome.storage.session.get('peAuto').catch(() => ({}));
-  for (const k of ['meetings', 'opened', 'dismissed']) for (const id of peAuto?.[k] || []) auto[k].add(id);
+  for (const k of ['meetings', 'opened']) for (const id of peAuto?.[k] || []) auto[k].add(id);
+  auto.closed = !!peAuto?.closed;
 }
-const saveAuto = () => chrome.storage.session.set({ peAuto: { meetings: [...auto.meetings], opened: [...auto.opened], dismissed: [...auto.dismissed] } }).catch(() => {});
+const saveAuto = () => chrome.storage.session.set({ peAuto: { meetings: [...auto.meetings], opened: [...auto.opened], closed: auto.closed } }).catch(() => {});
+/** The person opened the editor on purpose: the toolbar is wanted again on every page. */
+async function userOpened(result) {
+  if (!result?.ok || result.open === false) return result;
+  await loadAuto();
+  if (auto.closed) { auto.closed = false; void saveAuto(); }
+  return result;
+}
 const hasAllSites = () => chrome.permissions.contains({ origins: ALL_SITES }).catch(() => false);
 async function autoWanted() {
   await loadAuto();
-  if (!auto.meetings.size) return false;
+  if (!auto.meetings.size || auto.closed) return false;
   const { peAutoMeeting = true } = await chrome.storage.local.get('peAutoMeeting');
   return peAutoMeeting && hasAllSites();
 }
 const autoEligible = (tab) => tab?.id != null && /^https?:\/\//.test(tab.url || '') && !/^https:\/\/(meet\.google\.com|chromewebstore\.google\.com)\//.test(tab.url) && tab.status === 'complete';
 async function autoOpen(tab) {
-  if (!autoEligible(tab) || auto.dismissed.has(tab.id) || auto.opened.has(tab.id) || !(await autoWanted())) return;
+  if (!autoEligible(tab) || auto.opened.has(tab.id) || !(await autoWanted())) return;
   const r = await openEditor(tab.id, { auto: true });
   if (r.ok) { auto.opened.add(tab.id); void saveAuto(); }
 }
@@ -215,20 +234,21 @@ async function autoOpenVisible() {
 async function autoCloseAll() {
   await loadAuto();
   for (const id of auto.opened) chrome.tabs.sendMessage(id, { type: 'PE_CLOSE', reason: 'meeting' }, { frameId: 0 }).catch(() => {});
-  auto.opened.clear(); auto.dismissed.clear();
+  auto.opened.clear();
   void saveAuto();
 }
 async function setMeeting(tabId, inCall) {
   await loadAuto();
   const had = auto.meetings.size > 0;
   if (inCall) auto.meetings.add(tabId); else auto.meetings.delete(tabId);
+  if (!had && auto.meetings.size) auto.closed = false; // a new call: the toolbar is back
   void saveAuto();
   if (!had && auto.meetings.size) await autoOpenVisible();
   if (had && !auto.meetings.size) await autoCloseAll();
 }
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status === 'loading') {
-    void loadAuto().then(() => { if (auto.opened.delete(tabId) | auto.dismissed.delete(tabId)) void saveAuto(); });
+    void loadAuto().then(() => { if (auto.opened.delete(tabId)) void saveAuto(); });
     if (auto.meetings.has(tabId) && !/^https:\/\/meet\.google\.com\//.test(tab.url || '')) void setMeeting(tabId, false);
   }
   if (change.status === 'complete' && tab.active) void autoOpen(tab);
@@ -236,7 +256,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 chrome.tabs.onActivated.addListener(({ tabId }) => { chrome.tabs.get(tabId).then(autoOpen, () => {}); });
 chrome.tabs.onRemoved.addListener((tabId) => {
   void loadAuto().then(() => {
-    auto.opened.delete(tabId); auto.dismissed.delete(tabId);
+    auto.opened.delete(tabId);
     if (auto.meetings.has(tabId)) void setMeeting(tabId, false); else void saveAuto();
   });
 });
@@ -261,8 +281,170 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     respond({ ok: true });
     return;
   }
+  if (message?.type === 'PE_PANEL_OPEN' && sender.tab && !isMeetSender(sender)) {
+    // The editor's controls in Chrome's side panel (not part of a tab share). open() is called
+    // right away, still inside the click that sent this message, as Chrome requires.
+    const tabId = sender.tab.id;
+    chrome.sidePanel.setOptions({ tabId, path: `page-editor/panel.html?tab=${tabId}`, enabled: true }).catch(() => {});
+    chrome.sidePanel.open({ tabId }).then(() => respond({ opened: true }), (error) => respond({ opened: false, error: String(error?.message || error) }));
+    return true;
+  }
   if (message?.type === 'PE_DISMISSED' && sender.tab) {
-    void loadAuto().then(() => { auto.dismissed.add(sender.tab.id); auto.opened.delete(sender.tab.id); void saveAuto(); });
+    // Closed by the person in one tab: closed in every tab, and not opened again by itself.
+    void (async () => {
+      await loadAuto();
+      auto.closed = true;
+      const others = (await chrome.tabs.query({ url: ALL_SITES }).catch(() => [])).filter((t) => t.id !== sender.tab.id);
+      for (const t of others) chrome.tabs.sendMessage(t.id, { type: 'PE_CLOSE', reason: 'sync' }, { frameId: 0 }).catch(() => {});
+      auto.opened.clear();
+      void saveAuto();
+    })();
     respond({ ok: true });
   }
+});
+
+// Presenting a tab in Meet turns on annotations for it, with nothing else to click: every page
+// gets a Capture Handle with a random code (page-editor/capture-handle.js, on all sites once the
+// person allowed them); Meet's share hook (meet-capture-hook.js) reads the code from the shared
+// video and the Meet tab passes it here. The tab with that code gets the editor, its toolbar
+// leaves the page (it would be in the video) and the people watching can annotate. The Meet tab
+// opens nothing more: the side panel was already opened on the shared tab (PE_PICKING below).
+const HANDLE_PREFIX = 'meet-enhancer-pe:';
+const HANDLE_SCRIPT = 'pe-capture-handle';
+const sessionGet = async (key) => (await chrome.storage.session.get(key).catch(() => ({})))[key] || {};
+async function syncCaptureHandles({ injectOpen = false } = {}) {
+  const granted = await hasAllSites();
+  await chrome.scripting.unregisterContentScripts({ ids: [HANDLE_SCRIPT] }).catch(() => {});
+  if (!granted) return;
+  await chrome.scripting.registerContentScripts([{ id: HANDLE_SCRIPT, matches: ALL_SITES, excludeMatches: ['https://meet.google.com/*'], js: ['page-editor/capture-handle.js'], runAt: 'document_start', allFrames: false, persistAcrossSessions: true }]).catch(() => {});
+  if (!injectOpen) return;
+  for (const tab of await chrome.tabs.query({ url: ALL_SITES })) {
+    if (/^https:\/\/meet\.google\.com\//.test(tab.url || '') || tab.discarded) continue;
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['page-editor/capture-handle.js'] }).catch(() => {});
+  }
+}
+chrome.runtime.onInstalled.addListener(() => { void syncCaptureHandles({ injectOpen: true }); });
+chrome.runtime.onStartup.addListener(() => { void syncCaptureHandles(); });
+chrome.permissions.onAdded.addListener(() => { void syncCaptureHandles({ injectOpen: true }); });
+chrome.permissions.onRemoved.addListener(() => { void syncCaptureHandles(); });
+
+async function setShared(tabId, on) {
+  try { await chrome.tabs.sendMessage(tabId, { type: 'PE_SHARED', on }, { frameId: 0 }); } catch {}
+}
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id) return;
+  if (message?.type === 'PE_HANDLE' && sender.tab && typeof message.token === 'string') {
+    void sessionGet('peHandles').then((map) => {
+      for (const [k, v] of Object.entries(map)) if (v === sender.tab.id) delete map[k];
+      map[message.token] = sender.tab.id;
+      handleTabs.add(sender.tab.id);
+      return chrome.storage.session.set({ peHandles: map });
+    }).catch(() => {});
+    return;
+  }
+  if (message?.type === 'PE_CAPTURED_TAB' && isMeetSender(sender)) {
+    (async () => {
+      const meetTab = String(sender.tab.id);
+      const shared = await sessionGet('peShared');
+      const previous = shared[meetTab];
+      let tabId = null;
+      if (message.live && typeof message.handle === 'string' && message.handle.startsWith(HANDLE_PREFIX)) {
+        tabId = (await sessionGet('peHandles'))[message.handle.slice(HANDLE_PREFIX.length)] ?? null;
+      }
+      if (previous != null && previous !== tabId) await setShared(previous, false);
+      // The side panel was opened on every candidate tab when the picker opened: keep it only on
+      // the shared one.
+      await closePicked(meetTab, tabId);
+      if (tabId == null) { delete shared[meetTab]; await chrome.storage.session.set({ peShared: shared }); return { tabId: null }; }
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) return { tabId: null };
+      shared[meetTab] = tabId;
+      await chrome.storage.session.set({ peShared: shared });
+      const opened = await openEditor(tabId, { auto: true });
+      if (!opened.ok) return { tabId: null };
+      chrome.sidePanel.setOptions({ tabId, path: `page-editor/panel.html?tab=${tabId}`, enabled: true }).catch(() => {});
+      await setShared(tabId, true);
+      return { tabId, title: (tab.title || '').slice(0, 120), host: originOf(tab.url)?.replace(/^https?:\/\//, '') || '' };
+    })().then(respond, () => respond({ tabId: null }));
+    return true;
+  }
+});
+
+// Side panel on the shared tab without another click. Chrome opens a side panel only during a
+// click, and when the share starts the click on Meet's Present button is over. So when the share
+// picker opens (inside that click, reported by meet-capture-hook.js) the panel is opened on every
+// tab that could be chosen; Chrome loads it only when the tab is shown. When the shared tab is
+// known, the panel is closed on the others; a cancelled picker closes it everywhere.
+// "peShareControls": where the editor's controls go while a tab is presented. 'page' (default):
+// the toolbar stays on the page, as placed; 'panel': Chrome's side panel, out of the video. Kept in
+// memory because PE_PICKING must open the panel without waiting (Chrome needs the click).
+let shareControls = 'page';
+void chrome.storage.local.get('peShareControls').then((v) => { shareControls = v.peShareControls === 'panel' ? 'panel' : 'page'; }).catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && 'peShareControls' in changes) shareControls = changes.peShareControls.newValue === 'panel' ? 'panel' : 'page'; });
+
+// Tabs with a Capture Handle (any of them can be presented), kept in memory for PE_PICKING.
+const handleTabs = new Set();
+void sessionGet('peHandles').then((map) => { for (const id of Object.values(map)) handleTabs.add(id); });
+chrome.tabs.onRemoved.addListener((tabId) => handleTabs.delete(tabId));
+async function closePicked(meetTab, keep) {
+  const picking = await sessionGet('pePicking');
+  for (const id of picking[meetTab] || []) {
+    if (id === keep) continue;
+    chrome.sidePanel.setOptions({ tabId: id, enabled: false }).catch(() => {});
+  }
+  delete picking[meetTab];
+  await chrome.storage.session.set({ pePicking: picking });
+}
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || !isMeetSender(sender)) return;
+  if (message?.type === 'PE_PICKING') {
+    const meetTab = String(sender.tab.id);
+    if (shareControls !== 'panel') { respond({ ok: true }); return; }
+    // Synchronously, inside the click: no await before open() (Chrome would no longer see the
+    // click). The candidate tabs come from memory: the tabs that announced a Capture Handle.
+    const ids = [...handleTabs];
+    for (const tabId of ids) {
+      chrome.sidePanel.setOptions({ tabId, path: `page-editor/panel.html?tab=${tabId}`, enabled: true }).catch(() => {});
+      chrome.sidePanel.open({ tabId }).catch(() => {});
+    }
+    void sessionGet('pePicking').then((picking) => { picking[meetTab] = ids; return chrome.storage.session.set({ pePicking: picking }); });
+    respond({ ok: true });
+    return;
+  }
+  if (message?.type === 'PE_PICK_CANCEL') {
+    void closePicked(String(sender.tab.id), null);
+    respond({ ok: true });
+  }
+});
+
+// A live page session ended (the host stopped, closed or left the page, or left the meeting):
+// the tab the invitation opened is closed and the person is taken back to the call, with a notice
+// there. A tab they opened themselves only leaves the session (collab.js), it stays open.
+async function meetTabInCall() {
+  await loadAuto();
+  const id = [...auto.meetings][0];
+  if (id != null) return chrome.tabs.get(id).catch(() => null);
+  return (await chrome.tabs.query({ url: 'https://meet.google.com/*-*-*' }))[0] || null;
+}
+async function noticeInMeet(text) {
+  const meet = await meetTabInCall();
+  if (meet) chrome.tabs.sendMessage(meet.id, { type: 'PE_NOTICE', text }, { frameId: 0 }).catch(() => {});
+  return meet;
+}
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || message?.type !== 'PE_SESSION_ENDED' || !sender.tab) return;
+  (async () => {
+    const map = await sessionGet('peSessionTabs');
+    const name = typeof message.name === 'string' && message.name ? message.name.slice(0, 40) : 'The host';
+    const opened = map[sender.tab.id] === message.s;
+    if (opened) { delete map[sender.tab.id]; await chrome.storage.session.set({ peSessionTabs: map }); }
+    const meet = await noticeInMeet(opened ? `${name} stopped sharing the page. It was closed.` : `${name} stopped sharing the page.`);
+    if (!opened) return;
+    if (meet) await chrome.tabs.update(meet.id, { active: true }).then(() => chrome.windows.update(meet.windowId, { focused: true })).catch(() => {});
+    await chrome.tabs.remove(sender.tab.id).catch(() => {});
+  })().then(() => respond({ ok: true }), () => respond({ ok: false }));
+  return true;
+});
+chrome.tabs.onRemoved.addListener((tabId) => {
+  void sessionGet('peSessionTabs').then((map) => { if (tabId in map) { delete map[tabId]; return chrome.storage.session.set({ peSessionTabs: map }); } });
 });

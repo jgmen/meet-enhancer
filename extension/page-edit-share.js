@@ -52,11 +52,37 @@
     const stack = el('div', { class: 'stack', role: 'region', 'aria-label': 'Live page edits', 'aria-live': 'polite' });
     shadow.append(style, stack);
     const sessions = new Map(); // id -> { url, title, name, at }
+    // Short notices: a live page session or a presentation the person was in has ended.
+    const notices = [];
+    function notify(text) {
+      const n = { text: String(text).slice(0, 160) };
+      notices.push(n);
+      render();
+      setTimeout(() => { const i = notices.indexOf(n); if (i >= 0) notices.splice(i, 1); render(); }, 6000);
+    }
+    const onNotice = (m, sender, respond) => {
+      if (sender.id !== chrome.runtime.id || sender.tab || m?.type !== 'PE_NOTICE') return;
+      notify(m.text); respond({ ok: true });
+    };
+    chrome.runtime.onMessage.addListener(onNotice);
     const dismissed = new Set();
     let unsubscribe = [];
     // The page editor opens by itself on other pages during the call (background.js); this tab
     // says when the call starts and ends. Without the permission for all sites, one card asks.
     let inCall = null, offer = false, offerDismissed = false;
+    // Meet's screen share (meet-capture-hook.js): background.js recognises the presented tab and
+    // turns annotations on there, with its controls in the side panel. Nothing is shown here.
+    const onCapture = (event) => {
+      if (event.source !== window || !event.data?.__meetEnhancerCapture) return;
+      // The share picker opens (still within the click) or was cancelled: see background.js.
+      if (event.data.phase === 'picking' || event.data.phase === 'cancel') {
+        void chrome.runtime.sendMessage({ type: event.data.phase === 'picking' ? 'PE_PICKING' : 'PE_PICK_CANCEL' }).catch(() => {});
+        return;
+      }
+      const { handle, live } = event.data;
+      void chrome.runtime.sendMessage({ type: 'PE_CAPTURED_TAB', handle: typeof handle === 'string' ? handle.slice(0, 200) : null, live: !!live }).catch(() => {});
+    };
+    addEventListener('message', onCapture);
     async function checkCall() {
       let now = false;
       try { now = !!MeetMap.leave(); } catch {}
@@ -73,6 +99,12 @@
 
     function render() {
       const cards = [];
+      for (const n of notices) {
+        cards.push(el('div', { class: 'card', role: 'status' },
+          el('div', { class: 'icon', 'aria-hidden': 'true' }, icon()),
+          el('div', {}, el('p', { class: 'text', style: 'white-space:normal;color:#e3e3e3;margin-top:8px' }, n.text)),
+          el('div', { class: 'actions' }, el('button', { type: 'button', onclick: () => { notices.splice(notices.indexOf(n), 1); render(); } }, 'OK'))));
+      }
       if (offer) {
         cards.push(el('div', { class: 'card', role: 'alertdialog', 'aria-label': 'Page editor during the call' },
           el('div', { class: 'icon', 'aria-hidden': 'true' }, icon()),
@@ -126,7 +158,7 @@
     }
     const offConnection = MeetRoom.onConnection(attach);
     attach(MeetRoom.current()?.connection ?? null);
-    return { stop() { clearInterval(callTimer); removeEventListener('pagehide', onHide); onHide(); offConnection(); attach(null); host.remove(); } };
+    return { notify, stop() { chrome.runtime.onMessage.removeListener(onNotice); removeEventListener('message', onCapture); clearInterval(callTimer); removeEventListener('pagehide', onHide); onHide(); offConnection(); attach(null); host.remove(); } };
   }
 
   globalThis.MeetPageEditShare = { start };

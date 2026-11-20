@@ -245,7 +245,6 @@
     .cursor { position: absolute; pointer-events: none; transition: left 80ms linear, top 80ms linear; }
     .cursor svg { width: 18px; height: 18px; filter: drop-shadow(0 1px 1px #0006); }
     .cursor span { position: absolute; left: 14px; top: 16px; padding: 2px 8px; border-radius: 10px; color: #fff; font: 500 12px/18px "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; }
-    .laser { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #ea4335; box-shadow: 0 0 10px 4px #ea433599; pointer-events: none; }
     @keyframes pe-in { from { opacity: 0; transform: scale(.96); } }
     .item.fresh { animation: pe-in 160ms cubic-bezier(.2,0,0,1); }
     @media print { :host { display: none; } }
@@ -566,7 +565,7 @@
   /** Replays ops (a saved visit, an import, the room's state) into history. Retries missing targets as the page renders. */
   PE.replay = (ops, { reason = 'restore', timeout = 15000 } = {}) => new Promise((done) => {
     const pending = [...(ops || [])];
-    let applied = 0;
+    let applied = 0, observer = null, timer = 0;
     const step = () => {
       while (pending.length) {
         try {
@@ -585,13 +584,13 @@
     const finish = () => { observer?.disconnect(); clearTimeout(timer); emit('change', { reason }); done({ applied, missing: pending.length }); };
     if (step()) { finish(); return; }
     let scheduled = 0;
-    const observer = new MutationObserver(() => {
+    observer = new MutationObserver(() => {
       if (scheduled) return;
       scheduled = requestAnimationFrame(() => { scheduled = 0; if (step()) finish(); });
     });
     observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     // Give up on the op that never appears; keep the rest (later ops may still apply).
-    const timer = setTimeout(() => { observer.disconnect(); pending.shift(); while (pending.length) { if (!step()) pending.shift(); } finish(); }, timeout);
+    timer = setTimeout(() => { observer.disconnect(); pending.shift(); while (pending.length) { if (!step()) pending.shift(); } finish(); }, timeout);
   });
 
   // Once per visit: the automatic restore and the editor opening may both ask for it.

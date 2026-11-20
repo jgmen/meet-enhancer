@@ -115,7 +115,8 @@
     box.append(h('p', { class: 'note' }, ST.viewers.size ? 'Working on your shared tab:' : 'Waiting for someone to use the tools over your presentation. Keep this tab shared in Meet.'));
     if (ST.viewers.size) box.append(people);
     box.append(h('label', { class: 'switch' }, h('span', {}, 'Let them edit the page too', h('small', {}, 'Annotations are always allowed while this is on')), edits));
-    box.append(h('div', { style: 'display:flex;justify-content:flex-end;padding:0 12px 4px' },
+    box.append(h('div', { style: 'display:flex;justify-content:flex-end;gap:4px;padding:0 12px 4px' },
+      h('button', { class: 'tbtn', type: 'button', onclick: () => { void chrome.runtime.sendMessage({ type: 'PE_PANEL_OPEN' }).catch(() => {}); U.closePopover(); } }, 'Hide controls from the video'),
       h('button', { class: 'tbtn', type: 'button', onclick: () => { ST.stop(); U.refreshPopover(); U.toast('The meeting can no longer change this tab.'); } }, 'Stop')));
     return box;
   }

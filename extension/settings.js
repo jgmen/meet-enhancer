@@ -148,6 +148,13 @@ setInterval(refresh, 1500);
   });
 })();
 
+// ---------- Where the editor's controls go while a tab is presented (background.js, stream.js) ----------
+(async () => {
+  const { peShareControls = 'page' } = await chrome.storage.local.get('peShareControls');
+  $('editor-share-panel').checked = peShareControls === 'panel';
+  $('editor-share-panel').addEventListener('change', () => { void chrome.storage.local.set({ peShareControls: $('editor-share-panel').checked ? 'panel' : 'page' }); });
+})();
+
 // ---------- Page editor (page-editor/) for the active tab ----------
 (async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

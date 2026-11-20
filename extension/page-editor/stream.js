@@ -17,6 +17,10 @@
   if (PE.stream) return;
   const C = PE.collab;
   const ST = PE.stream = { id: null, edits: false, viewers: new Map() }; // viewer id -> { name, sel, ops: [] }
+  // Where the controls go while this tab is presented (settings popup): 'page' (default) or 'panel'.
+  ST.controls = 'page';
+  void chrome.storage.local.get('peShareControls').then((v) => { ST.controls = v.peShareControls === 'panel' ? 'panel' : 'page'; }).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && 'peShareControls' in changes) ST.controls = changes.peShareControls.newValue === 'panel' ? 'panel' : 'page'; });
   const changed = () => PE.emit('stream', ST);
   let timer = 0;
 
@@ -25,7 +29,10 @@
     C.send({ t: 'stream', s: ST.id, w: innerWidth, h: innerHeight, edits: ST.edits, name: C.name, title: document.title.slice(0, 120) }, to);
   }
   const onResize = () => announce();
-  ST.start = ({ edits = false } = {}) => {
+  ST.start = ({ edits = false, panel = true } = {}) => {
+    // The controls move to Chrome's side panel, which is not part of the tab share. Asked first,
+    // while this still runs in the person's click (Chrome opens the side panel only on a click).
+    if (panel && ST.controls === 'panel' && !PE.U?.panelOpen?.()) { try { void chrome.runtime.sendMessage({ type: 'PE_PANEL_OPEN' }).catch(() => {}); } catch {} }
     C.connect();
     ST.id ??= PE.uid();
     ST.edits = edits;
@@ -47,6 +54,23 @@
     changed();
   };
   PE.on('collab', () => { if (ST.id && C.connected) announce(); });
+  // Closing the tab or going to another page ends it for the people watching right away.
+  addEventListener('pagehide', () => { if (ST.id) ST.stop(); });
+
+  // Meet is presenting this tab (background.js recognised it by its Capture Handle): the people
+  // watching can annotate right away, and the toolbar leaves the page so it is not in the video.
+  // When the share stops, everything goes back as it was (a share started by hand stays on).
+  chrome.runtime.onMessage.addListener((m, sender, respond) => {
+    if (sender.id !== chrome.runtime.id || m?.type !== 'PE_SHARED') return;
+    if (m.on) {
+      if (!ST.id) { ST.auto = true; ST.start({ edits: ST.edits, panel: false }); }
+      PE.U?.setShared?.(ST.controls === 'panel');
+    } else {
+      PE.U?.setShared?.(false);
+      if (ST.auto) { ST.auto = false; ST.stop(); }
+    }
+    respond({ ok: true });
+  });
 
   // ---------- Coordinates ----------
   const clamp = (n) => Math.min(1, Math.max(0, +n || 0));
@@ -181,7 +205,10 @@
     const color = C.colorFor(from);
     if (m.t === 's-pointer') {
       const [x, y] = toPage(m.x, m.y);
-      C.showCursor(from, v.name, x, y, !!m.laser);
+      // A laser comes as a batch of the points the pointer went through (share-annotate.js).
+      // While it is a laser, its head shows where they point: no arrow and name next to it.
+      if (m.laser) { C.laserPoints(from, (Array.isArray(m.pts) ? m.pts.slice(0, 60) : [[m.x, m.y]]).map((q) => toPage(q?.[0], q?.[1]))); C.removeCursor(from); }
+      else C.showCursor(from, v.name, x, y, false);
     } else if (m.t === 's-annot') {
       const item = annotFrom(m.a, color);
       if (item) run(v, { k: 'annot', id: `v${String(m.id || PE.uid()).replace(/\W/g, '').slice(0, 16)}`, a: item }, 'Annotation');

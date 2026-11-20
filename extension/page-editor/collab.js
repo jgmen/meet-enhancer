@@ -49,6 +49,8 @@
       if (C.connected && C.session?.host) announce();
       changed();
     } else if (m?.type === 'peer-left') {
+      // The host left the meeting: the session is over for those who joined it.
+      if (C.session && !C.session.host && m.peer === C.session.hostId) { ended(C.offers.get(C.session.id)?.name || ''); return; }
       C.members.delete(m.peer); removeCursor(m.peer); changed();
     } else if (m?.type === 'message' && m.body && typeof m.body === 'object') {
       PE.emit('collab-message', { from: m.from, body: m.body });
@@ -78,6 +80,7 @@
   C.join = (id) => {
     C.connect();
     startSession(id, false);
+    C.session.hostId = C.offers.get(id)?.from ?? null;
     const ask = () => send({ t: 'sync', s: id, name: C.name });
     if (!ask()) { const off = PE.on('collab', () => { if (C.connected) { off(); ask(); } }); }
   };
@@ -90,6 +93,19 @@
     changed();
   };
 
+  /** The host stopped, closed the page, went to another page or left the meeting: this person
+      leaves too, and a tab that the invitation opened for them is closed (background.js), like the
+      Canvas closing for those who were following it. */
+  function ended(name) {
+    const id = C.session?.id;
+    if (!id) return;
+    C.stop();
+    PE.emit('collab-ended', { name });
+    try { void chrome.runtime.sendMessage({ type: 'PE_SESSION_ENDED', s: id, name }).catch(() => {}); } catch {}
+  }
+  // Closing the page or going to another one ends the session for the others (host) or leaves it.
+  addEventListener('pagehide', () => { if (C.session) C.stop(); });
+
   // ---------- Receiving ----------
   const parts = new Map(); // session -> { total, got: Map }
   function receive(from, b) {
@@ -100,7 +116,7 @@
       if (!mine) { C.offers.set(b.s, { from, name, url: String(b.url || ''), key: String(b.key || ''), title: String(b.title || '').slice(0, 120), at: Date.now() }); changed(); }
       return;
     }
-    if (b.t === 'end') { C.offers.delete(b.s); if (mine) { C.stop(); PE.emit('collab-ended', { name }); } changed(); return; }
+    if (b.t === 'end') { C.offers.delete(b.s); if (mine && !C.session.host) ended(name); changed(); return; }
     if (!mine) return;
     if (name) C.members.set(from, { name, at: Date.now() });
     else if (!C.members.has(from)) C.members.set(from, { name: '', at: Date.now() });
@@ -118,6 +134,7 @@
       chunks.forEach((c, i) => send({ t: 'state', s: b.s, part: i, total: chunks.length, ops: c, name: C.name }, from));
       changed();
     } else if (b.t === 'state' && !C.session.host) {
+      C.session.hostId ??= from;
       const entry = parts.get(b.s) || { total: b.total, got: new Map() };
       entry.got.set(b.part, Array.isArray(b.ops) ? b.ops : []);
       parts.set(b.s, entry);
@@ -159,16 +176,72 @@
     c.label.textContent = name || 'Participant';
     c.el.style.left = `${x}px`; c.el.style.top = `${y}px`;
     c.el.style.display = '';
-    if (laser) {
-      const dot = document.createElement('div');
-      dot.className = 'laser'; dot.style.left = `${x}px`; dot.style.top = `${y}px`;
-      root.append(dot);
-      dot.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.4)' }], { duration: 700, easing: 'ease-out' }).onfinish = () => dot.remove();
-    }
+    if (laser) laserPoints(id, [[x, y]]);
     clearTimeout(c.timer);
     c.timer = setTimeout(() => { c.el.style.display = 'none'; }, 8000);
   }
   function removeCursor(id) { const c = cursors.get(id); if (c) { clearTimeout(c.timer); c.el.remove(); cursors.delete(id); } }
+
+  // ---------- Laser pointers of the others ----------
+  // One smooth line through every point received, fading from the tail, with a solid head: no
+  // separate dots and no blur (the video codec turns soft glows into blocks). Drawn on a canvas
+  // over the viewport, inside the annotation layer (page coordinates), so it is in a tab share too.
+  const trails = new Map(); // id -> [{ x, y, t }] (page coordinates)
+  const heads = new Map();  // id -> { x, y, t }
+  const TAIL = 550, HEAD = 1400;
+  let laserCanvas = null, laserLoop = 0;
+  function laserPoints(id, pts) {
+    if (!pts.length) return;
+    const now = performance.now(), list = trails.get(id) || [];
+    // A batch covers ~50 ms: spread its points over that time so the tail fades evenly.
+    pts.forEach(([x, y], i) => { if (Number.isFinite(x) && Number.isFinite(y)) list.push({ x, y, t: now - (pts.length - 1 - i) * (50 / pts.length) }); });
+    trails.set(id, list.slice(-600));
+    const last = list.at(-1);
+    if (last) heads.set(id, { ...last, t: now });
+    if (!laserLoop) laserLoop = requestAnimationFrame(drawLasers);
+  }
+  C.laserPoints = laserPoints;
+  function drawLasers() {
+    laserLoop = 0;
+    const { root } = PE.layer();
+    if (!laserCanvas?.isConnected) { laserCanvas = document.createElement('canvas'); laserCanvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; root.append(laserCanvas); }
+    const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+    laserCanvas.style.left = `${scrollX}px`; laserCanvas.style.top = `${scrollY}px`;
+    laserCanvas.style.width = `${W}px`; laserCanvas.style.height = `${H}px`;
+    if (laserCanvas.width !== Math.round(W * dpr) || laserCanvas.height !== Math.round(H * dpr)) { laserCanvas.width = Math.round(W * dpr); laserCanvas.height = Math.round(H * dpr); }
+    const c = laserCanvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const now = performance.now();
+    let alive = false;
+    for (const [id, list] of trails) {
+      while (list.length && now - list[0].t > TAIL) list.shift();
+      if (!list.length) { trails.delete(id); continue; }
+      alive = true;
+      const p = list.map((q) => [q.x - scrollX, q.y - scrollY, q.t]);
+      for (let i = 1; i < p.length; i++) {
+        const life = Math.max(0, 1 - (now - p[i][2]) / TAIL);
+        const [x0, y0] = p[i - 1], [x1, y1] = p[i];
+        const from = i > 1 ? [(p[i - 2][0] + x0) / 2, (p[i - 2][1] + y0) / 2] : [x0, y0];
+        c.strokeStyle = `rgba(234,67,53,${(0.9 * life).toFixed(3)})`;
+        c.lineWidth = 1.5 + 4.5 * life;
+        c.beginPath(); c.moveTo(from[0], from[1]); c.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2); c.stroke();
+      }
+      if (p.length > 1) { const a = p.at(-2), b = p.at(-1); c.strokeStyle = 'rgba(234,67,53,.9)'; c.lineWidth = 6; c.beginPath(); c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); c.lineTo(b[0], b[1]); c.stroke(); }
+    }
+    for (const [id, h] of heads) {
+      const age = now - h.t;
+      if (age > HEAD) { heads.delete(id); continue; }
+      alive = true;
+      const fade = age < HEAD - 300 ? 1 : (HEAD - age) / 300;
+      const x = h.x - scrollX, y = h.y - scrollY;
+      c.fillStyle = `rgba(234,67,53,${(0.2 * fade).toFixed(3)})`; c.beginPath(); c.arc(x, y, 12, 0, Math.PI * 2); c.fill();
+      c.fillStyle = `rgba(234,67,53,${fade.toFixed(3)})`; c.beginPath(); c.arc(x, y, 6, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = `rgba(255,255,255,${(0.95 * fade).toFixed(3)})`; c.lineWidth = 1.5; c.stroke();
+    }
+    if (alive) laserLoop = requestAnimationFrame(drawLasers); else c.clearRect(0, 0, W, H);
+  }
 
   C.send = send;
   C.showCursor = showCursor;

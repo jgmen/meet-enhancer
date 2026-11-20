@@ -68,7 +68,7 @@
   // Invitations to pages someone shares live from the Page Editor (page-edit-share.js).
   pageEdits = MeetPageEditShare.start();
   // Tools over a presented tab whose presenter allows it (share-annotate.js).
-  shareAnnotate = MeetShareAnnotate.start();
+  shareAnnotate = MeetShareAnnotate.start({ notify:(text) => pageEdits.notify(text) });
   // Load the app on first open so joining a call stays light; notes are kept per meeting code.
   mainWindow.on('open', () => {
     if (canvas.src) return;
