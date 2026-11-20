@@ -278,7 +278,8 @@
     host.style.cssText = 'all:initial;position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;z-index:2147483647;color-scheme:dark;display:block';
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
-    style.textContent = CSS + (PE.panelCSS || '');
+    style.textContent = CSS + (PE.panelCSS || '') + globalThis.PageEditorToolbar.css;
+    globalThis.PageEditorToolbar.attach(host);
     root = h('div', { class: 'root' });
     els.surface = h('div', { class: 'surface' });
     els.spot = h('div', { class: 'spot', hidden: true });
@@ -294,20 +295,7 @@
   }
 
   // ---------- Toolbar ----------
-  const TOOLS = [
-    ['browse', 'touch_app', 'Interact with the page', 'M'],
-    ['select', 'arrow_selector_tool', 'Select and move', 'V'],
-    ['spotlight', 'flashlight_on', 'Spotlight', 'F', true],
-    '|',
-    ['pen', 'stylus', 'Pen', 'P', true],
-    ['highlighter', 'ink_highlighter', 'Highlighter', 'H', true],
-    ['text', 'title', 'Text', 'T', true],
-    ['shape', 'shapes', 'Graphics', 'G', true],
-    ['insert', 'add_box', 'Insert element', 'I', true],
-    ['style', 'palette', 'Style', 'Y'],
-    ['eraser', 'ink_eraser', 'Eraser', 'E'],
-    '|',
-  ];
+  const TOOLS = globalThis.PageEditorToolbar.tools('host');
   const isMac = /Mac/.test(navigator.platform);
   const mod = isMac ? '⌘' : 'Ctrl+';
   function buildToolbar() {
@@ -332,7 +320,10 @@
     els.save = h('button', { class: 'btn menu', type: 'button', 'aria-label': 'Save and export', 'data-tip': 'Save and export', onclick: () => togglePopover('save', els.save) }, icon('download'));
     els.min = h('button', { class: 'btn', type: 'button', 'aria-label': 'Minimize', 'data-tip': 'Minimize to a bubble (every tab)', onclick: () => U.setMinimized(true) }, icon('collapse_content'));
     els.close = h('button', { class: 'btn', type: 'button', 'aria-label': 'Close editor', 'data-tip': 'Close editor in every tab (edits stay)', 'data-key': 'Alt+Shift+E', onclick: () => U.close({ reason: 'user' }) }, icon('close'));
-    bar.append(els.undo, els.redo, h('div', { class: 'sep' }), els.clear, els.reset, els.collab, els.save, h('div', { class: 'sep' }), els.min, els.close);
+    bar.insertBefore(els.redo, handle.nextSibling);
+    bar.insertBefore(els.undo, els.redo);
+    bar.insertBefore(h('div', { class: 'sep' }), els.redo.nextSibling);
+    bar.append(h('div', { class: 'sep' }), els.clear, els.reset, els.collab, els.save, h('div', { class: 'sep' }), els.min, els.close);
     els.layer.append(bar);
     dragBar(handle);
   }

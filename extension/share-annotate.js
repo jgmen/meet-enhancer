@@ -119,7 +119,8 @@
   function start({ notify } = {}) {
     const host = h('div', { id: 'meet-enhancer-share-annotate', style: 'position:fixed;inset:0;z-index:2147483000;pointer-events:none;color-scheme:dark' });
     const shadow = host.attachShadow({ mode: 'open' });
-    const style = document.createElement('style'); style.textContent = CSS;
+    const style = document.createElement('style'); style.textContent = CSS + globalThis.PageEditorToolbar.css;
+    const detachTheme = globalThis.PageEditorToolbar.attach(host);
     const root = h('div', { class: 'root' });
     shadow.append(style, root);
     const layer = h('div', { class: 'layer' });
@@ -200,17 +201,16 @@
     // One "Annotate" button among Meet's buttons (before More options), shaped like them; pressed,
     // the tools open right there in a compact group. Only while an annotatable presentation is
     // on screen. Meet may redraw its bar: the button is put back on every frame.
-    // Same icons and groups as the Page Editor's toolbar. [name, icon, label, has options]
+    // Shared Canvas-style command order. [name, icon, label, shortcut, has options]
     // 'shape' stands for the arrow and rectangle tools (S.shape), as the editor's Graphics button.
-    const TOOLS = [['laser', 'flashlight_on', 'Laser pointer'], '|', ['pen', 'stylus', 'Pen', true], ['hl', 'ink_highlighter', 'Highlighter', true],
-      ['text', 'title', 'Text', true], ['shape', 'shapes', 'Graphics', true], ['eraser', 'ink_eraser', 'Eraser']];
-    const SHAPES = [['arrow', 'arrow_right_alt', 'Arrow'], ['rect', 'rectangle', 'Rectangle']];
+    const TOOLS = globalThis.PageEditorToolbar.tools('participant');
+    const SHAPES = [['rect', 'crop_square', 'Rectangle'], ['arrow', 'north_east', 'Arrow']];
     // Page text needs a presenter with a version that marks text (announced as hl).
     const hlText = () => S.hlMode === 'text' && !!S.stream?.hl;
     const toolOf = (name) => (name === 'shape' ? S.shape : name);
     const isActive = (name) => (name === 'shape' ? S.tool === 'arrow' || S.tool === 'rect' : S.tool === name);
     const TRAY_CSS = `
-      :host { all: initial; display: inline-flex; align-items: center; gap: 12px; height: 48px; color-scheme: dark; }
+      :host { all: initial; display: inline-flex; align-items: center; gap: 12px; height: 48px; color-scheme: var(--me-color-scheme,dark); }
       * { box-sizing: border-box; }
       svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
       button { all: unset; position: relative; display: grid; place-items: center; cursor: pointer; color: var(--me-e3e3e3,#e3e3e3); transition: background-color 150ms cubic-bezier(.2,0,0,1), color 150ms, border-radius 250ms cubic-bezier(.2,0,0,1); }
@@ -279,20 +279,18 @@
         fbarKey = key;
         const btn = (ic, label, onclick, extra = {}) => h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-tip': label, onclick, ...extra }, icon(ic));
         const handle = h('div', { class: 'handle', 'data-tip': 'Drag to move' }, icon('drag_indicator'));
-        const items = [handle];
-        if (S.stream.edits) items.push(btn('arrow_selector_tool', 'Select and edit the page', () => setTool('select'), { 'aria-pressed': String(S.tool === 'select') }));
+        const items = [handle, btn('undo', 'Undo my last change', () => send({ t: 's-act', a: 'undo' })), h('div', { class: 'sep' })];
         for (const t of TOOLS) {
           if (t === '|') { items.push(h('div', { class: 'sep' })); continue; }
-          const [name, ic, label, menu] = t;
+          const [name, ic, label, key, menu] = t;
+          if (name === 'select' && !S.stream.edits) continue;
           const b = btn(ic, label, () => { if (menu && isActive(name)) toolMenu(name, b); else setTool(toolOf(name)); }, { 'aria-pressed': String(isActive(name)) });
           if (menu) b.classList.add('menu');
-          if (name === 'pen' || name === 'text' || name === 'shape') b.append(h('span', { class: 'dot', style: `--c:${S.color}` }));
+          if (name === 'pen') b.append(h('span', { class: 'dot', style: `--c:${S.color}` }));
           if (name === 'hl') b.append(h('span', { class: 'dot', style: `--c:${S.hlColor}` }));
           items.push(b);
         }
         items.push(h('div', { class: 'sep' }),
-          btn('undo', 'Undo my last change', () => send({ t: 's-act', a: 'undo' })),
-          h('div', { class: 'sep' }),
           btn('delete_sweep', 'Clear my annotations', () => send({ t: 's-clear' })),
           h('div', { class: 'sep' }),
           btn('close', 'Stop annotating', () => { S.open = false; setTool('off'); }));
@@ -625,7 +623,7 @@
     attach(MeetRoom.current()?.connection ?? null);
     const onKey = (e) => { if (e.key === 'Escape' && S.open && !dialog) { S.open = false; setTool('off'); e.stopPropagation(); } };
     addEventListener('keydown', onKey, true);
-    return { stop() { offConnection(); attach(null); cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); host.remove(); tray.remove(); } };
+    return { stop() { offConnection(); detachTheme(); attach(null); cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); host.remove(); tray.remove(); } };
   }
 
   globalThis.MeetShareAnnotate = { start };

@@ -6,7 +6,7 @@
 /* Cards like Meet's chat panel ("Let participants send messages", "Continuous chat is off"). */
 .as-card { flex: none; border-radius: 8px; background: var(--lc-surface); }
 .as-card.as-bar { min-height: 56px; margin-top: 12px; padding: 4px 8px 4px 4px; } /* Meet's first card: 56 px, 12 px under the header */
-.as-info { display: block; margin-top: 12px; padding: 16px; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); text-align: center; } /* Meet's "Continuous chat" card: 24 px under the first, centered 12/16 text */
+.as-info { display: block; margin-top: 12px; padding: 16px; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); text-align: left; border: 1px solid var(--lc-line); background: var(--lc-surface-high); }
 .as-info p { margin: 0; }
 .as-info__icon { width: 20px; height: 20px; color: var(--lc-accent); vertical-align: -4px; margin-right: 6px; }
 .as-info__title { margin-bottom: 10px !important; color: var(--lc-text); font: 400 14px/20px var(--lc-font-display); }
@@ -22,19 +22,25 @@
 .as-menu-account { display: flex; flex-direction: column; margin: 0; padding: 8px 16px 12px; border-bottom: 1px solid var(--lc-line); color: var(--lc-text); font: 500 14px/20px var(--lc-font-display); }
 .as-menu-account span { color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); }
 
-.as-launch { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 8px; text-align: center; }
-.as-list > .as-launch { flex: none; margin: auto 0; }
-.as-empty__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--lc-accent-container); color: var(--lc-on-accent-container); }
-.as-empty__icon--large { width: 72px; height: 72px; }
-.as-empty__title { margin: 4px 0 0; font: 400 22px/28px var(--lc-font-display); color: var(--lc-text); }
-.as-launch--signin { gap: 12px; }
-.as-launch--signin .as-empty__title { margin-top: 8px; font: 500 24px/32px var(--lc-font-display); }
-.as-launch--signin .as-empty__text { font-size: 16px; line-height: 24px; }
-.as-launch--signin .as-note { font-size: 14px; line-height: 20px; }
-.as-signin.lc-btn { height: 52px; padding: 0 32px; border-radius: 26px; gap: 10px; font: 500 16px/24px var(--lc-font-display); }
-.as-empty__text { margin: 0 0 8px; max-width: 320px; color: var(--lc-text-muted); }
-.as-launch > .lc-btn { margin-top: 4px; }
-.as-note { margin: 4px 0 0; max-width: 320px; color: var(--lc-text-muted); font-size: 12px; line-height: 16px; }
+.as-launch { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: stretch; gap: 24px; width: 100%; max-width: 440px; margin-inline: auto; padding: 24px 8px; text-align: left; }
+.as-welcome-header { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+/* Match the SVG's box to its slot: scaling only the SVG displaced the logo. */
+.as-brand { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 56px; height: 56px; margin-bottom: 4px; border: 1px solid var(--lc-line); border-radius: 16px; background: var(--lc-surface-high); color: var(--lc-text); }
+.as-brand .lc-icon { display: grid; place-items: center; flex: none; line-height: 0; }
+.as-brand svg, .as-signin svg { display: block; width: 100%; height: 100%; }
+.as-empty__title { margin: 0; font: 500 22px/28px var(--lc-font-display); letter-spacing: -.25px; color: var(--lc-text); }
+.as-empty__text { margin: 0; color: var(--lc-text-muted); font: 400 14px/22px var(--lc-font); }
+.as-start-guide { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 12px; padding: 16px; border: 1px solid var(--lc-line); border-radius: 12px; background: var(--lc-surface-high); }
+.as-guide-icon { display: flex; margin-top: 1px; color: var(--lc-text-muted); }
+.as-start-guide h3 { margin: 0 0 6px; color: var(--lc-text); font: 500 14px/20px var(--lc-font-display); }
+.as-start-guide p { margin: 0; color: var(--lc-text-muted); font: 400 13px/20px var(--lc-font); }
+.as-signin-section { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.as-signin.lc-btn { flex: none; width: 100%; min-height: 44px; height: auto; padding: 10px 14px; border-radius: 10px; gap: 10px; font: 500 14px/22px var(--lc-font-display); }
+.as-signin .lc-icon { flex: none; }
+.as-note { margin: 0; color: var(--lc-text-muted); font: 400 12px/18px var(--lc-font); }
+.as-signin-section > .as-note { text-align: center; }
+.as-privacy { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding-top: 16px; border-top: 1px solid var(--lc-line); color: var(--lc-text-muted); font: 400 12px/18px var(--lc-font); }
+.as-privacy .lc-icon { flex: none; margin-top: 1px; }
 .as-link { padding: 0; border: 0; background: none; color: var(--lc-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .as-field__error { margin: 0; max-width: 320px; color: var(--lc-error); font-size: 13px; }
 
@@ -70,7 +76,7 @@
 /* Message box like Meet's chat: outlined pill, transparent, plain send icon. */
 .as-composer { display: flex; align-items: flex-end; gap: 0; flex: none; margin: 0 -1px; padding: 0 0 0 16px; border: 1px solid var(--lc-line); border-radius: 25px; background: transparent; } /* Meet: 50 px pill, 1 px #444746 */
 .as-composer:focus-within { border-color: var(--lc-text-muted); }
-.as-composer textarea { flex: 1; min-height: 24px; max-height: 160px; margin: 12px 0; padding: 0; border: 0; outline: 0; resize: none; overflow-y: hidden; background: transparent; color: var(--lc-text); font: 400 14px/24px var(--lc-font); caret-color: var(--lc-accent); }
+.as-composer textarea { flex: 1; min-width: 0; width: 0; min-height: 24px; max-height: 160px; margin: 12px 0; padding: 0; border: 0; outline: 0; resize: none; overflow-y: hidden; background: transparent; color: var(--lc-text); font: 400 14px/24px var(--lc-font); caret-color: var(--lc-accent); }
 .as-composer textarea::placeholder { color: var(--lc-text-muted); }
 .as-send.lc-icon-btn { width: 48px; height: 48px; margin: 0; color: var(--lc-text); } /* Meet: 24 px icon in a 48 px button */
 .as-send:disabled { opacity: .38; cursor: default; }
@@ -81,3 +87,11 @@
 .as-model-chip { display: inline-flex; align-items: center; flex: none; gap: 0; height: 32px; margin: 8px 0; padding: 0 2px 0 10px; border: 0; border-radius: 16px; background: transparent; color: var(--lc-text-muted); font: 500 12px/16px var(--lc-font-display); cursor: pointer; max-width: 120px; }
 .as-model-chip > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-model-chip:hover, .as-model-chip[aria-expanded="true"] { background: var(--lc-hover); color: var(--lc-text); }
+
+.as-context-note { margin-bottom: 4px; }
+
+@media (max-width: 360px) {
+  .as-launch { padding-inline: 0; gap: 20px; }
+  .as-start-guide { padding: 12px; gap: 10px; }
+  .as-model-chip { max-width: 88px; }
+}

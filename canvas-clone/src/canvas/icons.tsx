@@ -19,6 +19,7 @@ import notes from '@material-symbols/svg-400/rounded/notes.svg?raw'
 import pdf from '@material-symbols/svg-400/rounded/picture_as_pdf.svg?raw'
 import collapseLeft from '@material-symbols/svg-400/rounded/keyboard_double_arrow_left.svg?raw'
 import expandRight from '@material-symbols/svg-400/rounded/keyboard_double_arrow_right.svg?raw'
+import library from '@material-symbols/svg-400/rounded/book_2.svg?raw'
 import moreHoriz from '@material-symbols/svg-400/rounded/more_horiz.svg?raw'
 import rateReview from '@material-symbols/svg-400/rounded/rate_review.svg?raw'
 import redo from '@material-symbols/svg-400/rounded/redo.svg?raw'
@@ -63,7 +64,7 @@ import stop from '@material-symbols/svg-400/rounded/stop.svg?raw'
 const ICONS = {
   add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
-  moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo,
+  library, moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo,
   arrowSelector, panTool, square, circle, northEast, line, stylus, title, image, eraser, laser, lock, lockOpen,
   chevronLeft, chevronRight, fitWidth, fitPage, inkHighlighter, addComment, download, delete: deleteIcon, zoomIn, zoomOut, horizontalRule,
   stars, send, stop, chatgpt,

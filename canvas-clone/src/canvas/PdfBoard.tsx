@@ -17,7 +17,7 @@ import { FormLayer, formPlugin, useForm, useFormState } from '@embedpdf/react/fo
 import { historyPlugin, useHistory, useHistoryState } from '@embedpdf/react/history'
 import { engine, pdfBytes } from './pdf-engine'
 import { bindAnnotations, bindForm } from './pdf-sync'
-import { ToolButton } from './Toolbar'
+import { ToolButton, HistoryTools, ZoomControls } from './CanvasToolbar'
 import { Icon, type IconName } from './icons'
 import type { Presence, PeerPresence } from '../sync/presence'
 import type { PdfFile, PdfState } from './types'
@@ -29,9 +29,10 @@ export interface PdfShared { annots: Y.Map<string>; form: Y.Map<string> }
 // The tools that make sense on a document, in the toolbar's look (only those the viewer has).
 const TOOLS: [string, string, IconName][][] = [
   [['pointer', 'Select', 'arrowSelector'], ['pan', 'Hand', 'panTool']],
-  [['ink', 'Draw', 'stylus'], ['ink-highlight', 'Highlighter', 'inkHighlighter'], ['highlight', 'Highlight text', 'highlighter'],
-    ['underline', 'Underline text', 'formatUnderlined'], ['strikeout', 'Strike out text', 'strikethrough'], ['free-text', 'Text', 'title']],
-  [['square', 'Rectangle', 'square'], ['circle', 'Ellipse', 'circle'], ['line', 'Line', 'horizontalRule'], ['note', 'Comment', 'addComment']],
+  [['square', 'Rectangle', 'square'], ['circle', 'Ellipse', 'circle'], ['line', 'Line', 'horizontalRule']],
+  [['ink', 'Draw', 'stylus'], ['free-text', 'Text', 'title']],
+  [['ink-highlight', 'Highlighter', 'inkHighlighter'], ['highlight', 'Highlight text', 'highlighter'],
+    ['underline', 'Underline text', 'formatUnderlined'], ['strikeout', 'Strike out text', 'strikethrough'], ['note', 'Comment', 'addComment']],
 ]
 
 /** Where each PDF page was left, so going back to it shows the same spot (this window only). */
@@ -166,10 +167,7 @@ function PdfToolbar({ name }: { name: string }) {
 
   return (
     <div className="lc-toolbar" role="toolbar" aria-label="PDF tools">
-      <div className="lc-toolbar__group">
-        <ToolButton label="Undo" disabled={!canUndo} onClick={() => history.undo()}><Icon name="undo" /></ToolButton>
-        <ToolButton label="Redo" disabled={!canRedo} onClick={() => history.redo()}><Icon name="redo" /></ToolButton>
-      </div>
+      <HistoryTools canUndo={canUndo} canRedo={canRedo} undo={() => history.undo()} redo={() => history.redo()} />
       {TOOLS.map((group, i) => {
         const tools = group.filter(([id]) => has.has(id))
         return tools.length ? (
@@ -183,20 +181,17 @@ function PdfToolbar({ name }: { name: string }) {
       <div className="lc-toolbar__group lc-toolbar__group--divided">
         <ToolButton label="Delete selected" disabled={!selected.length} onClick={() => { for (const a of selected) void annotation.delete(a.ref) }}><Icon name="delete" /></ToolButton>
       </div>
+      <div className="lc-toolbar__view">
       <div className="lc-toolbar__group lc-toolbar__group--divided lc-pdf-nav">
         <ToolButton label="Previous page" disabled={page <= 0} onClick={() => stage.previousPage()}><Icon name="chevronLeft" /></ToolButton>
         <PageNumber current={page} total={count} onGo={(n) => stage.goToPage(n)} />
         <ToolButton label="Next page" disabled={page >= count - 1} onClick={() => stage.nextPage()}><Icon name="chevronRight" /></ToolButton>
       </div>
-      <div className="lc-toolbar__group lc-toolbar__group--divided">
-        <ToolButton label="Zoom out" onClick={() => stage.zoomOut()}><Icon name="zoomOut" /></ToolButton>
-        <span className="lc-pdf-nav__zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
-        <ToolButton label="Zoom in" onClick={() => stage.zoomIn()}><Icon name="zoomIn" /></ToolButton>
-        <ToolButton label="Fit to width" onClick={() => stage.fitWidth()}><Icon name="fitWidth" /></ToolButton>
-        <ToolButton label="Fit page" onClick={() => stage.fitPage()}><Icon name="fitPage" /></ToolButton>
-      </div>
+      <ZoomControls zoom={zoom} onOut={() => stage.zoomOut()} onIn={() => stage.zoomIn()} onReset={() => stage.zoomTo(1)}
+        onFitWidth={() => stage.fitWidth()} onFit={() => stage.fitPage()} fitLabel="Fit page" />
       <div className="lc-toolbar__group lc-toolbar__group--divided">
         <ToolButton label="Download PDF with annotations" onClick={() => void download()}><Icon name="download" /></ToolButton>
+      </div>
       </div>
     </div>
   )

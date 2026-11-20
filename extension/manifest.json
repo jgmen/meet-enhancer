@@ -54,6 +54,7 @@
         "canvas-follow.js",
         "page-edit-share.js",
         "page-editor/icons.js",
+        "page-editor/toolbar.js",
         "share-annotate.js",
         "meet-health.js",
         "meet-panels.js",

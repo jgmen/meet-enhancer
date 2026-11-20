@@ -36,11 +36,11 @@
     .meet-window button:focus-visible { outline:2px solid var(--mw-focus); outline-offset:2px; }
     .meet-window svg { width:24px; height:24px; pointer-events:none; flex:none; }
     /* Like Meet's panel header: 40 px buttons 12 px from the edges, a 64 px band. */
-    .meet-window-header { position:relative; flex:0 0 auto; display:flex; align-items:center; gap:4px; height:64px; padding:0 12px; }
-    .meet-window-icon { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; color:var(--mw-muted); transition:background-color 120ms; }
+    .meet-window-header { position:relative; flex:0 0 auto; display:flex; align-items:center; gap:4px; height:64px; padding:0 12px; box-sizing:border-box; background:var(--me-window-header-bg,transparent); border-bottom:1px solid var(--me-window-divider,transparent); }
+    .meet-window-icon { display:grid; place-items:center; flex:none; width:var(--me-window-control-size,40px); height:var(--me-window-control-size,40px); border-radius:50%; color:var(--mw-muted); transition:background-color 120ms; }
     .meet-window-icon:hover { background:var(--mw-icon-hover); }
     .meet-window-icon:active, .meet-window-icon[aria-expanded="true"] { background:var(--mw-icon-pressed); }
-    .meet-window-drag { flex:1 1 auto; align-self:stretch; min-width:0; display:flex; align-items:center; padding:0 8px; border-radius:8px; font:400 18px/24px "Google Sans",Roboto,Arial,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:none; user-select:none; }
+    .meet-window-drag { flex:1 1 auto; align-self:stretch; min-width:0; display:flex; align-items:center; padding:0 8px; border-radius:8px; font:var(--me-window-title-weight,400) 18px/24px "Google Sans",Roboto,Arial,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:none; user-select:none; }
     .meet-window[data-mode="floating"] .meet-window-drag { cursor:grab; }
     .meet-window[data-gesture="move"] .meet-window-drag { cursor:grabbing; }
     .meet-window-body { position:relative; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 16px 16px; }

@@ -61,7 +61,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 // person chooses (toolbar popup, Alt+Shift+E, right-click menu), thanks to activeTab: no access
 // to other sites. Sites where the person turns on "Apply on every visit" are granted one by one
 // (optional host permission) and get page-editor/core.js, which restores the saved edits.
-const EDITOR_FILES = ['page-editor/icons.js', 'page-editor/core.js', 'page-editor/collab.js', 'page-editor/ui.js',
+const EDITOR_FILES = ['page-editor/icons.js', 'page-editor/toolbar.js', 'page-editor/core.js', 'page-editor/collab.js', 'page-editor/ui.js',
   'page-editor/tools.js', 'page-editor/style-panel.js', 'page-editor/share-menus.js', 'page-editor/stream.js'];
 const AUTO_APPLY_ID = 'pe-auto-apply';
 const isWebUrl = (url) => /^https?:\/\//.test(url || '');

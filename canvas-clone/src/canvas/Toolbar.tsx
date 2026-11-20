@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
+import { ToolButton, HistoryTools } from './CanvasToolbar'
+export { ToolButton } from './CanvasToolbar'
 import { Icon } from './icons'
 import { Popover } from './Popover'
 import { ColorPicker } from './ColorPicker'
@@ -9,15 +11,6 @@ interface ToolbarProps {
   editor: Editor
   onInsertMedia: () => void
   onInsertFormula: () => void
-}
-
-export function ToolButton({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" className="lc-icon-btn" aria-label={label} title={label} aria-pressed={active ?? undefined}
-      disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
-      {children}
-    </button>
-  )
 }
 
 export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps) {
@@ -48,10 +41,7 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
 
   return (
     <div className="lc-toolbar" role="toolbar" aria-label="Formatting">
-      <div className="lc-toolbar__group">
-        <ToolButton label="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><Icon name="undo" /></ToolButton>
-        <ToolButton label="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><Icon name="redo" /></ToolButton>
-      </div>
+      <HistoryTools canUndo={s.canUndo} canRedo={s.canRedo} undo={() => chain().undo().run()} redo={() => chain().redo().run()} />
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
         <button ref={sizeRef} type="button" className="lc-select" aria-label="Text size" aria-haspopup="menu" aria-expanded={open === 'size'}
@@ -103,7 +93,7 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
         <ToolButton label="Insert table" onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()}><Icon name="table" /></ToolButton>
-        <ToolButton label="Insert image, video, or audio" onClick={onInsertMedia}><Icon name="addPhoto" /></ToolButton>
+        <ToolButton label="Insert image, video, or audio" onClick={onInsertMedia}><Icon name="image" /></ToolButton>
         <ToolButton label="Insert formula" onClick={onInsertFormula}><Icon name="functions" /></ToolButton>
       </div>
     </div>

@@ -7,6 +7,7 @@ import '@excalidraw/excalidraw/index.css'
 import { LOCAL_ORIGIN, type BoardDoc, type ExcalidrawLike } from './collab'
 import type { WhiteboardScene } from './types'
 import type { Presence } from '../sync/presence'
+import { Icon } from './icons'
 import { applyExcalidrawTheme } from './excalidraw-theme'
 import { WhiteboardToolbar, useWhiteboardToolState } from './WhiteboardToolbar'
 
@@ -28,11 +29,12 @@ type Files = Parameters<ExcalidrawImperativeAPI['addFiles']>[0]
 const UI = { canvasActions: { loadScene: false, saveToActiveFile: false, toggleTheme: false } } as const
 
 // Excalidraw's menu without its own links (GitHub, socials) and file saving.
-function CanvasMenu() {
+function CanvasMenu({ api }: { api: ExcalidrawImperativeAPI | null }) {
   return (
     <MainMenu>
       <MainMenu.DefaultItems.SaveAsImage />
       <MainMenu.DefaultItems.SearchMenu />
+      <MainMenu.Item icon={<Icon name="library" />} onSelect={() => api?.toggleSidebar({ name: 'default', tab: 'library' })}>Library</MainMenu.Item>
       <MainMenu.DefaultItems.Help />
       <MainMenu.DefaultItems.ClearCanvas />
       <MainMenu.Separator />
@@ -81,7 +83,7 @@ function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; 
           onChange({ elements: elements.filter((e) => !e.isDeleted), files, viewBackgroundColor: appState.viewBackgroundColor })
         }}
       >
-        <CanvasMenu />
+        <CanvasMenu api={api} />
       </Excalidraw>
       </div>
     </div>
@@ -188,7 +190,7 @@ function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId
           if (!timer.current) timer.current = window.setTimeout(flush, 80)
         }}
       >
-        <CanvasMenu />
+        <CanvasMenu api={toolbarApi} />
       </Excalidraw>
       </div>
     </div>

@@ -6,7 +6,8 @@
  * pages become numbered chips, the toolbar wraps and the text gets smaller.
  */
 .lc-root,
-.lc-root-portal {
+.lc-root-portal,
+.excalidraw-modal-container {
   --lc-bg: transparent;
   --lc-surface: #282a2c;
   --lc-surface-high: #333537;
@@ -214,6 +215,8 @@
 /* ---------- Editor card ---------- */
 .lc-card {
   position: relative;
+  /* Provider layers stay below the sidebar's overlapping expand button. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -394,7 +397,7 @@
   position: fixed;
   z-index: 1000;
   border-radius: 8px;
-  background: var(--lc-surface-highest);
+  background: var(--lc-menu-surface, var(--lc-surface-highest));
   box-shadow: var(--lc-shadow);
   font-family: var(--lc-font);
   color: var(--lc-text);
@@ -529,3 +532,15 @@
 .collaboration-carets__label { position: absolute; top: -1.45em; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; font: 500 11px/1.4 "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
 .ProseMirror .collaboration-carets__selection { opacity: .35; }
 
+/* Shared toolbar rhythm: history → navigation → creation → view controls. */
+.lc-toolbar { min-height: 49px; box-sizing: border-box; row-gap: 4px; }
+.lc-toolbar__view { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; margin-inline-start: auto; min-width: 0; }
+.lc-zoom { flex-wrap: nowrap; }
+.lc-zoom__value { flex: none; min-width: 56px; height: 36px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--lc-text); font: 500 13px/20px var(--lc-font-display); font-variant-numeric: tabular-nums; cursor: pointer; }
+.lc-zoom__value:hover:not(:disabled) { background: var(--lc-hover); }
+.lc-zoom__value:focus-visible { outline: 2px solid var(--lc-accent); outline-offset: -2px; }
+.lc-zoom__value:disabled { opacity: .38; cursor: default; }
+
+@container lc (max-width: 600px) {
+  .lc-toolbar__group--divided::before { display: none; }
+}

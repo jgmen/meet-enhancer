@@ -3,68 +3,49 @@
 // Colors and fonts go through Excalidraw's own CSS variables. Icons have no public API: the
 // original SVG is hidden and a Material Symbol is painted with a CSS mask on the same button,
 // so behavior, tooltips and accessibility stay Excalidraw's.
-import menu from '@material-symbols/svg-400/rounded/menu.svg?raw'
-import add from '@material-symbols/svg-400/rounded/add.svg?raw'
-import remove from '@material-symbols/svg-400/rounded/remove.svg?raw'
-import library from '@material-symbols/svg-400/rounded/book_2.svg?raw'
 import help from '@material-symbols/svg-400/rounded/help.svg?raw'
 import search from '@material-symbols/svg-400/rounded/search.svg?raw'
 import trash from '@material-symbols/svg-400/rounded/delete.svg?raw'
 import share from '@material-symbols/svg-400/rounded/ios_share.svg?raw'
 
-const W = '.lc-whiteboard .excalidraw'
+const W = ':is(.lc-whiteboard .excalidraw, .excalidraw-modal-container)'
 const url = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 const paint = (svg: string, extra = '') =>
   `content:"";display:block;width:20px;height:20px;background:currentColor;-webkit-mask:${url(svg)} center/contain no-repeat;mask:${url(svg)} center/contain no-repeat;${extra}`
-
-// The tools, undo/redo and lock live in the Canvas toolbar (WhiteboardToolbar.tsx); Excalidraw's
-// own toolbar is hidden below. Zoom buttons render their icon inside .ToolIcon__icon.
-const BUTTONS: [string, string][] = [['.zoom-in-button', add], ['.zoom-out-button', remove]]
-// Buttons whose SVG is a direct child.
-const BARE: [string, string][] = [
-  ['.main-menu-trigger', menu],
-  ['.sidebar-trigger', library], ['.help-icon', help],
-]
 
 // Main menu items (CanvasMenu in Whiteboard.tsx).
 const MENU: [string, string][] = [
   ['image-export-button', share], ['search-menu-button', search], ['help-menu-item', help], ['clear-canvas-button', trash],
 ]
 
-const ICONS = [
-  ...MENU.map(([id, svg]) => `${W} [data-testid="${id}"] .dropdown-menu-item__icon svg{display:none}
-${W} [data-testid="${id}"] .dropdown-menu-item__icon::after{${paint(svg, 'width:18px;height:18px;')}}`),
-  ...BUTTONS.map(([sel, svg]) => `${W} ${sel} .ToolIcon__icon > svg{display:none}
-${W} ${sel} .ToolIcon__icon::after{${paint(svg)}}`),
-  ...BARE.map(([sel, svg]) => `${W} ${sel} svg{display:none}
-${W} ${sel}:not(:has(.ToolIcon__icon))::before{${paint(svg, 'flex:none;')}}`),
-].join('\n')
+const ICONS = MENU.map(([id, svg]) => `${W} [data-testid="${id}"] .dropdown-menu-item__icon svg{display:none}
+${W} [data-testid="${id}"] .dropdown-menu-item__icon::after{${paint(svg, 'width:18px;height:18px;')}}`).join('\n')
 
 // Canvas tokens (canvas.css) mapped onto Excalidraw's theme variables.
 const COLORS = `${W}, ${W}.theme--dark {
   --ui-font: var(--lc-font);
-  --color-primary: var(--me-a8c7fa,#a8c7fa); --color-primary-darker: var(--me-c2e7ff,#c2e7ff); --color-primary-darkest: #d3e3fd;
-  --color-primary-hover: var(--me-c2e7ff,#c2e7ff); --color-primary-light: var(--me-004a77,#004a77); --color-primary-light-darker: #0b57d0;
-  --color-brand-hover: var(--me-c2e7ff,#c2e7ff); --color-brand-active: #d3e3fd;
-  --color-surface-primary-container: var(--me-004a77,#004a77); --color-on-primary-container: var(--me-c2e7ff,#c2e7ff);
-  --color-surface-lowest: var(--me-1e1f20,#1e1f20); --color-surface-low: var(--me-282a2c,#282a2c); --color-surface-mid: var(--me-333537,#333537); --color-surface-high: var(--me-37393b,#37393b);
-  --color-on-surface: var(--me-e3e3e3,#e3e3e3); --text-primary-color: var(--me-e3e3e3,#e3e3e3); --icon-fill-color: var(--me-e3e3e3,#e3e3e3);
-  --color-border-outline: var(--me-8e918f,#8e918f); --color-border-outline-variant: var(--me-444746,#444746);
-  --color-gray-80: var(--me-444746,#444746); --color-gray-85: var(--me-333537,#333537); --color-gray-90: var(--me-282a2c,#282a2c); --color-gray-100: var(--me-1e1f20,#1e1f20);
-  --island-bg-color: var(--me-333537,#333537); --popup-bg-color: var(--me-333537,#333537); --popup-secondary-bg-color: var(--me-37393b,#37393b); --popup-text-color: var(--me-e3e3e3,#e3e3e3);
-  --sidebar-bg-color: var(--me-282a2c,#282a2c); --sidebar-border-color: var(--me-444746,#444746); --dialog-border-color: var(--me-444746,#444746); --default-border-color: var(--me-444746,#444746);
-  --default-bg-color: var(--me-282a2c,#282a2c); --overlay-bg-color: rgba(0, 0, 0, .4);
-  --input-bg-color: var(--me-1e1f20,#1e1f20); --input-border-color: var(--me-444746,#444746); --input-hover-bg-color: var(--me-333537,#333537); --input-label-color: var(--me-e3e3e3,#e3e3e3);
-  --button-hover-bg: rgba(227, 227, 227, .08); --button-active-bg: rgba(227, 227, 227, .12); --button-active-border: var(--me-a8c7fa,#a8c7fa);
-  --button-gray-1: var(--me-37393b,#37393b); --button-gray-2: var(--me-333537,#333537); --button-gray-3: var(--me-282a2c,#282a2c);
-  --focus-highlight-color: var(--me-a8c7fa,#a8c7fa); --select-highlight-color: var(--me-a8c7fa,#a8c7fa); --link-color: var(--me-a8c7fa,#a8c7fa); --color-selection: #7cacf8;
-  --keybinding-color: var(--me-c4c7c5,#c4c7c5); --scrollbar-thumb: var(--me-444746,#444746); --scrollbar-thumb-hover: var(--me-8e918f,#8e918f);
-  --color-slider-track: var(--me-444746,#444746); --color-slider-thumb: var(--me-a8c7fa,#a8c7fa);
+  --color-primary: var(--lc-accent); --color-primary-darker: var(--lc-on-accent-container); --color-primary-darkest: #d3e3fd;
+  --color-primary-hover: var(--lc-on-accent-container); --color-primary-light: var(--lc-accent-container); --color-primary-light-darker: #0b57d0;
+  --color-brand-hover: var(--lc-on-accent-container); --color-brand-active: #d3e3fd;
+  --color-surface-primary-container: var(--lc-accent-container); --color-on-primary-container: var(--lc-on-accent-container);
+  --color-surface-lowest: var(--lc-surface); --color-surface-low: var(--lc-surface); --color-surface-mid: var(--lc-surface-high); --color-surface-high: var(--lc-surface-highest);
+  --color-on-surface: var(--lc-text); --text-primary-color: var(--lc-text); --icon-fill-color: var(--lc-text);
+  --color-border-outline: var(--lc-outline); --color-border-outline-variant: var(--lc-line);
+  --color-gray-80: var(--lc-line); --color-gray-85: var(--lc-surface-high); --color-gray-90: var(--lc-surface); --color-gray-100: var(--lc-surface);
+  --island-bg-color: var(--lc-surface-high); --popup-bg-color: var(--lc-menu-surface,var(--lc-surface-highest)); --popup-secondary-bg-color: var(--lc-menu-surface,var(--lc-surface-highest)); --popup-text-color: var(--lc-text);
+  --sidebar-bg-color: var(--lc-surface); --sidebar-border-color: var(--lc-line); --dialog-border-color: var(--lc-line); --default-border-color: var(--lc-line);
+  --default-bg-color: var(--lc-surface); --overlay-bg-color: rgba(0, 0, 0, .4);
+  --input-bg-color: var(--lc-surface); --input-border-color: var(--lc-line); --input-hover-bg-color: var(--lc-surface-high); --input-label-color: var(--lc-text);
+  --button-hover-bg: var(--lc-hover); --button-active-bg: var(--lc-pressed); --button-active-border: var(--lc-accent);
+  --button-gray-1: var(--lc-surface-highest); --button-gray-2: var(--lc-surface-high); --button-gray-3: var(--lc-surface);
+  --focus-highlight-color: var(--lc-accent); --select-highlight-color: var(--lc-accent); --link-color: var(--lc-accent); --color-selection: #7cacf8;
+  --keybinding-color: var(--lc-text-muted); --scrollbar-thumb: var(--lc-line); --scrollbar-thumb-hover: var(--lc-outline);
+  --color-slider-track: var(--lc-line); --color-slider-thumb: var(--lc-accent);
   --border-radius-md: 8px; --border-radius-lg: 12px;
-  --shadow-island: 0 2px 6px 2px rgba(0, 0, 0, .15), 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-island: var(--lc-shadow);
   --modal-shadow: 0 4px 8px 3px rgba(0, 0, 0, .15), 0 1px 3px rgba(0, 0, 0, .3);
   --library-dropdown-shadow: var(--shadow-island); --sidebar-shadow: var(--modal-shadow);
-  --RadioGroup-choice-color-on: var(--me-062e6f,#062e6f);
+  --RadioGroup-choice-color-on: var(--lc-on-accent);
   font-family: var(--lc-font);
 }
 ${W} { background: var(--lc-surface); }
@@ -91,22 +72,30 @@ ${W} .color-picker__button { width: 24px !important; height: 24px !important; bo
 ${W} .color-picker__button:hover { box-shadow: 0 0 0 2px var(--lc-surface-highest), 0 0 0 4px var(--lc-outline); }
 ${W} .color-picker__button-outline { border-radius: 50% !important; box-shadow: none !important; border: 0 !important; inset: 0 !important; }
 ${W} .color-picker__button.active .color-picker__button-outline { box-shadow: 0 0 0 2px var(--lc-surface-high), 0 0 0 4px var(--lc-accent) !important; }
-${W} .main-menu-trigger, ${W} .help-icon { width: 40px !important; height: 40px !important; padding: 0 !important; border: 0 !important; border-radius: 50% !important;
-  background: var(--lc-surface) !important; box-shadow: inset 0 0 0 1px var(--lc-outline) !important; color: var(--lc-text) !important; }
-${W} .main-menu-trigger:hover, ${W} .help-icon:hover { background: var(--lc-surface-high) !important; }
-${W} .default-sidebar-trigger { height: 40px !important; padding: 0 20px 0 14px !important; border: 1px solid var(--lc-outline) !important; border-radius: 20px !important;
-  background: var(--lc-surface) !important; box-shadow: none !important; color: var(--lc-accent) !important; }
-${W} .default-sidebar-trigger:hover { background: rgba(168, 199, 250, .08) !important; }
-${W} .default-sidebar-trigger .sidebar-trigger__label { font: 500 14px/20px var(--lc-font-display); color: var(--lc-accent); }
-${W} .zoom-actions .Stack_horizontal { padding: 2px; border-radius: 20px; background: var(--lc-surface); box-shadow: inset 0 0 0 1px var(--lc-outline); }
-${W} .zoom-actions .Stack_horizontal > *, ${W} .zoom-actions .Island { background: transparent !important; box-shadow: none !important; }
-${W} .zoom-actions button { height: 36px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--lc-text) !important; }
-${W} .zoom-in-button, ${W} .zoom-out-button { width: 36px !important; border-radius: 50% !important; }
-${W} .reset-zoom-button { border-radius: 18px !important; font: 500 13px/20px var(--lc-font-display) !important; }
-${W} .zoom-actions button:hover { background: var(--lc-hover) !important; }
 /* Tools come from the Canvas toolbar: hide Excalidraw's (desktop and mobile) and its undo/redo. */
 ${W} .App-toolbar-container, ${W} .App-toolbar--mobile, ${W} .undo-button-container, ${W} .redo-button-container,
 ${W} [data-testid="button-undo"], ${W} [data-testid="button-redo"] { display: none !important; }`
+
+// Engine chrome is represented in the Canvas header. Keep it mounted for native
+// history/zoom actions, shortcuts and the confirmation flows in CanvasMenu.
+const UNIFIED = `
+${W} .zoom-actions, ${W} .help-icon, ${W} .default-sidebar-trigger, ${W} .main-menu-trigger { display:none!important; }
+${W} .dropdown-menu {
+  position:fixed!important; left:var(--lc-board-menu-left,8px)!important; top:var(--lc-board-menu-top,56px)!important;
+  width:280px; max-width:calc(100vw - 16px); max-height:calc(100vh - var(--lc-board-menu-top,56px) - 8px); overflow:auto; z-index:1000;
+}
+${W} .dropdown-menu-container, ${W} .context-menu {
+  background:var(--lc-menu-surface,var(--lc-surface-highest)); color:var(--lc-text);
+  border:1px solid var(--lc-line); border-radius:8px; box-shadow:var(--lc-shadow); padding:4px;
+}
+${W} .context-menu-item, ${W} .dropdown-menu-item { min-height:40px; padding:8px 12px; border-radius:4px; font:400 14px/20px var(--lc-font); }
+${W} .context-menu-item:hover, ${W} .context-menu-item:focus-visible, ${W} .dropdown-menu-item:hover {
+  background:var(--lc-hover); color:var(--lc-text); outline:none;
+}
+${W} .context-menu-item.dangerous .context-menu-item__label { color:var(--lc-error); }
+${W} .context-menu-item-separator { border:0; border-top:1px solid var(--lc-line); margin:4px 0; }
+${W} .dropdown-menu-item__shortcut, ${W} .context-menu-item__shortcut { color:var(--lc-text-muted); opacity:1; }
+`
 
 let injected = false
 /** Adds the Canvas look for Excalidraw to the document once. */
@@ -115,6 +104,6 @@ export function applyExcalidrawTheme() {
   injected = true
   const style = document.createElement('style')
   style.dataset.lcExcalidrawTheme = ''
-  style.textContent = `${COLORS}\n${ICONS}`
+  style.textContent = `${COLORS}\n${ICONS}\n${UNIFIED}`
   document.head.append(style)
 }

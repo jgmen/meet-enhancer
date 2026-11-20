@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Icon } from '../canvas/icons'
 import { Popover } from '../canvas/Popover'
 import { Markdown } from './Markdown'
-import illustration from './empty-illustration.svg?raw'
 import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, streamAnswer, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
 
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
@@ -44,11 +43,14 @@ export function Assistant({ meeting }: { meeting: string }) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const stick = useRef(true)
   const chatKey = `assistantChat:${meeting}`
+  const draftKey = `assistantDraft:${meeting}`
+  const changeDraft = (text: string) => { setDraft(text); store.set(draftKey, text) }
 
   const refresh = () => authStatus().then(setAuth).catch(() => setAuth({ signedIn: false, profile: null, error: null, pending: false }))
   useEffect(() => {
     void refresh()
     void store.get<ChatTurn[]>(chatKey).then((t) => { if (Array.isArray(t)) setTurns(t) })
+    void store.get<string>(draftKey).then(text => { if (typeof text === 'string') setDraft(text) })
     void store.get<string>('assistantModel').then((m) => { if (m) setModel(m) })
     return onAuthChange(() => void refresh())
   }, [chatKey])
@@ -62,6 +64,13 @@ export function Assistant({ meeting }: { meeting: string }) {
   }, [auth?.signedIn])
   useEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight }, [turns, busy, error])
   useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input || !auth?.signedIn) return
+    input.style.height = 'auto'
+    input.style.height = `${Math.min(input.scrollHeight, 160)}px`
+    input.style.overflowY = input.scrollHeight > 160 ? 'auto' : 'hidden'
+  }, [draft, auth?.signedIn])
 
   if (!auth) return null
 
@@ -69,18 +78,30 @@ export function Assistant({ meeting }: { meeting: string }) {
     return (
       <div className="lc-root as-root">
         <div className="as-launch as-launch--signin">
-          <span className="as-empty__icon as-empty__icon--large"><Icon name="chatgpt" size={38} /></span>
-          <p className="as-empty__title">Your AI assistant</p>
-          <p className="as-empty__text">Use ChatGPT directly in your meeting. Only you can see this conversation.</p>
-          {auth.error && AUTH_ERRORS[auth.error] && <p className="as-field__error" role="alert">{AUTH_ERRORS[auth.error]}</p>}
-          {auth.pending
-            ? <p className="as-empty__text" role="status">Finish signing in in the ChatGPT tab…</p>
-            : null}
-          <button type="button" className="lc-btn lc-btn--primary as-signin" onClick={() => { void dismissAuthError(); void signIn().then(() => void refresh()) }}>
-            <Icon name="chatgpt" size={22} />
-            {auth.pending ? 'Open sign-in again' : 'Continue with ChatGPT'}
-          </button>
-          <p className="as-note">Requires ChatGPT Plus or Pro.</p>
+          <div className="as-welcome-header">
+            <span className="as-brand"><Icon name="chatgpt" size={28} /></span>
+            <h2 className="as-empty__title">Your AI assistant</h2>
+            <p className="as-empty__text">Turn your meeting notes into clear next steps.</p>
+          </div>
+          <section className="as-start-guide" aria-label="Getting started">
+            <span className="as-guide-icon"><Icon name="notes" size={20} /></span>
+            <div>
+              <h3>Start with your notes</h3>
+              <p>After signing in, paste your notes or ask a question.</p>
+            </div>
+          </section>
+          <div className="as-signin-section">
+            {auth.error && AUTH_ERRORS[auth.error] && <p className="as-field__error" role="alert">{AUTH_ERRORS[auth.error]}</p>}
+            {auth.pending
+              ? <p className="as-empty__text" role="status">Finish signing in in the ChatGPT tab…</p>
+              : null}
+            <button type="button" className="lc-btn lc-btn--primary as-signin" onClick={() => { void dismissAuthError(); void signIn().then(() => void refresh()) }}>
+              <Icon name="chatgpt" size={22} />
+              {auth.pending ? 'Open sign-in again' : 'Continue with ChatGPT'}
+            </button>
+            <p className="as-note">Requires ChatGPT Plus or Pro.</p>
+          </div>
+          <p className="as-privacy"><Icon name="lock" size={16} /><span>Only you can see this chat. The assistant doesn’t listen to the meeting.</span></p>
         </div>
       </div>
     )
@@ -115,7 +136,7 @@ export function Assistant({ meeting }: { meeting: string }) {
   function send(text: string) {
     const content = text.trim()
     if (!content || busy || !model) return
-    setDraft('')
+    changeDraft('')
     // An unanswered question (after an error) is merged so roles keep alternating.
     const last = turns[turns.length - 1]
     void run(last?.role === 'user'
@@ -143,19 +164,12 @@ export function Assistant({ meeting }: { meeting: string }) {
       {!turns.length && !busy && (
         <div className="as-card as-info">
           <p className="as-info__title"><Sparkle />Only you see this conversation</p>
-          <p>Use ChatGPT to take notes, summarize the meeting, answer questions and more. Messages aren’t shared with the other participants.</p>
+          <p>Paste your notes or ask a question. The assistant doesn’t listen to the meeting.</p>
         </div>
       )}
 
       <div className="as-list" ref={listRef} aria-live="polite"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>
-        {!turns.length && !busy && (
-          // Like Meet's chat (div.o57rq): fills the message area, art in a 208 px box, caption 32 px below.
-          <div className="as-empty">
-            <span className="as-empty__art" dangerouslySetInnerHTML={{ __html: illustration }} />
-            <p>No AI conversations yet</p>
-          </div>
-        )}
         {turns.map((turn, i) => turn.role === 'user'
           ? <div key={i} className="as-msg as-msg--user">{turn.content}</div>
           : <div key={i} className="as-msg as-msg--assistant">{turn.content ? <Markdown text={turn.content} /> : <span className="as-typing" aria-label="Thinking"><i /><i /><i /></span>}</div>)}
@@ -172,7 +186,7 @@ export function Assistant({ meeting }: { meeting: string }) {
 
       <form className="as-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); send(draft) }}>
         <textarea ref={inputRef} rows={1} value={draft} placeholder="Message ChatGPT" aria-label="Message ChatGPT"
-          onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; e.target.style.overflowY = e.target.scrollHeight > 160 ? 'auto' : 'hidden' }}
+          onChange={(e) => changeDraft(e.target.value)}
           onKeyDown={onKey} />
         {/* Model and account menu in the message box: one card above the conversation, like Meet's chat. */}
         <button ref={menuRef} type="button" className="as-model-chip" aria-haspopup="menu" aria-expanded={menu} aria-label="ChatGPT model and account" onClick={() => setMenu((v) => !v)}>
