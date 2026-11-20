@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useMemo, useRef, useState, type DragEvent } from 'react'
 import { generateHTML } from '@tiptap/react'
 import { Icon } from './icons'
 import type { AnyExtension } from '@tiptap/core'
@@ -17,11 +17,14 @@ interface PagesSidebarProps {
   onDelete: (id: string) => void
   onUploadPdf?: () => void
   onToggle: () => void
+  /** Fills a drag of a page thumbnail (e.g. into the assistant). */
+  onDragPage?: (event: DragEvent, page: CanvasPage, index: number) => void
 }
 
-const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, onSelect, onDelete }: {
+const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, onSelect, onDelete, onDragPage }: {
   page: CanvasPage; index: number; active: boolean; extensions: AnyExtension[]; canDelete: boolean
   onSelect: (id: string) => void; onDelete: (id: string) => void
+  onDragPage?: (event: DragEvent, page: CanvasPage, index: number) => void
 }) {
   const [menu, setMenu] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
@@ -41,6 +44,8 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
       aria-current={active ? 'page' : undefined}
       onClick={(e) => { e.preventDefault(); onSelect(page.id) }}
       title={pdf ? page.pdf?.name : undefined}
+      draggable={Boolean(onDragPage)}
+      onDragStart={onDragPage ? (e) => onDragPage(e, page, index) : undefined}
     >
       <div className="lc-thumb__preview" aria-hidden="true">
         {whiteboard
@@ -71,7 +76,7 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
   )
 })
 
-export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect, onAdd, onDelete, onUploadPdf, onToggle }: PagesSidebarProps) {
+export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect, onAdd, onDelete, onUploadPdf, onToggle, onDragPage }: PagesSidebarProps) {
   const [addMenu, setAddMenu] = useState(false)
   const addRef = useRef<HTMLButtonElement>(null)
   return (
@@ -81,7 +86,7 @@ export function PagesSidebar({ pages, activeId, collapsed, extensions, onSelect,
           <div className="lc-pages__list">
             {pages.map((p, i) => (
               <Thumb key={p.id} page={p} index={i} active={p.id === activeId} extensions={extensions}
-                canDelete={pages.length > 1} onSelect={onSelect} onDelete={onDelete} />
+                canDelete={pages.length > 1} onSelect={onSelect} onDelete={onDelete} onDragPage={onDragPage} />
             ))}
           </div>
           <button ref={addRef} type="button" className="lc-icon-btn lc-pages__add" aria-label="Add page"

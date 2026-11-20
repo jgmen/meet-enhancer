@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
@@ -16,6 +16,7 @@ import { Popover } from './Popover'
 import { FormulaDialog, RateDialog } from './Dialogs'
 import { DEFAULT_PLACEHOLDER } from './constants'
 import { MAX_DOC_BYTES, MAX_PDF_BYTES, bytesToBase64, useCollabPages, type CanvasCollab } from './collab'
+import { startPageDrag } from './page-drag'
 import type { Presence } from '../sync/presence'
 import type { CanvasPage, CanvasPageKind, CanvasPerson, PdfState, WhiteboardScene } from './types'
 
@@ -204,6 +205,7 @@ export function LessonCanvas({
   }
   const savePdfState = (id: string, pdfState: PdfState) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, pdfState } : p)))
   const saveScene = (id: string, scene: WhiteboardScene) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, scene } : p)))
+  const dragPage = useCallback((event: DragEvent, page: CanvasPage, index: number) => startPageDrag(event.nativeEvent, page, index, extensions, collab), [extensions, collab])
   const deletePage = (id: string) => {
     if (pages.length <= 1) return
     if (collab) {
@@ -272,7 +274,7 @@ export function LessonCanvas({
 
       <div className={`lc-body${collapsed ? ' lc-body--collapsed' : ''}`}>
         <PagesSidebar pages={pages} activeId={active.id} collapsed={collapsed} extensions={extensions}
-          onSelect={setActive} onAdd={addPage} onDelete={deletePage} onUploadPdf={onUploadPdf} onToggle={() => setCollapsed((v) => !v)} />
+          onSelect={setActive} onAdd={addPage} onDelete={deletePage} onUploadPdf={onUploadPdf} onToggle={() => setCollapsed((v) => !v)} onDragPage={dragPage} />
 
         <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : pdfPage ? ', PDF' : ''}`}>
           {pdfPage ? (

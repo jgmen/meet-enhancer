@@ -3,7 +3,14 @@
 // calls the public Responses API directly (the extension's host permission covers api.openai.com).
 // Request rules from OpenAI's docs: `store: false` and `stream: true` on every request, system
 // prompt in `instructions`, success only on `response.completed`.
-export interface ChatTurn { role: 'user' | 'assistant'; content: string }
+/**
+ * Something sent with a question, dragged from the Canvas: a whiteboard image or a PDF
+ * (`dataUrl`), or a text page (`text`, sent apart from the question like ChatGPT's pasted text).
+ */
+export type Attachment =
+  | { kind: 'image' | 'file'; name: string; dataUrl: string }
+  | { kind: 'text'; name: string; text: string }
+export interface ChatTurn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[] }
 export interface Model { slug: string; name: string }
 export type AuthStatus = { signedIn: boolean; profile: { name: string; email: string } | null; error: string | null; pending: boolean }
 
@@ -23,6 +30,7 @@ const INSTRUCTIONS = [
   'You are a private assistant inside a Google Meet call. The person asking may be a teacher or a participant;',
   'only they see this conversation. Answer clearly and briefly, with short paragraphs or lists, and reply in the',
   "language of the question. When asked to explain, prefer simple examples. Say so when you don't know.",
+  'They may bring pages from the meeting\'s shared Canvas: text, whiteboard drawings (as images) and PDFs.',
 ].join(' ')
 
 const ask = async <T,>(type: string): Promise<T> => {
@@ -55,13 +63,29 @@ export async function listModels(): Promise<Model[]> {
   return (json.models ?? []).filter((m) => m.visibility === 'list' && m.slug).map((m) => ({ slug: m.slug!, name: m.display_name || m.slug! }))
 }
 
+// Responses API input: files go as content parts of the question they came with.
+function toInput(turn: ChatTurn) {
+  if (turn.role === 'assistant' || !turn.attachments?.length) return { role: turn.role, content: turn.content }
+  return {
+    role: turn.role,
+    content: [
+      ...turn.attachments.map((a) => a.kind === 'text'
+        ? { type: 'input_text', text: `Canvas page "${a.name}":\n<<<\n${a.text}\n>>>` }
+        : a.kind === 'image'
+          ? { type: 'input_image', image_url: a.dataUrl, detail: 'auto' }
+          : { type: 'input_file', filename: a.name, file_data: a.dataUrl }),
+      { type: 'input_text', text: turn.content || 'Here is something from my canvas.' },
+    ],
+  }
+}
+
 /** Streams the answer; resolves 'truncated' when the response ended incomplete. */
 export async function streamAnswer(model: string, turns: ChatTurn[], onText: (text: string) => void, signal: AbortSignal): Promise<'done' | 'truncated'> {
   const res = await fetch(`${API}/responses`, {
     method: 'POST',
     signal,
     headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, instructions: INSTRUCTIONS, input: turns.map((t) => ({ role: t.role, content: t.content })), stream: true, store: false }),
+    body: JSON.stringify({ model, instructions: INSTRUCTIONS, input: turns.map(toInput), stream: true, store: false }),
   }).catch((error) => { if (signal.aborted) throw error; throw new ChatError('retry', 'Could not reach ChatGPT. Check your connection.') })
   if (!res.ok || !res.body) throw await failure(res)
 

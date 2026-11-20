@@ -532,6 +532,9 @@
 .collaboration-carets__label { position: absolute; top: -1.45em; left: -1px; padding: 1px 6px; border-radius: 4px 4px 4px 0; color: #fff; font: 500 11px/1.4 "Google Sans", Roboto, Arial, sans-serif; white-space: nowrap; user-select: none; pointer-events: none; }
 .ProseMirror .collaboration-carets__selection { opacity: .35; }
 
+/* The thumbnail is dragged as a page (into the assistant): never an image or text inside it. */
+.lc-thumb__preview * { pointer-events: none; -webkit-user-drag: none; }
+
 /* Shared toolbar rhythm: history → navigation → creation → view controls. */
 .lc-toolbar { min-height: 49px; box-sizing: border-box; row-gap: 4px; }
 .lc-toolbar__view { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; margin-inline-start: auto; min-width: 0; }

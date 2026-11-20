@@ -2,15 +2,17 @@
 // with ChatGPT", no API key). Nothing is shared with the meeting; the conversation stays on this
 // device. (Claude has no equivalent: Anthropic doesn't let other apps use a Claude plan.)
 // Built from the Canvas pieces (tokens, buttons, menus, icons).
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Icon } from '../canvas/icons'
 import { Popover } from '../canvas/Popover'
 import { Markdown } from './Markdown'
-import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, streamAnswer, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
+import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, streamAnswer, type Attachment, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
+import { PAGE_DRAG_TYPE, PAGE_REQUEST, type PageDragInfo, type PagePayload } from '../canvas/page-drag-protocol'
 
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
 type Tabs = { create(props: { url: string }): Promise<unknown> }
-const chromeApi = (globalThis as { chrome?: { storage?: { local?: Area }; tabs?: Tabs } }).chrome
+type Runtime = { sendMessage(message: unknown): Promise<unknown> }
+const chromeApi = (globalThis as { chrome?: { storage?: { local?: Area }; tabs?: Tabs; runtime?: Runtime } }).chrome
 const store = {
   get: async <T,>(key: string): Promise<T | undefined> => { try { return (await chromeApi?.storage?.local?.get(key))?.[key] as T | undefined } catch { return undefined } },
   set: (key: string, value: unknown) => { void chromeApi?.storage?.local?.set({ [key]: value }).catch(() => {}) },
@@ -27,12 +29,39 @@ const AUTH_ERRORS: Record<string, string> = {
   no_plan_scope: 'You signed in, but didn’t allow using your ChatGPT plan. Continue with ChatGPT again and allow it.',
 }
 
+/** Asks the Canvas that started a page drag for the page's file (whiteboard image or PDF). */
+async function fetchPage(info: PageDragInfo): Promise<Attachment> {
+  if (!chromeApi?.runtime) throw new Error('Open the assistant from Google Meet with the extension installed.')
+  const reply = await chromeApi.runtime.sendMessage({ type: PAGE_REQUEST, token: info.token }).catch(() => undefined) as PagePayload | undefined
+  if (!reply) throw new Error('The Canvas didn’t answer. Drag the page again.')
+  if (!reply.ok) throw new Error(reply.error)
+  return { kind: reply.mime.startsWith('image/') ? 'image' : 'file', name: reply.name, dataUrl: reply.dataUrl }
+}
+
+function AttachmentChip({ item, onRemove }: { item: Attachment; onRemove?: () => void }) {
+  const words = item.kind === 'text' ? item.text.split(/\s+/).filter(Boolean).length : 0
+  return <span className="as-attachment" title={item.name}>
+    {item.kind === 'image' ? <img src={item.dataUrl} alt="" />
+      : item.kind === 'text' ? <Icon name="notes" size={20} className="as-attachment__text" />
+      : <Icon name="pdf" size={20} />}
+    <span className="as-attachment__name">{item.name}</span>
+    {item.kind === 'text' && <span className="as-attachment__meta">{words === 1 ? '1 word' : `${words.toLocaleString()} words`}</span>}
+    {onRemove && <button type="button" className="lc-icon-btn lc-icon-btn--sm" aria-label={`Remove ${item.name}`} onClick={onRemove}><Icon name="close" size={16} /></button>}
+  </span>
+}
+
 export function Assistant({ meeting }: { meeting: string }) {
   const [auth, setAuth] = useState<AuthStatus | null>(null)
   const [models, setModels] = useState<Model[]>([])
   const [model, setModel] = useState<string | null>(null)
   const [turns, setTurns] = useState<ChatTurn[]>([])
   const [draft, setDraft] = useState('')
+  // Canvas pages dragged in for the next message.
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [loadingPages, setLoadingPages] = useState(0)
+  const [dropError, setDropError] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const dragDepth = useRef(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ChatError | null>(null)
   const [menu, setMenu] = useState(false)
@@ -81,13 +110,13 @@ export function Assistant({ meeting }: { meeting: string }) {
           <div className="as-welcome-header">
             <span className="as-brand"><Icon name="chatgpt" size={28} /></span>
             <h2 className="as-empty__title">Your AI assistant</h2>
-            <p className="as-empty__text">Turn your meeting notes into clear next steps.</p>
+            <p className="as-empty__text">Review Canvas pages and turn your notes into next steps.</p>
           </div>
           <section className="as-start-guide" aria-label="Getting started">
             <span className="as-guide-icon"><Icon name="notes" size={20} /></span>
             <div>
-              <h3>Start with your notes</h3>
-              <p>After signing in, paste your notes or ask a question.</p>
+              <h3>Start with a Canvas page</h3>
+              <p>After signing in, drag a page here or paste your notes.</p>
             </div>
           </section>
           <div className="as-signin-section">
@@ -135,13 +164,44 @@ export function Assistant({ meeting }: { meeting: string }) {
 
   function send(text: string) {
     const content = text.trim()
-    if (!content || busy || !model) return
-    changeDraft('')
+    if ((!content && !attachments.length) || busy || !model || loadingPages) return
+    changeDraft(''); setAttachments([]); setDropError(null)
+    const files = attachments.length ? attachments : undefined
     // An unanswered question (after an error) is merged so roles keep alternating.
     const last = turns[turns.length - 1]
     void run(last?.role === 'user'
-      ? [...turns.slice(0, -1), { role: 'user', content: `${last.content}\n\n${content}` }]
-      : [...turns, { role: 'user', content }])
+      ? [...turns.slice(0, -1), { role: 'user', content: [last.content, content].filter(Boolean).join('\n\n'), attachments: [...(last.attachments ?? []), ...(files ?? [])] }]
+      : [...turns, { role: 'user', content, attachments: files }])
+  }
+
+  // Canvas pages dropped anywhere on the assistant: text goes into the message, a whiteboard
+  // (as an image) or a PDF is attached to it.
+  const isPageDrag = (e: DragEvent) => e.dataTransfer.types.includes(PAGE_DRAG_TYPE)
+  const dropHandlers = {
+    onDragEnter: (e: DragEvent) => { if (!isPageDrag(e)) return; e.preventDefault(); dragDepth.current++; setDragging(true) },
+    onDragOver: (e: DragEvent) => { if (!isPageDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' },
+    onDragLeave: (e: DragEvent) => { if (!isPageDrag(e)) return; if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false) } },
+    onDrop: (e: DragEvent) => {
+      if (!isPageDrag(e)) return
+      e.preventDefault(); e.stopPropagation()
+      dragDepth.current = 0; setDragging(false); setDropError(null)
+      let info: PageDragInfo
+      try { info = JSON.parse(e.dataTransfer.getData(PAGE_DRAG_TYPE)) as PageDragInfo } catch { return }
+      if (info.kind === 'text') {
+        const text = (info.text ?? '').trim()
+        if (!text) { setDropError(`${info.name} is empty.`); return }
+        // Like ChatGPT's pasted text: the page stays apart from the question, as an attachment.
+        const page: Attachment = { kind: 'text', name: info.name, text }
+        setAttachments((list) => [...list.filter((a) => a.name !== page.name), page])
+        inputRef.current?.focus()
+        return
+      }
+      setLoadingPages((n) => n + 1)
+      fetchPage(info)
+        .then((file) => setAttachments((list) => [...list.filter((a) => a.name !== file.name), file]))
+        .catch((err: Error) => setDropError(err.message))
+        .finally(() => { setLoadingPages((n) => n - 1); inputRef.current?.focus() })
+    },
   }
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(draft) }
@@ -149,7 +209,8 @@ export function Assistant({ meeting }: { meeting: string }) {
   const choose = (action: () => void) => () => { setMenu(false); action() }
 
   return (
-    <div className="lc-root as-root">
+    <div className="lc-root as-root" {...dropHandlers}>
+      {dragging && <div className="as-dropzone" aria-hidden="true"><Icon name="add" size={28} /><span>Drop to add to your message</span></div>}
       {welcome && (
         <div className="as-notice" role="dialog" aria-label="You're using your ChatGPT plan">
           <p className="as-notice__title">You’re using your ChatGPT plan</p>
@@ -164,14 +225,17 @@ export function Assistant({ meeting }: { meeting: string }) {
       {!turns.length && !busy && (
         <div className="as-card as-info">
           <p className="as-info__title"><Sparkle />Only you see this conversation</p>
-          <p>Paste your notes or ask a question. The assistant doesn’t listen to the meeting.</p>
+          <p>Drag a Canvas page here, paste your notes or ask a question. The assistant doesn’t listen to the meeting.</p>
         </div>
       )}
 
       <div className="as-list" ref={listRef} aria-live="polite"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>
         {turns.map((turn, i) => turn.role === 'user'
-          ? <div key={i} className="as-msg as-msg--user">{turn.content}</div>
+          ? <div key={i} className="as-msg as-msg--user">
+              {!!turn.attachments?.length && <span className="as-attachments">{turn.attachments.map((a, j) => <AttachmentChip key={j} item={a} />)}</span>}
+              {turn.content}
+            </div>
           : <div key={i} className="as-msg as-msg--assistant">{turn.content ? <Markdown text={turn.content} /> : <span className="as-typing" aria-label="Thinking"><i /><i /><i /></span>}</div>)}
         {error && (
           <div className="as-error" role="alert">
@@ -184,6 +248,13 @@ export function Assistant({ meeting }: { meeting: string }) {
         )}
       </div>
 
+      {(attachments.length > 0 || loadingPages > 0 || dropError) && (
+        <div className="as-pending">
+          {attachments.map((a, i) => <AttachmentChip key={a.name} item={a} onRemove={() => setAttachments((list) => list.filter((_, j) => j !== i))} />)}
+          {loadingPages > 0 && <span className="as-attachment as-attachment--loading" role="status">Adding page…</span>}
+          {dropError && <p className="as-field__error" role="alert">{dropError}</p>}
+        </div>
+      )}
       <form className="as-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); send(draft) }}>
         <textarea ref={inputRef} rows={1} value={draft} placeholder="Message ChatGPT" aria-label="Message ChatGPT"
           onChange={(e) => changeDraft(e.target.value)}
@@ -195,12 +266,12 @@ export function Assistant({ meeting }: { meeting: string }) {
         </button>
         {busy
           ? <button type="button" className="lc-icon-btn as-send" aria-label="Stop" onClick={() => abort.current?.abort()}><Icon name="stop" size={24} /></button>
-          : <button type="submit" className="lc-icon-btn as-send" aria-label="Send" disabled={!draft.trim() || !model}><Icon name="send" size={24} /></button>}
+          : <button type="submit" className="lc-icon-btn as-send" aria-label="Send" disabled={(!draft.trim() && !attachments.length) || !model || loadingPages > 0}><Icon name="send" size={24} /></button>}
       </form>
         <Popover anchorRef={menuRef} open={menu} onClose={() => setMenu(false)} role="menu" ariaLabel="Assistant" className="lc-menu" placement="top-start">
           {auth.profile?.email && <p className="as-menu-account">{auth.profile.name || auth.profile.email}<span>{auth.profile.email}</span></p>}
           <button type="button" role="menuitem" className="lc-menu__item" disabled={busy || !turns.length}
-            onClick={choose(() => { setTurns([]); setError(null); store.set(chatKey, []); inputRef.current?.focus() })}>New chat</button>
+            onClick={choose(() => { setTurns([]); setError(null); setAttachments([]); setDropError(null); store.set(chatKey, []); inputRef.current?.focus() })}>New chat</button>
           {models.map((m) => (
             <button key={m.slug} type="button" role="menuitemradio" aria-checked={m.slug === model} className="lc-menu__item"
               onClick={choose(() => { setModel(m.slug); store.set('assistantModel', m.slug) })}>
