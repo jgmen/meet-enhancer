@@ -28,13 +28,29 @@
   const changed = () => PE.emit('collab', C);
   void chrome.storage.local.get('meetAccountName').then((v) => { C.name = String(v.meetAccountName || '').slice(0, 40); }).catch(() => {});
 
+  // Once connected on purpose, the link comes back by itself when it drops (the service worker
+  // restarted, the Meet tab reloaded): a presented tab must keep announcing itself to the viewers.
+  let wanted = false, retryTimer = 0, retryDelay = 1000;
   C.connect = () => {
+    wanted = true;
+    clearTimeout(retryTimer); retryTimer = 0;
     if (C.port) return;
-    try { C.port = chrome.runtime.connect({ name: 'pe-collab' }); } catch { return; }
-    C.port.onMessage.addListener(onMessage);
-    C.port.onDisconnect.addListener(() => { C.port = null; C.connected = false; changed(); });
+    let port;
+    try { port = C.port = chrome.runtime.connect({ name: 'pe-collab' }); } catch { return; }
+    port.onMessage.addListener((m) => { if (m?.type === 'state' && m.connected) retryDelay = 1000; onMessage(m); });
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      if (C.port !== port) return;
+      C.port = null; C.connected = false; changed();
+      // Only while it matters: this tab is presented (stream.js) or in a live session.
+      if (!wanted || retryTimer || !(C.session || PE.stream?.id)) return;
+      // The extension was reloaded or removed: this script is orphaned, nothing to reconnect to.
+      try { if (!chrome.runtime?.id) return; } catch { return; }
+      retryTimer = setTimeout(() => { retryTimer = 0; if (wanted && !C.port && (C.session || PE.stream?.id)) C.connect(); }, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 15000);
+    });
   };
-  C.disconnect = () => { try { C.port?.disconnect(); } catch {} C.port = null; C.connected = false; };
+  C.disconnect = () => { wanted = false; clearTimeout(retryTimer); retryTimer = 0; const port = C.port; C.port = null; C.connected = false; try { port?.disconnect(); } catch {} };
 
   const send = (body, to) => {
     if (!C.port || !C.connected) return false;

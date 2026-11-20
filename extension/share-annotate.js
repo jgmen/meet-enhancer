@@ -231,7 +231,8 @@
       @keyframes in { from { opacity: 0; transform: scaleX(.92); } }
       @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
     `;
-    const tray = h('span', { 'data-meet-enhancer-owned': 'annotate', style: 'display:inline-flex;align-items:center' });
+    const TRAY_INLINE = 'display:inline-flex;align-items:center';
+    const tray = h('span', { 'data-meet-enhancer-owned': 'annotate', style: TRAY_INLINE });
     const trayRoot = tray.attachShadow({ mode: 'open' });
     let trayKey = '';
     function meetBar() {
@@ -247,8 +248,16 @@
     let fbar = null, fbarKey = '';
     function renderChrome() {
       const place = meetBar();
-      if (!place) { tray.remove(); fbar?.remove(); fbar = null; fbarKey = ''; return; }
-      if (tray.parentElement !== place.grid || (tray.nextElementSibling !== place.before && place.before !== tray)) place.grid.insertBefore(tray, place.before);
+      if (place) {
+        if (tray.parentElement !== place.grid || (tray.nextElementSibling !== place.before && place.before !== tray)) place.grid.insertBefore(tray, place.before);
+        if (tray.style.position) tray.style.cssText = TRAY_INLINE;
+      } else {
+        // Meet's bar is not there (hidden, another layout, a language not in MeetMap): the button
+        // waits at the bottom left of the presentation instead of disappearing.
+        if (tray.parentElement !== root) root.append(tray);
+        const { box } = S.view;
+        tray.style.cssText = `${TRAY_INLINE};position:fixed;pointer-events:auto;left:${Math.round(Math.max(8, box.left + 12))}px;top:${Math.round(Math.max(8, Math.min(box.bottom, innerHeight) - 60))}px`;
+      }
       const key = `${S.open}|${S.stream.name}`;
       if (key !== trayKey) {
         trayKey = key;
@@ -304,12 +313,13 @@
       try { const controls = MeetMap.REGIONS.controls(); if (controls) top = Math.min(top, controls.getBoundingClientRect().top - fbar.offsetHeight - 8); } catch {}
       // Centered on Meet's control bar: its visible box (the first ancestor of the buttons with a
       // background), or the buttons themselves; the grow animation still starts at the button.
-      let box = place.grid;
-      for (let n = place.grid; n && n !== document.body; n = n.parentElement) {
+      // Without Meet's bar: centered on the presentation, above the button.
+      let box = place?.grid;
+      for (let n = place?.grid; n && n !== document.body; n = n.parentElement) {
         const bg = getComputedStyle(n).backgroundColor;
         if (bg && bg !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(bg)) { box = n; break; }
       }
-      const bx = box.getBoundingClientRect();
+      const bx = box ? box.getBoundingClientRect() : S.view.box;
       const center = bx.width ? bx.left + bx.width / 2 : br ? br.left + br.width / 2 : innerWidth / 2;
       const buttonCenter = br ? br.left + br.width / 2 : center;
       const left = Math.round(Math.max(8, Math.min(center - fbar.offsetWidth / 2, innerWidth - fbar.offsetWidth - 8)));

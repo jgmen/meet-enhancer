@@ -175,16 +175,23 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 // channel "page-edit"). Only this relay sees both ends; the edited page never sees room traffic.
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'pe-collab' || port.sender?.id !== chrome.runtime.id || !port.sender.tab) return;
-  let room = null, closed = false;
+  let room = null, closed = false, told = false;
   const open = async () => {
     const tabs = await chrome.tabs.query({ url: 'https://meet.google.com/*' });
     const meet = tabs.filter((t) => /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/.test(t.url || '')).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
     if (closed) return;
-    if (!meet) { port.postMessage({ type: 'state', connected: false, noMeet: true }); return; }
+    // No call yet: look again a bit later while the tab stays connected.
+    const retry = () => {
+      if (!told) { told = true; try { port.postMessage({ type: 'state', connected: false, noMeet: true }); } catch {} }
+      setTimeout(() => { if (!closed && !room) void open(); }, 5000);
+    };
+    if (!meet) { retry(); return; }
     try { room = chrome.tabs.connect(meet.id, { name: 'room:page-edit', frameId: 0 }); }
-    catch { port.postMessage({ type: 'state', connected: false, noMeet: true }); return; }
+    catch { retry(); return; }
     room.onMessage.addListener((m) => { try { port.postMessage(m); } catch {} });
-    room.onDisconnect.addListener(() => { room = null; if (!closed) try { port.postMessage({ type: 'state', connected: false, noMeet: false }); } catch {} });
+    // The Meet tab reloaded, closed or its content script restarted: hang up, so the editor tab
+    // reconnects (collab.js) and this relay finds the Meet tab again.
+    room.onDisconnect.addListener(() => { room = null; if (!closed) { closed = true; try { port.disconnect(); } catch {} } });
   };
   port.onMessage.addListener((m) => { if (m?.type === 'send') { try { room?.postMessage({ type: 'send', body: m.body, to: m.to }); } catch {} } });
   port.onDisconnect.addListener(() => { closed = true; try { room?.disconnect(); } catch {} });
@@ -342,11 +349,15 @@ async function setShared(tabId, on, edits) {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
   if (message?.type === 'PE_HANDLE' && sender.tab && typeof message.token === 'string') {
-    void sessionGet('peHandles').then((map) => {
-      for (const [k, v] of Object.entries(map)) if (v === sender.tab.id) delete map[k];
-      map[message.token] = sender.tab.id;
-      handleTabs.add(sender.tab.id);
-      return chrome.storage.session.set({ peHandles: map });
+    // One at a time: many tabs report together (extension reload, browser start), and parallel
+    // read-modify-write of the map would lose some of them (those tabs would not be recognised).
+    const tabId = sender.tab.id;
+    handleTabs.add(tabId);
+    handleWrites = handleWrites.then(async () => {
+      const map = await sessionGet('peHandles');
+      for (const [k, v] of Object.entries(map)) if (v === tabId) delete map[k];
+      map[message.token] = tabId;
+      await chrome.storage.session.set({ peHandles: map });
     }).catch(() => {});
     return;
   }
@@ -357,6 +368,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const previous = shared[meetTab];
       let tabId = null;
       if (message.live && typeof message.handle === 'string' && message.handle.startsWith(HANDLE_PREFIX)) {
+        await handleWrites;
         tabId = (await sessionGet('peHandles'))[message.handle.slice(HANDLE_PREFIX.length)] ?? null;
       }
       if (previous != null && previous !== tabId) await setShared(previous, false);
@@ -394,6 +406,7 @@ chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' &
 
 // Tabs with a Capture Handle (any of them can be presented), kept in memory for PE_PICKING.
 const handleTabs = new Set();
+let handleWrites = Promise.resolve(); // PE_HANDLE updates of peHandles, in order
 void sessionGet('peHandles').then((map) => { for (const id of Object.values(map)) handleTabs.add(id); });
 chrome.tabs.onRemoved.addListener((tabId) => handleTabs.delete(tabId));
 async function closePicked(meetTab, keep) {
