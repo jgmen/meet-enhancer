@@ -96,20 +96,16 @@
   }
 
   // ---------- Collaboration ----------
-  /** Editing through the screen share (stream.js): the watchers annotate/edit over the presentation video. */
+  /** Editing through the screen share (stream.js): the watchers annotate/edit over the presentation
+   *  video. It starts by presenting the tab from Meet, which asks there whether they may edit
+   *  (page-edit-share.js), so this only shows while it is on. */
   function streamSection() {
     const ST = PE.stream, C = PE.collab;
+    if (!ST.id) return null;
     const box = h('div', {});
     box.append(h('h3', { style: 'margin:8px 16px' }, 'Through your screen share'));
     const edits = h('input', { type: 'checkbox', role: 'switch', checked: !!ST.edits });
     edits.addEventListener('change', () => { if (ST.id) ST.setEdits(edits.checked); });
-    if (!ST.id) {
-      box.append(h('p', { class: 'note' }, 'Present this tab in Meet (Present now → A tab). The people watching get drawing tools over your presentation, and what they do appears on this page, live.'));
-      box.append(h('label', { class: 'switch' }, h('span', {}, 'Let them edit the page too', h('small', {}, 'Select, change text and style, move, hide, delete')), edits));
-      box.append(h('div', { style: 'display:flex;justify-content:flex-end;padding:0 12px 4px' },
-        h('button', { class: 'fbtn', type: 'button', onclick: () => { ST.start({ edits: edits.checked }); U.refreshPopover(); U.toast(edits.checked ? 'The meeting can annotate and edit this tab through your screen share.' : 'The meeting can annotate this tab through your screen share.'); } }, icon('screen_share'), 'Allow on my shared tab')));
-      return box;
-    }
     const people = h('div', { class: 'people' });
     for (const [id, v] of ST.viewers) people.append(h('span', { class: 'chip' }, h('b', { style: `background:${C.colorFor(id)}` }, (v.name || 'P').slice(0, 1).toUpperCase()), v.name || 'Participant'));
     box.append(h('p', { class: 'note' }, ST.viewers.size ? 'Working on your shared tab:' : 'Waiting for someone to use the tools over your presentation. Keep this tab shared in Meet.'));
@@ -135,8 +131,8 @@
       sheet.append(h('div', { style: 'display:flex;justify-content:flex-end;padding:0 12px 4px' }, h('button', { class: 'tbtn', type: 'button', onclick: () => { C.disconnect(); C.connect(); setTimeout(U.refreshPopover, 600); } }, icon('sync'), ' Try again')));
       return sheet;
     }
-    sheet.append(streamSection());
-    sheet.append(h('div', { class: 'msep' }));
+    const stream = streamSection();
+    if (stream) sheet.append(stream, h('div', { class: 'msep' }));
     if (C.session) {
       sheet.append(title(C.session.host ? 'You are sharing this page live' : 'Live with the meeting'));
       const people = h('div', { class: 'people' }, h('span', { class: 'chip' }, h('b', { style: `background:${C.colorFor(C.self || 'me')}` }, initials(C.name || 'You')), C.name ? `${C.name} (You)` : 'You'));
@@ -148,7 +144,7 @@
       sheet.append(h('div', { style: 'display:flex;justify-content:flex-end;padding:0 12px 4px' }, h('button', { class: 'tbtn', type: 'button', onclick: () => { C.stop(); U.closePopover(); U.toast(C.session?.host === false ? 'You left the live session.' : 'Live sharing stopped.'); } }, C.session.host ? 'Stop sharing' : 'Leave')));
       return sheet;
     }
-    sheet.append(title('Or open this page for them'));
+    sheet.append(title(stream ? 'Or open this page for them' : 'Open this page for them'));
     const offers = [...C.offers.entries()].filter(([, o]) => o.key === PE.pageKey() && Date.now() - o.at < 60000);
     for (const [id, o] of offers) {
       sheet.append(U.mi('person_add', `Join ${o.name || 'a participant'}’s live edit`, () => { C.join(id); U.toast('Joining…', { ms: 2000 }); }));

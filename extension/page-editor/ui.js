@@ -1157,7 +1157,6 @@
       case 'reset': resetPage(); break;
       case 'spotOff': U.spot?.clear(); break;
       case 'save': void PE.save().then((ok) => ok && U.toast('Saved on this device.', { ms: 2500 })); break;
-      case 'streamStart': PE.stream?.start({ edits: !!m.v }); break;
       case 'streamEdits': PE.stream?.setEdits(!!m.v); break;
       case 'streamStop': PE.stream?.stop(); break;
       case 'toastAction': toastAction?.(); toastAction = null; break;

@@ -11,14 +11,16 @@
 (() => {
   'use strict';
   const COLORS = ['#ea4335', '#fbbc04', '#34a853', '#4285f4', '#a142f4', '#ffffff', '#202124'];
-  const HL = '#fde293';
+  const HL_COLORS = ['#fde293', '#a8dab5', '#aecbfa', '#f6aea9', '#fdcfe8', '#d7aefb'];
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICONS = () => globalThis.PageEditorIcons || {};
 
   const CSS = `
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
-    .root { pointer-events: none; font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; color: #e3e3e3; --ease: cubic-bezier(.2,0,0,1); }
+    .root { --bg: #1e1f20; --surf: #2d2e31; --on: #e3e3e3; --muted: #c4c7c5; --line: #444746; --primary: #a8c7fa; --on-primary: #062e6f; --tonal: #004a77; --on-tonal: #c2e7ff;
+      --hover: rgba(227,227,227,.08); --press: rgba(227,227,227,.12); --ease: cubic-bezier(.2,0,0,1);
+      pointer-events: none; font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; letter-spacing: .1px; color: var(--on); -webkit-font-smoothing: antialiased; }
     svg { fill: currentColor; flex: none; }
     .layer { position: fixed; pointer-events: none; overflow: hidden; }
     .layer.active { pointer-events: auto; }
@@ -28,29 +30,57 @@
     .sel { position: absolute; border: 2px solid #1a73e8; border-radius: 4px; box-shadow: 0 0 0 3px rgba(26,115,232,.2); pointer-events: none; }
     .sel.drag { border-style: dashed; }
     .textin { position: absolute; min-width: 160px; padding: 2px 4px; border: 1.5px dashed #a8c7fa; border-radius: 4px; background: rgba(32,33,36,.6); color: #fff; font: 400 18px/1.3 "Google Sans",Roboto,Arial,sans-serif; outline: none; pointer-events: auto; }
-    .fbar { position: fixed; display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-radius: 28px; background: #1e1f20; pointer-events: auto;
+    /* The tools: the same toolbar as the Page Editor's own (page-editor/ui.js .bar). */
+    .fbar { position: fixed; display: flex; align-items: center; gap: 2px; padding: 8px 10px 8px 4px; border-radius: 20px; background: var(--bg); pointer-events: auto; user-select: none; touch-action: none;
       box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); transform-origin: var(--origin, 50% 100%); animation: grow 220ms var(--ease); }
-    .fbar .btn { width: 44px; height: 44px; border-radius: 22px; }
+    .fbar.dragging { cursor: grabbing; }
+    .handle { width: 22px; height: 40px; display: grid; place-items: center; color: var(--muted); cursor: grab; border-radius: 8px; }
+    .handle:hover { background: var(--hover); }
+    .handle svg { width: 20px; height: 20px; }
     .fbar .btn svg { width: 24px; height: 24px; }
+    .btn:active { background: var(--press); }
+    .btn[aria-expanded="true"]:not([aria-pressed="true"]) { background: var(--press); }
+    .btn.menu::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 0; height: 0; border-left: 4px solid transparent; border-top: 4px solid transparent;
+      border-right: 4px solid currentColor; border-bottom: 4px solid currentColor; border-radius: 0 0 2px 0; opacity: .55; transform: scale(.75); transform-origin: 100% 100%; }
+    .fbar .sep { height: 24px; margin: 0 6px; }
     @keyframes grow { from { opacity: 0; transform: translateY(10px) scale(.9); } }
-    .ctx, .pop, .dialog { position: fixed; pointer-events: auto; background: #1e1f20; box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); }
+    .ctx, .pop, .dialog { position: fixed; pointer-events: auto; background: var(--bg); box-shadow: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.3); }
     .ctx { display: flex; align-items: center; padding: 4px; border-radius: 14px; animation: in 140ms var(--ease); }
-    .btn { all: unset; position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; color: #e3e3e3; cursor: pointer; transition: background-color 150ms var(--ease), border-radius 250ms var(--ease); }
+    .btn { all: unset; position: relative; flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; color: var(--on); cursor: pointer;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease), border-radius 250ms var(--ease); }
     .ctx .btn { width: 34px; height: 34px; border-radius: 10px; }
     .btn svg { width: 22px; height: 22px; }
     .ctx .btn svg { width: 20px; height: 20px; }
-    .btn:hover { background: rgba(227,227,227,.08); }
-    .btn:focus-visible { outline: 2px solid #a8c7fa; outline-offset: 2px; }
-    .btn[aria-pressed="true"] { background: #a8c7fa; color: #062e6f; border-radius: 12px; }
-    .btn .dot { position: absolute; left: 50%; bottom: 4px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--c); }
+    .btn:hover { background: var(--hover); }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-radius: 12px; }
+    .btn .dot { position: absolute; left: 50%; bottom: 3px; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: var(--c); }
     .btn[data-tip]:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 4px; background: #e3e3e3; color: #1f1f1f;
       font: 500 12px/16px "Google Sans",Roboto,Arial,sans-serif; white-space: nowrap; pointer-events: none; }
-    .sep { width: 1px; height: 22px; margin: 0 4px; background: #444746; }
+    .sep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--line); }
     .label { padding: 0 10px 0 8px; color: #c4c7c5; font: 500 12px/34px "Google Sans Mono","Roboto Mono",monospace; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .who { padding: 0 8px; color: #c4c7c5; font-size: 12px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-    .pop { display: flex; gap: 8px; padding: 12px; border-radius: 12px; animation: in 160ms var(--ease); }
-    .sw { all: unset; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+    /* Option sheets: as the Page Editor's menus (.pop.sheet). */
+    .pop { min-width: 200px; padding: 12px 16px 14px; border-radius: 12px; background: var(--surf); animation: in 160ms var(--ease); }
+    .pop h3 { margin: 4px 0 8px; color: var(--muted); font: 500 12px/16px "Google Sans",Roboto,Arial,sans-serif; letter-spacing: .3px; }
+    .pop h3:not(:first-child) { margin-top: 14px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sw { all: unset; position: relative; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); transition: transform 150ms var(--ease); }
     .sw:hover { transform: scale(1.08); }
+    .sw[aria-pressed="true"]::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--primary); }
+    .grid { display: flex; gap: 4px; }
+    .seg { display: inline-flex; border: 1px solid #8e918f; border-radius: 20px; overflow: hidden; }
+    .seg button { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; color: var(--on); font: 500 13px/32px "Google Sans",Roboto,Arial,sans-serif; cursor: pointer; }
+    .seg button + button { border-left: 1px solid #8e918f; }
+    .seg button:hover { background: var(--hover); }
+    .seg button[aria-pressed="true"] { background: var(--tonal); color: var(--on-tonal); }
+    .seg button[disabled] { opacity: .38; cursor: default; background: none; }
+    .seg svg { width: 18px; height: 18px; }
+    .pop .note { max-width: 260px; margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 16px; }
+    .tile { all: unset; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; cursor: pointer; color: var(--on); }
+    .tile svg { width: 24px; height: 24px; }
+    .tile:hover { background: var(--hover); }
+    .tile[aria-pressed="true"] { background: var(--tonal); color: var(--on-tonal); }
     .dialog { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 20px; border-radius: 24px; background: #2d2e31; }
     .dialog h2 { margin: 0 0 6px; font: 400 20px/28px "Google Sans",Roboto,Arial,sans-serif; }
     .dialog p { margin: 0 0 12px; color: #c4c7c5; font-size: 13px; }
@@ -99,7 +129,7 @@
     root.append(layer);
 
     const streams = new Map(); // s -> { from, w, h, edits, name, title, at }
-    const S = { open: false, tool: 'off', color: COLORS[0], stream: null, view: null, sel: null, drag: null, name: '' };
+    const S = { open: false, tool: 'off', color: COLORS[0], shape: 'arrow', hlMode: 'text', hlColor: HL_COLORS[0], barPos: null, stream: null, view: null, sel: null, drag: null, name: '' };
     let connection = null, unsubscribe = [], raf = 0, ctx = null, pop = null, dialog = null;
     void chrome.storage.local.get('meetAccountName').then((v) => { S.name = String(v.meetAccountName || '').slice(0, 40); }).catch(() => {});
 
@@ -170,8 +200,15 @@
     // One "Annotate" button among Meet's buttons (before More options), shaped like them; pressed,
     // the tools open right there in a compact group. Only while an annotatable presentation is
     // on screen. Meet may redraw its bar: the button is put back on every frame.
-    const TOOLS = [['laser', 'near_me', 'Laser pointer'], ['pen', 'stylus', 'Pen'], ['hl', 'ink_highlighter', 'Highlighter'],
-      ['arrow', 'arrow_right_alt', 'Arrow'], ['rect', 'rectangle', 'Rectangle'], ['text', 'title', 'Text'], ['eraser', 'ink_eraser', 'Eraser']];
+    // Same icons and groups as the Page Editor's toolbar. [name, icon, label, has options]
+    // 'shape' stands for the arrow and rectangle tools (S.shape), as the editor's Graphics button.
+    const TOOLS = [['laser', 'flashlight_on', 'Laser pointer'], '|', ['pen', 'stylus', 'Pen', true], ['hl', 'ink_highlighter', 'Highlighter', true],
+      ['text', 'title', 'Text', true], ['shape', 'shapes', 'Graphics', true], ['eraser', 'ink_eraser', 'Eraser']];
+    const SHAPES = [['arrow', 'arrow_right_alt', 'Arrow'], ['rect', 'rectangle', 'Rectangle']];
+    // Page text needs a presenter with a version that marks text (announced as hl).
+    const hlText = () => S.hlMode === 'text' && !!S.stream?.hl;
+    const toolOf = (name) => (name === 'shape' ? S.shape : name);
+    const isActive = (name) => (name === 'shape' ? S.tool === 'arrow' || S.tool === 'rect' : S.tool === name);
     const TRAY_CSS = `
       :host { all: initial; display: inline-flex; align-items: center; gap: 12px; height: 48px; color-scheme: dark; }
       * { box-sizing: border-box; }
@@ -223,24 +260,30 @@
       }
       renderFloating(place);
     }
-    // The tools float just above Meet's control bar, centered on the Annotate button.
+    // The tools float just above Meet's control bar, centered on it; the handle drags them anywhere
+    // (until they are closed).
     function renderFloating(place) {
-      if (!S.open) { fbar?.remove(); fbar = null; fbarKey = ''; return; }
-      const key = `${!!S.stream.edits}|${S.tool}|${S.color}`;
+      if (!S.open) { fbar?.remove(); fbar = null; fbarKey = ''; S.barPos = null; return; }
+      const key = `${!!S.stream.edits}|${!!S.stream.hl}|${S.tool}|${S.color}|${S.shape}|${S.hlMode}|${S.hlColor}`;
       if (key !== fbarKey || !fbar) {
         const fresh = !fbar;
         fbarKey = key;
         const btn = (ic, label, onclick, extra = {}) => h('button', { class: 'btn', type: 'button', 'aria-label': label, 'data-tip': label, onclick, ...extra }, icon(ic));
-        const items = [];
-        for (const [name, ic, label] of TOOLS) {
-          const b = btn(ic, label, () => setTool(name), { 'aria-pressed': String(S.tool === name) });
-          if (name === 'pen') b.append(h('span', { class: 'dot', style: `--c:${S.color}` }));
+        const handle = h('div', { class: 'handle', 'data-tip': 'Drag to move' }, icon('drag_indicator'));
+        const items = [handle];
+        if (S.stream.edits) items.push(btn('arrow_selector_tool', 'Select and edit the page', () => setTool('select'), { 'aria-pressed': String(S.tool === 'select') }));
+        for (const t of TOOLS) {
+          if (t === '|') { items.push(h('div', { class: 'sep' })); continue; }
+          const [name, ic, label, menu] = t;
+          const b = btn(ic, label, () => { if (menu && isActive(name)) toolMenu(name, b); else setTool(toolOf(name)); }, { 'aria-pressed': String(isActive(name)) });
+          if (menu) b.classList.add('menu');
+          if (name === 'pen' || name === 'text' || name === 'shape') b.append(h('span', { class: 'dot', style: `--c:${S.color}` }));
+          if (name === 'hl') b.append(h('span', { class: 'dot', style: `--c:${S.hlColor}` }));
           items.push(b);
         }
-        if (S.stream.edits) items.push(h('div', { class: 'sep' }), btn('frame_inspect', 'Select and edit the page', () => setTool('select'), { 'aria-pressed': String(S.tool === 'select') }));
-        const colorBtn = btn('palette', 'Color', () => colors(colorBtn, (c) => { S.color = c; fbarKey = ''; schedule(); }));
-        items.push(h('div', { class: 'sep' }), colorBtn,
+        items.push(h('div', { class: 'sep' }),
           btn('undo', 'Undo my last change', () => send({ t: 's-act', a: 'undo' })),
+          h('div', { class: 'sep' }),
           btn('delete_sweep', 'Clear my annotations', () => send({ t: 's-clear' })),
           h('div', { class: 'sep' }),
           btn('close', 'Stop annotating', () => { S.open = false; setTool('off'); }));
@@ -248,6 +291,12 @@
         if (fbar) { next.style.animation = 'none'; fbar.replaceWith(next); } else root.append(next);
         fbar = next;
         if (!fresh) fbar.style.animation = 'none';
+        dragBar(handle);
+      }
+      if (S.barPos) {
+        fbar.style.left = `${Math.round(Math.max(8, Math.min(S.barPos.x, innerWidth - fbar.offsetWidth - 8)))}px`;
+        fbar.style.top = `${Math.round(Math.max(8, Math.min(S.barPos.y, innerHeight - fbar.offsetHeight - 8)))}px`;
+        return;
       }
       const button = trayRoot.querySelector('.main');
       const br = button?.getBoundingClientRect();
@@ -268,19 +317,63 @@
       fbar.style.top = `${Math.round(Math.max(8, top))}px`;
       fbar.style.setProperty('--origin', `${Math.round(buttonCenter - left)}px 100%`);
     }
-    function colors(anchor, pick, list = COLORS) {
+    function dragBar(handle) {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const r = fbar.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+        handle.setPointerCapture(e.pointerId);
+        fbar.classList.add('dragging');
+        pop?.remove(); pop = null;
+        const move = (ev) => { S.barPos = { x: ev.clientX - dx, y: ev.clientY - dy }; schedule(); };
+        const up = () => { fbar?.classList.remove('dragging'); handle.removeEventListener('pointermove', move); };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up, { once: true });
+        handle.addEventListener('pointercancel', up, { once: true });
+      });
+    }
+    // Options of the active tool, opened by clicking it again (as in the Page Editor).
+    function toolMenu(name, anchor) {
+      if (pop && pop.dataset.for === name) { pop.remove(); pop = null; anchor.setAttribute('aria-expanded', 'false'); return; }
+      const sheet = [];
+      if (name === 'hl') {
+        // As the editor's highlighter: page text (real marks on the page) or freehand.
+        const can = !!S.stream?.hl;
+        const mode = (v, ic, label) => h('button', { type: 'button', 'aria-pressed': String((v === 'text' ? hlText() : !hlText())), disabled: v === 'text' && !can ? '' : null, onclick: () => { S.hlMode = v; fbarKey = ''; setTool('hl'); } }, icon(ic), label);
+        sheet.push(h('h3', {}, 'Mode'), h('div', { class: 'seg', role: 'group' }, mode('text', 'text_fields', 'Page text'), mode('free', 'brush', 'Freehand')),
+          h('p', { class: 'note' }, !can ? `${S.stream?.name || 'The presenter'} needs to update Meet Enhancer (reload it) to mark page text. Freehand works now.`
+            : hlText() ? 'Drag over text in the presentation to mark it on the page.' : 'Draw over anything, like a marker pen.'),
+          h('h3', {}, 'Color'), h('div', { class: 'row' }, ...HL_COLORS.map((c) =>
+            h('button', { class: 'sw', type: 'button', 'aria-label': c, 'aria-pressed': String(S.hlColor === c), style: `background:${c}`, onclick: () => { S.hlColor = c; pop?.remove(); pop = null; fbarKey = ''; schedule(); } }))));
+        openPop(anchor, sheet, name);
+        return;
+      }
+      if (name === 'shape') {
+        sheet.push(h('h3', {}, 'Graphic'), h('div', { class: 'grid' }, ...SHAPES.map(([k, ic, label]) =>
+          h('button', { class: 'tile', type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(S.shape === k), onclick: () => { S.shape = k; setTool(k); } }, icon(ic)))));
+      }
+      sheet.push(h('h3', {}, 'Color'), h('div', { class: 'row' }, ...COLORS.map((c) =>
+        h('button', { class: 'sw', type: 'button', 'aria-label': c, 'aria-pressed': String(S.color === c), style: `background:${c}`, onclick: () => { S.color = c; pop?.remove(); pop = null; fbarKey = ''; schedule(); } }))));
+      openPop(anchor, sheet, name);
+    }
+    function openPop(anchor, children, owner = '') {
       pop?.remove();
-      pop = h('div', { class: 'pop', role: 'menu' });
-      for (const c of list) pop.append(h('button', { class: 'sw', type: 'button', 'aria-label': c, style: `background:${c}`, onclick: () => { pick(c); pop.remove(); pop = null; } }));
+      pop = h('div', { class: 'pop', role: 'menu' }, ...children);
+      pop.dataset.for = owner;
       root.append(pop);
+      if (owner) anchor.setAttribute('aria-expanded', 'true');
       const r = anchor.getBoundingClientRect();
       pop.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - pop.offsetWidth / 2, innerWidth - pop.offsetWidth - 8))}px`;
       pop.style.top = `${r.top - pop.offsetHeight - 10 < 8 ? r.bottom + 10 : r.top - pop.offsetHeight - 10}px`;
     }
+    function colors(anchor, pick, list = COLORS) {
+      openPop(anchor, [h('h3', {}, 'Color'), h('div', { class: 'row' }, ...list.map((c) =>
+        h('button', { class: 'sw', type: 'button', 'aria-label': c, style: c === 'transparent' ? 'background:repeating-conic-gradient(#8e918f 0 25%, #e3e3e3 0 50%) 0 0/10px 10px' : `background:${c}`, onclick: () => { pick(c); pop?.remove(); pop = null; } })))]);
+    }
     function setTool(name) {
       S.tool = name;
       layer.classList.toggle('active', name !== 'off');
-      layer.style.cursor = { laser: 'none', pen: 'crosshair', hl: 'crosshair', arrow: 'crosshair', rect: 'crosshair', text: 'text', eraser: 'cell', select: 'default' }[name] || '';
+      layer.style.cursor = { laser: 'none', pen: 'crosshair', hl: hlText() ? 'text' : 'crosshair', arrow: 'crosshair', rect: 'crosshair', text: 'text', eraser: 'cell', select: 'default' }[name] || '';
       if (name !== 'select') { if (S.sel) send({ t: 's-act', a: 'deselect' }); S.sel = null; }
       pop?.remove(); pop = null;
       schedule();
@@ -316,7 +409,10 @@
       layer.setPointerCapture(e.pointerId);
       if (S.tool === 'eraser') { send({ t: 's-erase', x: p[0], y: p[1] }); stroke = { erase: true }; return; }
       if (S.tool === 'laser') return;
-      stroke = { tool: S.tool, pts: [p], color: S.tool === 'hl' ? HL : S.color, el: null };
+      // Page text: the presenter's page selects the text under the drag (seen in the video) and
+      // marks it on release.
+      if (S.tool === 'hl' && hlText()) { stroke = { hlText: true, a: p, b: p, sent: 0 }; send({ t: 's-hl', a: p, b: p }); return; }
+      stroke = { tool: S.tool, pts: [p], color: S.tool === 'hl' ? S.hlColor : S.color, el: null };
       preview();
     });
     layer.addEventListener('pointermove', (e) => {
@@ -336,6 +432,7 @@
       if (S.drag) { S.drag.now = p; renderSel(); return; }
       if (!stroke) return;
       if (stroke.erase) { if (t - lastErase > 50) { lastErase = t; send({ t: 's-erase', x: p[0], y: p[1] }); } return; }
+      if (stroke.hlText) { stroke.b = p; if (t - stroke.sent > 60) { stroke.sent = t; send({ t: 's-hl', a: stroke.a, b: p }); } return; }
       if (stroke.tool === 'pen' || stroke.tool === 'hl') { for (const ev of e.getCoalescedEvents?.() || [e]) stroke.pts.push(norm(ev)); }
       else stroke.pts = [stroke.pts[0], p];
       preview();
@@ -351,6 +448,7 @@
       if (!stroke) return;
       const s = stroke; stroke = null;
       if (s.erase) return;
+      if (s.hlText) { send({ t: 's-hl', a: s.a, b: e?.type === 'pointerup' ? norm(e) : s.b, done: true, color: S.hlColor }); return; }
       const item = toItem(s);
       if (item) send({ t: 's-annot', id: Math.random().toString(36).slice(2, 10), a: item });
       // The presenter's page draws it into the video; the local copy fades once it is there.
@@ -493,7 +591,7 @@
       if (!m || typeof m.s !== 'string' || m.s.length > 40) return;
       if (m.t === 'stream' && +m.w > 0 && +m.h > 0) {
         const fresh = !streams.has(m.s);
-        streams.set(m.s, { id: m.s, from, w: +m.w, h: +m.h, edits: !!m.edits, name: String(m.name || '').slice(0, 40), title: String(m.title || '').slice(0, 120), at: Date.now() });
+        streams.set(m.s, { id: m.s, from, w: +m.w, h: +m.h, edits: !!m.edits, hl: !!m.hl, name: String(m.name || '').slice(0, 40), title: String(m.title || '').slice(0, 120), at: Date.now() });
         if (fresh || !raf) schedule();
       } else if (m.t === 'stream-end') {
         streams.delete(m.s); schedule();

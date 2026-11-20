@@ -276,6 +276,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     })().then(respond, () => respond({}));
     return true;
   }
+  // Presented tabs are recognised only with the permission for all sites (their Capture Handle):
+  // without it, the Meet tab does not ask about guest editing before the share picker.
+  if (message?.type === 'PE_CAN_ANNOTATE' && isMeetSender(sender)) {
+    hasAllSites().then((ok) => respond({ ok }), () => respond({ ok: false }));
+    return true;
+  }
   if (message?.type === 'PE_ASK_ALL_SITES' && (isMeetSender(sender) || !sender.tab)) {
     void askForSite({ mode: 'all' });
     respond({ ok: true });
@@ -328,8 +334,10 @@ chrome.runtime.onStartup.addListener(() => { void syncCaptureHandles(); });
 chrome.permissions.onAdded.addListener(() => { void syncCaptureHandles({ injectOpen: true }); });
 chrome.permissions.onRemoved.addListener(() => { void syncCaptureHandles(); });
 
-async function setShared(tabId, on) {
-  try { await chrome.tabs.sendMessage(tabId, { type: 'PE_SHARED', on }, { frameId: 0 }); } catch {}
+async function setShared(tabId, on, edits) {
+  const message = { type: 'PE_SHARED', on };
+  if (typeof edits === 'boolean') message.edits = edits;
+  try { await chrome.tabs.sendMessage(tabId, message, { frameId: 0 }); } catch {}
 }
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
@@ -355,6 +363,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // The side panel was opened on every candidate tab when the picker opened: keep it only on
       // the shared one.
       await closePicked(meetTab, tabId);
+      // Whether the people watching may edit, as answered in Meet before the picker (PE_PICKING).
+      const edits = (await sessionGet('peShareEdits'))[meetTab];
       if (tabId == null) { delete shared[meetTab]; await chrome.storage.session.set({ peShared: shared }); return { tabId: null }; }
       const tab = await chrome.tabs.get(tabId).catch(() => null);
       if (!tab) return { tabId: null };
@@ -363,7 +373,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       const opened = await openEditor(tabId, { auto: true });
       if (!opened.ok) return { tabId: null };
       chrome.sidePanel.setOptions({ tabId, path: `page-editor/panel.html?tab=${tabId}`, enabled: true }).catch(() => {});
-      await setShared(tabId, true);
+      await setShared(tabId, true, edits);
       return { tabId, title: (tab.title || '').slice(0, 120), host: originOf(tab.url)?.replace(/^https?:\/\//, '') || '' };
     })().then(respond, () => respond({ tabId: null }));
     return true;
@@ -399,6 +409,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !isMeetSender(sender)) return;
   if (message?.type === 'PE_PICKING') {
     const meetTab = String(sender.tab.id);
+    if (typeof message.edits === 'boolean') {
+      void sessionGet('peShareEdits').then((map) => { map[meetTab] = message.edits; return chrome.storage.session.set({ peShareEdits: map }); });
+    }
     if (shareControls !== 'panel') { respond({ ok: true }); return; }
     // Synchronously, inside the click: no await before open() (Chrome would no longer see the
     // click). The candidate tabs come from memory: the tabs that announced a Capture Handle.

@@ -26,7 +26,8 @@
 
   function announce(to) {
     if (!ST.id) return;
-    C.send({ t: 'stream', s: ST.id, w: innerWidth, h: innerHeight, edits: ST.edits, name: C.name, title: document.title.slice(0, 120) }, to);
+    // hl: this version marks page text from the viewers' highlighter (s-hl).
+    C.send({ t: 'stream', s: ST.id, w: innerWidth, h: innerHeight, edits: ST.edits, hl: 1, name: C.name, title: document.title.slice(0, 120) }, to);
   }
   const onResize = () => announce();
   ST.start = ({ edits = false, panel = true } = {}) => {
@@ -63,7 +64,10 @@
   chrome.runtime.onMessage.addListener((m, sender, respond) => {
     if (sender.id !== chrome.runtime.id || m?.type !== 'PE_SHARED') return;
     if (m.on) {
-      if (!ST.id) { ST.auto = true; ST.start({ edits: ST.edits, panel: false }); }
+      // m.edits: the presenter's answer in Meet, just before choosing the tab.
+      const edits = typeof m.edits === 'boolean' ? m.edits : ST.edits;
+      if (!ST.id) { ST.auto = true; ST.start({ edits, panel: false }); }
+      else if (edits !== ST.edits) ST.setEdits(edits);
       PE.U?.setShared?.(ST.controls === 'panel');
     } else {
       PE.U?.setShared?.(false);
@@ -198,6 +202,60 @@
     reply(from, v);
   }
 
+  // ---------- Highlighting page text ----------
+  // A viewer drags over the text in the video (s-hl, points as fractions): while they drag the
+  // page shows it as a real text selection, so they see it in the video; on release it becomes a
+  // mark, as with the editor's own highlighter (page text mode).
+  const HL_OK = /^#[0-9a-f]{6}$/i;
+  let hlStyle = null, hlTimer = 0;
+  function caretAt(x, y) {
+    // The editor's own layers (toolbar, drawing surface, cursors) would catch the point.
+    const own = [...document.querySelectorAll(':root > [data-pe-own], body > [data-pe-own]')];
+    const saved = own.map((el) => [el.style.getPropertyValue('pointer-events'), el.style.getPropertyPriority('pointer-events')]);
+    for (const el of own) el.style.setProperty('pointer-events', 'none', 'important');
+    try { return document.caretRangeFromPoint?.(x, y) || null; }
+    finally { own.forEach((el, i) => { if (saved[i][0]) el.style.setProperty('pointer-events', saved[i][0], saved[i][1]); else el.style.removeProperty('pointer-events'); }); }
+  }
+  function textRange(m) {
+    if (!Array.isArray(m.a) || !Array.isArray(m.b)) return null;
+    const a = caretAt(...toClient(m.a[0], m.a[1])), b = caretAt(...toClient(m.b[0], m.b[1]));
+    if (!a || !b || PE.isOwn(a.startContainer.parentElement) || PE.isOwn(b.startContainer.parentElement)) return null;
+    const range = document.createRange();
+    const before = a.compareBoundaryPoints(Range.START_TO_START, b) <= 0;
+    const [first, last] = before ? [a, b] : [b, a];
+    try { range.setStart(first.startContainer, first.startOffset); range.setEnd(last.startContainer, last.startOffset); } catch { return null; }
+    return range.collapsed ? null : range;
+  }
+  function endHighlight() {
+    clearTimeout(hlTimer);
+    hlStyle?.remove(); hlStyle = null;
+    getSelection().removeAllRanges();
+  }
+  function highlight(v, m) {
+    if (!hlStyle) {
+      // Text can be selected even where the site turns selection off (as the editor's highlighter).
+      hlStyle = document.createElement('style');
+      hlStyle.setAttribute('data-pe-own', 'style');
+      hlStyle.textContent = '*{-webkit-user-select:text!important;user-select:text!important}';
+      document.documentElement.append(hlStyle);
+    }
+    // A drag that never ends (the viewer left) does not leave the selection on the page.
+    clearTimeout(hlTimer);
+    hlTimer = setTimeout(endHighlight, 4000);
+    const range = textRange(m);
+    const sel = getSelection();
+    if (!m.done) { sel.removeAllRanges(); if (range) sel.addRange(range); return; }
+    endHighlight();
+    if (!range) return;
+    let container = range.commonAncestorContainer;
+    if (container.nodeType === 3) container = container.parentElement;
+    if (!container || PE.isOwn(container) || container.closest('[contenteditable]')) return;
+    const { from, to } = PE.textOffsets(container, range);
+    if (to <= from) return;
+    try { run(v, { k: 'mark', r: PE.refOf(container), from, to, color: HL_OK.test(m.color || '') ? m.color : '#fde293', id: PE.uid() }, 'Highlight text'); }
+    catch (error) { console.warn('[Page Editor] stream highlight:', error.message); }
+  }
+
   // ---------- Incoming ----------
   PE.on('collab-message', ({ from, body: m }) => {
     if (!ST.id || m?.s !== ST.id || typeof m.t !== 'string' || !m.t.startsWith('s-')) return;
@@ -216,7 +274,13 @@
       const [x, y] = toPage(m.x, m.y);
       const id = PE.U?.annotAt?.(x, y, 10);
       if (id) run(v, { k: 'annot', id, a: null }, 'Erase');
+    } else if (m.t === 's-hl') {
+      highlight(v, m);
     } else if (m.t === 's-clear') {
+      // Their text highlights go too (undone, newest first).
+      const marks = v.ops.filter((o) => o.data.k === 'mark');
+      for (const o of marks.reverse()) { try { PE.run(o.inv, { label: `Clear (${v.name || 'meeting'})` }); } catch {} }
+      if (marks.length) v.ops = v.ops.filter((o) => o.data.k !== 'mark');
       const mine = v.ops.filter((o) => o.data.k === 'annot' && o.data.a).map((o) => o.data.id).filter((id) => PE.annots.has(id));
       if (mine.length) run(v, { k: 'batch', ops: mine.map((id) => ({ k: 'annot', id, a: null })) }, 'Clear');
     } else if (m.t === 's-pick' && ST.edits) {

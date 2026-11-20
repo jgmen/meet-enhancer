@@ -137,9 +137,7 @@ function shareView(s) {
       h('div', { class: 'end' }, h('button', { class: 'tbtn', type: 'button', onclick: () => send('streamStop') }, 'Stop')));
     out.push(c);
   } else {
-    out.push(card(h('p', { class: 'muted' }, 'Present this tab in Meet (Present now → A tab): the people watching can annotate it right away.'),
-      h('label', { class: 'switch' }, h('span', {}, 'Let them edit the page too'), edits),
-      h('div', { class: 'end' }, h('button', { class: 'fbtn', type: 'button', disabled: !s.connected, onclick: () => send('streamStart', { v: edits.checked }) }, icon('screen_share'), 'Allow now'))));
+    out.push(card(h('p', { class: 'muted' }, 'Present this tab in Meet (Present now → A tab): the people watching can annotate it right away. Meet asks you there whether they may edit the page too.')));
   }
   return out;
 }
