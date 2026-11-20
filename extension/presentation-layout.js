@@ -10,7 +10,11 @@
     let generation=0;
     const markers = new Map();
     const sheet = document.createElement('style');
-    const rail = document.createElement('div');
+    // The backdrop lives inside Meet's main, whose children Meet's renderer patches. A plain
+    // <div> there was adopted as a new tile root (presentation start): Meet stripped our
+    // attributes and from then on release() removed Meet's tile and the next open re-inserted
+    // that stale tile as an empty thumbnail. A tag of our own never matches a Meet node.
+    const rail = document.createElement('meet-support-rail');
     rail.setAttribute('role','region');
     rail.setAttribute('aria-label','Meeting thumbnails');
     rail.tabIndex = 0;
@@ -138,7 +142,7 @@
       const {plan,items}=current;
       offset=Math.max(0,Math.min(offset,plan.axis==='x'?plan.scrollWidth-plan.rail.width:plan.scrollHeight-plan.rail.height));
       const css=[`[data-meet-support-duplicate="${scope}"]{display:none!important}`],pendingMoves=[];
-      const railStyles={position:'fixed',left:`${plan.rail.x}px`,top:`${plan.rail.y}px`,width:`${plan.rail.width}px`,height:`${plan.rail.height}px`,zIndex:'2147482800',borderRadius:'12px',background:'#202124',outlineOffset:'-3px'};
+      const railStyles={display:'block',position:'fixed',left:`${plan.rail.x}px`,top:`${plan.rail.y}px`,width:`${plan.rail.width}px`,height:`${plan.rail.height}px`,zIndex:'2147482800',borderRadius:'12px',background:'#202124',outlineOffset:'-3px'};
       for(const [name,value] of Object.entries(railStyles))if(railStyleValues.get(name)!==value){rail.style[name]=value;railStyleValues.set(name,value);}
       rail.setAttribute('aria-description',plan.axis==='x'?'Thumbnails below the stage. Use the wheel or the horizontal arrow keys to scroll.':'Thumbnails beside the stage. Use the wheel or the vertical arrow keys to scroll.');
       for(let i=0;i<items.length;i++) {
