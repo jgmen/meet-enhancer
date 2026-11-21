@@ -59,6 +59,7 @@
         "meet-health.js",
         "meet-panels.js",
         "canvas-agent-bridge.js",
+        "meet-recorder-ui.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -68,7 +69,8 @@
         "https://meet.google.com/*"
       ],
       "js": [
-        "meet-capture-hook.js"
+        "meet-capture-hook.js",
+        "meet-media-hook.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"

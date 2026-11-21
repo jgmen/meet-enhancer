@@ -19,8 +19,8 @@ async function initialize() {
     // The same files, in the same order, as the manifest's content script.
     target:{ tabId:tab.id }, files:chrome.runtime.getManifest().content_scripts[0].js, world:'ISOLATED',
   })));
-  // Meet's screen-share hook (MAIN world) for calls already open.
-  await Promise.allSettled(tabs.map((tab) => chrome.scripting.executeScript({ target:{ tabId:tab.id }, files:['meet-capture-hook.js'], world:'MAIN' })));
+  // Meet's screen-share and connection hooks (MAIN world) for calls already open.
+  await Promise.allSettled(tabs.map((tab) => chrome.scripting.executeScript({ target:{ tabId:tab.id }, files:['meet-capture-hook.js', 'meet-media-hook.js'], world:'MAIN' })));
 }
 chrome.runtime.onInstalled.addListener(() => { void initialize().catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { void initialize().catch(() => {}); });
@@ -44,6 +44,20 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     Promise.all([
       chrome.sidePanel.setOptions({ tabId, path: PANEL, enabled: true }),
     ]).then(() => respond({ ready: true }), () => respond({ ready: false }));
+    return true;
+  }
+  if (message?.type === 'MEET_RECORDER_LOAD') {
+    // The call recorder (meet-recorder.js, with Mediabunny to encode) runs in Meet's page, where
+    // the call's media is. Loaded on the first recording.
+    const target = { tabId, frameIds:[sender.frameId ?? 0] };
+    // meet-recorder.js keeps a running version and replaces an older idle one by itself; Mediabunny
+    // must not be loaded twice in a page.
+    chrome.scripting.executeScript({ target, world:'MAIN', func:() => !!globalThis.Mediabunny })
+      .then(async ([probe]) => {
+        await chrome.scripting.executeScript({ target, world:'MAIN', files:probe?.result ? ['meet-recorder.js'] : ['vendor/mediabunny.min.js', 'meet-recorder.js'] });
+        respond({ ok:true });
+      })
+      .catch(() => respond({ ok:false }));
     return true;
   }
   if (message?.type === 'MEET_SUPPORT_OPEN') {

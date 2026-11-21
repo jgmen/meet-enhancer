@@ -24,6 +24,14 @@
     main: 'main,[role="main"]',
     tile: `[${ATTR.tile}]`,
     tileIdentity: '[data-participant-id],[data-tile-media-id]',
+    // A participant's tile (camera or presentation; both carry the same participant id).
+    participant: '[data-participant-id]',
+    // The voice indicator in a tile: its class changes with the person's voice level, several
+    // times a second while they speak, and stays put while they are silent (measured 2026-11-20).
+    speaking: '[jsname="QgSmzd"]',
+    // Icons only this computer's own tile has (Reframe, Backgrounds and effects): Material icon
+    // names, the same in every language.
+    selfTileIcons: ['frame_person', 'visual_effects'],
     region: '[role="region"]',
     nav: 'nav,[role="navigation"]',
     aside: 'aside',
