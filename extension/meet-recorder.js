@@ -2,38 +2,20 @@
    (MEET_RECORDER_LOAD) right after vendor/mediabunny.min.js, which encodes and writes the files.
    Driven by meet-recorder-ui.js (isolated world) through window.postMessage.
 
-   One recording is a folder in this origin's private storage (OPFS, meet-enhancer-recordings/):
-     Meeting.mp4            the tab as it looks (Meet, Canvas, annotations) with everyone's audio
-     You (microphone).m4a   what Meet sends from this computer's microphone
-     <Name>.m4a             one file per other person who spoke, silent while they don't
-   (.webm / .ogg when the browser cannot encode H.264 / AAC.) All files share one timeline.
-
-   Where the audio comes from (measured in a real call, 2026-11-20):
-   - Other people: the tab's own audio, shared in the same "share this tab" dialog as the screen.
-     Meet decodes the call's audio itself and plays it through Web Audio; its RTCRtpReceiver tracks
-     carry no samples and report no contributing sources (CSRC), so they cannot be recorded or
-     split. The tab's sound is exactly what Meet plays: every other person, already mixed.
-   - This computer's person: the audio track Meet sends (meet-media-hook.js finds the sender).
-   How the voices are separated: Meet shows a voice indicator on each person's tile that moves
-   while they speak. Each 10 ms of the tab's sound, once loud enough, goes to the file of the
-   people whose indicator moved at that moment (to each of them when several talk at once).
-
-   Media never leaves this computer: everything is encoded and stored locally. */
+   Host writes one file with tab audio and the local microphone mixed into one
+   track. Separated streams writes the detected remote streams, local microphone,
+   a stream report and optional video. Everything is stored locally in OPFS. */
 (() => {
   'use strict';
   // A newer version (an extension update) replaces an older one, unless the older one is recording.
-  const VERSION = 4;
+  const VERSION = 6;
   const prior = window.__meetEnhancerRecorder;
   if (prior && (prior.version >= VERSION || prior.status().state !== 'idle')) return;
   prior?.dispose?.();
   const MB = globalThis.Mediabunny;
   const TAG = '__meetEnhancerRec';
   const ROOT = 'meet-enhancer-recordings';
-  const FILL_EVERY = 2000;  // voice files are filled with silence up to about now this often
-  // Who spoke: frames wait DELAY_MS so the indicators can be read a little before and after the
-  // sound; an indicator that moved within WINDOW_MS of a frame claims it; after a person's last
-  // loud frame, TAIL_MS of quieter sound still goes to them (ends of words, short pauses).
-  const DELAY_MS = 700, WINDOW_MS = 350, TAIL_MS = 1200, SPEECH = 0.01;
+  const SPEECH = 0.01;
   const media = () => window.__meetEnhancerMedia;
   const md = navigator.mediaDevices;
   // The browser's own getDisplayMedia: meet-capture-hook.js wraps it for Meet's screen sharing.
@@ -45,7 +27,7 @@
   // File names: no path separators or characters other systems refuse, at most 60 characters.
   const safe = (text) => String(text || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
-  let session = null;
+  let session = null, starting = false;
 
   // ---- Commands from meet-recorder-ui.js -------------------------------------------------------
   function onCommand(event) {
@@ -69,32 +51,39 @@
     const now = performance.now();
     return {
       state: s.stopped ? 'saving' : 'recording',
-      folder: s.folder, video: !!s.videoTrack, tabAudio: !!s.tabTrack, elapsed: (now - s.t0) / 1000,
+      folder: s.folder, video: !!s.videoTrack, tabAudio: !!s.tabTrack, audioProvider: s.audioProvider, elapsed: (now - s.t0) / 1000,
       mic: { level: s.micLevel(), live: !!s.micTrack },
       speakers: [...s.speakers.values()].map((sp) => ({ key: sp.key, label: sp.label, level: now - sp.heardAt < 300 ? sp.level : 0, talking: now - sp.heardAt < 400, seconds: sp.voiced, written: sp.pos, error: sp.error || null })),
     };
   }
 
   // ---- Start -------------------------------------------------------------------------------------
-  async function start({ video = true, meeting = '', selectors = null } = {}) {
-    if (session) throw fail('busy');
+  async function start({ video = true, meeting = '', selectors = null, audioProvider = 'host' } = {}) {
+    if (session || starting) throw fail('busy');
+    if (audioProvider !== 'host' && audioProvider !== 'streams') throw fail('failed');
     if (!MB || typeof AudioEncoder === 'undefined') throw fail('unsupported');
+    if (audioProvider === 'streams' && (typeof MediaStreamTrackProcessor !== 'function' || !window.__meetEnhancerAudioGraph ||
+        typeof MeetStreamRecorder === 'undefined')) throw fail('streams-unsupported');
     if (!media()?.receivers().length) throw fail('no-call');
     // Chrome's "share this tab" dialog first, while the click that started this still counts as a
     // user gesture. It gives the tab's picture and sound; without "video", the picture is dropped.
-    const display = await displayMedia({
-      video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
-      preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude',
-    });
-    if (!video) for (const t of display.getVideoTracks()) { display.removeTrack(t); t.stop(); }
+    starting = true;
+    let display;
     try {
-      session = await open({ display, meeting, selectors });
+      display = await displayMedia({
+        video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+        audio: audioProvider === 'host' || video
+          ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false }
+          : false,
+        preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude',
+      });
+      if (!video) for (const track of display.getVideoTracks()) { display.removeTrack(track); track.stop(); }
+      if (audioProvider === 'host' && !display.getAudioTracks().length) throw fail('tab-audio-required');
+      session = await open({ display, meeting, selectors, audioProvider });
     } catch (error) {
-      display.getTracks().forEach((t) => t.stop());
-      session = null;
+      display?.getTracks().forEach((track) => track.stop());
       throw error;
-    }
+    } finally { starting = false; }
     post({ type: 'state', status: status() });
   }
 
@@ -106,13 +95,16 @@
       && await MB.canEncodeAudio('aac', { numberOfChannels: 1, sampleRate: 48000 }).catch(() => false);
     const opus = await MB.canEncodeAudio('opus', { numberOfChannels: 2, sampleRate: 48000 }).catch(() => false);
     if (!aac && !opus) throw fail('unsupported');
-    const audioCodec = aac ? 'aac' : 'opus';
     const mp4 = !videoCodec || videoCodec === 'avc';
+    const audioCodec = aac ? 'aac' : 'opus';
     const fragmented = () => new MB.Mp4OutputFormat({ fastStart: 'fragmented', minimumFragmentDuration: 2 });
     return {
-      videoCodec, audioCodec,
+      videoCodec, audioCodec, mainAudioCodec: mp4 ? audioCodec : 'opus',
       // The meeting file: MP4 (H.264) or WebM (VP9/VP8), both written front to back.
-      main: () => mp4 ? fragmented() : new MB.WebMOutputFormat({ appendOnly: true }),
+      main: () => {
+        if (!videoCodec && !aac) return new MB.OggOutputFormat();
+        return mp4 ? fragmented() : new MB.WebMOutputFormat({ appendOnly: true });
+      },
       mainExt: videoCodec ? (mp4 ? '.mp4' : '.webm') : (aac ? '.m4a' : '.ogg'),
       // Voice files: M4A (AAC) or Ogg (Opus).
       voice: () => aac ? fragmented() : new MB.OggOutputFormat(),
@@ -120,41 +112,41 @@
     };
   }
 
-  async function open({ display, meeting, selectors }) {
+  async function open({ display, meeting, selectors, audioProvider }) {
     const videoTrack = display.getVideoTracks()[0] || null;
     const tabTrack = display.getAudioTracks()[0] || null;
+    const separateStreams = audioProvider === 'streams';
+    const hasMain = !separateStreams || !!videoTrack;
     const codecs = await chooseCodecs(videoTrack);
     const now = new Date();
-    const folder = safe(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}h${pad2(now.getMinutes())}${meeting ? ` ${meeting}` : ''}`);
+    const seconds = `m${pad2(now.getSeconds())}.${String(now.getMilliseconds()).padStart(3, '0')}`;
+    const folder = safe(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}h${pad2(now.getMinutes())}${seconds}${meeting ? ` ${meeting}` : ''}`);
     const root = await navigator.storage.getDirectory();
     const dir = await (await root.getDirectoryHandle(ROOT, { create: true })).getDirectoryHandle(folder, { create: true });
 
-    // Audio graph: the tab's sound and the microphone into one mix; the microphone also alone.
     const ctx = new AudioContext({ sampleRate: 48000 });
     await ctx.resume().catch(() => {});
     const micBus = ctx.createGain();
-    const mixOut = ctx.createMediaStreamDestination();
-    const micOut = ctx.createMediaStreamDestination();
-    micOut.channelCount = 1; micOut.channelCountMode = 'explicit';
-    micBus.connect(mixOut); micBus.connect(micOut);
-    const tabSource = tabTrack ? ctx.createMediaStreamSource(new MediaStream([tabTrack])) : null;
-    tabSource?.connect(mixOut);
+    const mixOut = hasMain && tabTrack ? ctx.createMediaStreamDestination() : null;
+    if (mixOut) {
+      micBus.connect(mixOut);
+      ctx.createMediaStreamSource(new MediaStream([tabTrack])).connect(mixOut);
+    }
     const micAnalyser = ctx.createAnalyser(); micAnalyser.fftSize = 512; micBus.connect(micAnalyser);
     const micBuffer = new Float32Array(micAnalyser.fftSize);
 
     const s = {
-      folder, dir, codecs, ctx, micBus, display, videoTrack, tabTrack, tabSource,
+      folder, dir, codecs, ctx, micBus, display, videoTrack, tabTrack, audioProvider,
       t0: 0, stopped: false, stopping: null, outputs: [], speakers: new Map(), timers: [],
       micTrack: null, micSource: null, noCall: 0,
-      tab: { reader: null, frames: 0, offset: null, queue: [], loudAt: 0, owners: new Map() },
+      remoteLoudAt: -Infinity,
       micLevel() { micAnalyser.getFloatTimeDomainData(micBuffer); return rms(micBuffer); },
     };
     // This computer's person is speaking: microphone loud and the tab (everyone else) quiet.
-    const selfMoment = () => s.micLevel() > 0.02 && performance.now() - s.tab.loudAt > 400;
-    s.errors = [];
-    s.tiles = watchTiles(selectors || { participant: '[data-participant-id]', speaking: '[jsname="QgSmzd"]', selfTileIcons: ['frame_person', 'visual_effects'] }, selfMoment);
+    const selfMoment = () => s.micLevel() > 0.02 && performance.now() - s.remoteLoudAt > 400;
+    if (separateStreams) s.tiles = watchTiles(selectors || { participant: '[data-participant-id]', speaking: '[jsname="QgSmzd"]', selfTileIcons: ['frame_person', 'visual_effects'] }, selfMoment);
     try {
-      const main = await output(s, `Meeting${codecs.mainExt}`, codecs.main());
+      const main = hasMain ? await output(s, `Meeting${codecs.mainExt}`, codecs.main()) : null;
       if (videoTrack) {
         // frameRate null: each frame the tab produces, when it produces one (a still slide makes
         // few). A fixed rate would need Mediabunny's timer Worker, which Meet's Trusted Types block.
@@ -162,35 +154,53 @@
         main.output.addVideoTrack(source, { name: 'Meet' });
         source.errorPromise.catch((error) => broken(s, error));
       }
-      const mixSource = new MB.MediaStreamAudioTrackSource(mixOut.stream.getAudioTracks()[0], { codec: codecs.audioCodec, quality: MB.QUALITY_HIGH });
-      main.output.addAudioTrack(mixSource, { name: 'Everyone' });
-      mixSource.errorPromise.catch((error) => broken(s, error));
-      const mic = await output(s, `You (microphone)${codecs.voiceExt}`, codecs.voice());
-      const micSource = new MB.MediaStreamAudioTrackSource(micOut.stream.getAudioTracks()[0], { codec: codecs.audioCodec, quality: MB.QUALITY_HIGH });
-      mic.output.addAudioTrack(micSource, { name: 'You' });
-      micSource.errorPromise.catch((error) => broken(s, error));
+      if (mixOut) addAudio(s, main, mixOut, 'Everyone', codecs.mainAudioCodec);
+      if (separateStreams) {
+        const micOut = ctx.createMediaStreamDestination();
+        micOut.channelCount = 1;
+        micOut.channelCountMode = 'explicit';
+        micBus.connect(micOut);
+        const mic = await output(s, `You (microphone)${codecs.voiceExt}`, codecs.voice());
+        addAudio(s, mic, micOut, 'You', codecs.audioCodec);
+      }
       s.t0 = performance.now();
-      await Promise.all([main.output.start(), mic.output.start()]);
+      sync(s);
+      await Promise.all(s.outputs.map(({ output }) => output.start()));
+      if (separateStreams) s.streams = MeetStreamRecorder.start({
+        t0: s.t0,
+        receivers: () => media()?.receivers() || [],
+        tiles: s.tiles, mono, rms,
+        onFrame(id, { pcm, rate, at, level }) {
+          const sp = speaker(s, id);
+          if (sp.error || sp.pending >= 200) return false;
+          sp.rate = rate;
+          sp.level = level;
+          if (level >= SPEECH) {
+            sp.heardAt = s.remoteLoudAt = performance.now();
+            sp.voiced += pcm.length / rate;
+          }
+          write(s, sp, pcm, rate, at);
+          return true;
+        },
+      });
     } catch (error) {
       await Promise.allSettled(s.outputs.map((o) => o.output.cancel()));
-      s.tiles.stop();
+      s.tiles?.stop();
       await ctx.close().catch(() => {});
       await root.getDirectoryHandle(ROOT).then((r) => r.removeEntry(folder, { recursive: true })).catch(() => {});
       throw error;
     }
     // Chrome's "Stop sharing" bar ends the recording.
     for (const t of display.getTracks()) t.addEventListener('ended', () => void stop('screen-ended'));
-    if (tabTrack && typeof MediaStreamTrackProcessor !== 'undefined') {
-      // A clone, so the reader never holds the track the mix uses.
-      s.tab.track = tabTrack.clone();
-      s.tab.reader = new MediaStreamTrackProcessor({ track: s.tab.track }).readable.getReader();
-      void pump(s);
-    }
-    sync(s);
     s.timers.push(setInterval(() => sync(s), 500));
-    s.timers.push(setInterval(() => fillSilence(s), FILL_EVERY));
     s.timers.push(setInterval(() => post({ type: 'status', status: status() }), 250));
     return s;
+  }
+
+  function addAudio(s, out, destination, name, codec) {
+    const source = new MB.MediaStreamAudioTrackSource(destination.stream.getAudioTracks()[0], { codec, quality: MB.QUALITY_HIGH });
+    out.output.addAudioTrack(source, { name });
+    source.errorPromise.catch((error) => broken(s, error));
   }
 
   async function output(s, name, format) {
@@ -224,32 +234,6 @@
     else if (++s.noCall >= 6) void stop('call-ended');
   }
 
-  // ---- Separating the voices ---------------------------------------------------------------------
-  // The tab's frames are continuous, so their own sample count is the clock; it is pulled back to
-  // the wall clock if they drift apart.
-  async function pump(s) {
-    const tab = s.tab;
-    while (!s.stopped) {
-      let result;
-      try { result = await tab.reader.read(); } catch { return; }
-      if (result.done) return;
-      const data = result.value;
-      try {
-        const now = performance.now();
-        const rate = data.sampleRate, n = data.numberOfFrames;
-        const wall = (now - s.t0) / 1000 - n / rate;
-        if (tab.offset === null) tab.offset = Math.max(0, wall);
-        let at = tab.offset + tab.frames / rate;
-        if (Math.abs(at - wall) > 0.5) { tab.offset += wall - at; at = wall; }
-        tab.frames += n;
-        const pcm = mono(data);
-        const level = rms(pcm);
-        if (level >= SPEECH) tab.loudAt = now;
-        tab.queue.push({ t: now, at, pcm, rate, level });
-        flush(s, now - DELAY_MS);
-      } catch (error) { console.warn('[Meet Enhancer] recording', error); } finally { data.close(); }
-    }
-  }
 
   // The average of the frame's channels (tab audio is usually stereo).
   function mono(data) {
@@ -264,28 +248,6 @@
     return out;
   }
 
-  function flush(s, before) {
-    const queue = s.tab.queue;
-    while (queue.length && queue[0].t <= before) place(s, queue.shift());
-  }
-
-  // Where one frame goes: to everyone (other than this computer's person) whose indicator moved
-  // around it. Quieter frames right after someone's speech stay with them.
-  function place(s, item) {
-    const owners = s.tab.owners;   // participant id -> time of their last loud frame
-    if (item.level >= SPEECH) {
-      const self = s.tiles.self();
-      for (const [id] of s.tiles.activeAround(item.t, WINDOW_MS)) if (id !== self) owners.set(id, item.t);
-    }
-    for (const [id, at] of owners) {
-      if (item.t - at > TAIL_MS) { owners.delete(id); continue; }
-      const sp = speaker(s, id);
-      if (item.level >= SPEECH) { sp.heardAt = performance.now(); sp.voiced += item.pcm.length / item.rate; s.tiles.heardOn(id); }
-      sp.level = item.level;
-      write(s, sp, item.pcm, item.rate, item.at);
-    }
-  }
-
   // ---- Meet's voice indicators -------------------------------------------------------------------
   // Watches the indicator of every tile (selectors from meet-map.js, sent by the UI) and keeps when
   // each one changed. Learns which participant is this computer's person: the one whose indicator
@@ -293,8 +255,7 @@
   function watchTiles(selectors, isSelfMoment) {
     const KEEP_MS = 5000;
     const moves = new Map();   // participant id -> [times]
-    const names = new Map();   // participant id -> name shown on the tile
-    const selfVotes = new Map(), remoteVotes = new Map();
+    const selfVotes = new Map();
     const watched = new WeakSet();
     const participantOf = (node) => node.closest?.(selectors.participant)?.getAttribute('data-participant-id') || null;
     const observer = new MutationObserver((records) => {
@@ -311,9 +272,6 @@
     function scan() {
       for (const tile of document.querySelectorAll(selectors.participant)) {
         const id = tile.getAttribute('data-participant-id');
-        // The first line that is not a Material icon's name (frame_person, more_vert, ...).
-        const name = (tile.innerText || '').split('\n').map((l) => l.trim()).find((l) => l && !/^[a-z0-9_]+$/.test(l));
-        if (id && name && name.length <= 80) names.set(id, name);
         if (id && [...tile.querySelectorAll('i')].some((i) => selectors.selfTileIcons?.includes(i.textContent.trim()))) ownTile = id;
         for (const indicator of tile.querySelectorAll(selectors.speaking)) {
           if (watched.has(indicator)) continue;
@@ -338,13 +296,12 @@
       for (const [id] of activeAround(performance.now() - 150, 250)) selfVotes.set(id, (selfVotes.get(id) || 0) + 1);
       let top = null, max = 0;
       for (const [id, n] of selfVotes) if (n > max) { top = id; max = n; }
-      if (top && max >= 5 && max > 2 * (remoteVotes.get(top) || 0)) selfId = top;
+      if (top && max >= 5) selfId = top;
     }
     scan();
     const timers = [setInterval(scan, 1000), setInterval(learn, 100)];
     return {
-      activeAround, self: () => ownTile || selfId, name: (id) => names.get(id) || null,
-      heardOn(id) { remoteVotes.set(id, (remoteVotes.get(id) || 0) + 1); },
+      activeAround, self: () => ownTile || selfId,
       stop() { observer.disconnect(); timers.forEach(clearInterval); },
     };
   }
@@ -354,37 +311,37 @@
     let sp = s.speakers.get(id);
     if (sp) return sp;
     const index = s.speakers.size + 1;
-    sp = { key: id, index, label: s.tiles.name(id) || `Speaker ${index}`, custom: false, level: 0, heardAt: 0, voiced: 0, pos: 0, out: null, source: null, chain: null };
+    const defaultLabel = `Stream ${index}`;
+    sp = { key: id, defaultLabel, label: defaultLabel, level: 0, heardAt: 0, voiced: 0, pos: 0, pending: 0, out: null, source: null, chain: null };
     s.speakers.set(id, sp);
     sp.chain = (async () => {
-      const out = await output(s, `Speaker ${index}${s.codecs.voiceExt}`, s.codecs.voice());
+      const out = await output(s, `${defaultLabel}${s.codecs.voiceExt}`, s.codecs.voice());
       sp.source = new MB.AudioSampleSource({ codec: s.codecs.audioCodec, quality: MB.QUALITY_HIGH });
       out.output.addAudioTrack(sp.source, { name: sp.label });
       await out.output.start();
       sp.out = out;
-    })().catch((error) => { console.warn('[Meet Enhancer] recording', error); sp.source = null; });
+    })().catch((error) => { failed(sp, error); sp.source = null; });
     return sp;
   }
 
   function rename(key, label) {
     const sp = session?.speakers.get(key);
     if (!sp || typeof label !== 'string') return;
-    sp.label = label.trim().slice(0, 60) || `Speaker ${sp.index}`;
-    sp.custom = !!label.trim();
+    sp.label = label.trim().slice(0, 60) || sp.defaultLabel;
   }
 
   // Writes are queued per file, in order. Gaps before a frame are filled with silence, so the voice
   // stays at its moment in the meeting.
   function write(s, sp, pcm, rate, at) {
+    sp.pending++;
     sp.chain = sp.chain.then(async () => {
       if (!sp.source) return;
       await silenceUntil(sp, at, rate);
       const t = Math.max(at, sp.pos);
       const sample = new MB.AudioSample({ data: pcm, format: 'f32-planar', numberOfChannels: 1, sampleRate: rate, timestamp: t });
-      await sp.source.add(sample);
-      sample.close();
+      try { await sp.source.add(sample); } finally { sample.close(); }
       sp.pos = t + pcm.length / rate;
-    }).catch((error) => failed(sp, error));
+    }).catch((error) => failed(sp, error)).finally(() => { sp.pending--; });
   }
   // A voice file that cannot be written any more says so in the console and in the status.
   function failed(sp, error) {
@@ -397,16 +354,9 @@
     while (sp.source && until - sp.pos > 0.02) {
       const frames = Math.min(zeros.length, Math.round((until - sp.pos) * rate));
       const sample = new MB.AudioSample({ data: zeros.subarray(0, frames), format: 'f32-planar', numberOfChannels: 1, sampleRate: rate, timestamp: sp.pos });
-      await sp.source.add(sample);
-      sample.close();
+      try { await sp.source.add(sample); } finally { sample.close(); }
       sp.pos += frames / rate;
     }
-  }
-
-  // Keeps every voice file close to now, so the silence is encoded a little at a time.
-  function fillSilence(s) {
-    const until = (performance.now() - s.t0) / 1000 - 1.5;
-    for (const sp of s.speakers.values()) sp.chain = sp.chain.then(() => silenceUntil(sp, until)).catch((error) => failed(sp, error));
   }
 
   function rms(buffer) {
@@ -425,13 +375,12 @@
     post({ type: 'state', status: status() });
     s.stopping = (async () => {
       const end = (performance.now() - s.t0) / 1000;
-      flush(s, Infinity);
-      s.tab.reader?.cancel().catch(() => {});
-      s.tab.track?.stop();
-      s.tiles.stop();
+      const streamLog = await s.streams?.stop();
+      s.tiles?.stop();
       // Every voice file ends where the meeting file ends.
-      await Promise.allSettled([...s.speakers.values()].map((sp) => sp.chain.then(() => silenceUntil(sp, end)).catch((error) => failed(sp, error))));
-      await Promise.allSettled(s.outputs.map((o) => o.output.state === 'started' ? o.output.finalize() : o.output.cancel()));
+      await Promise.allSettled([...s.speakers.values()].map((sp) => sp.chain.then(() => silenceUntil(sp, end, sp.rate)).catch((error) => failed(sp, error))));
+      const finalized = await Promise.allSettled(s.outputs.map((o) => o.output.state === 'started' ? o.output.finalize() : o.output.cancel()));
+      const failedOutputs = new Set(s.outputs.filter((_, index) => finalized[index].status === 'rejected'));
       s.display.getTracks().forEach((t) => t.stop());
       s.micSource?.disconnect();
       await s.ctx.close().catch(() => {});
@@ -439,14 +388,30 @@
       const taken = new Set(s.outputs.map((o) => o.name.toLowerCase()));
       for (const sp of s.speakers.values()) {
         const label = safe(sp.label);
-        if (!sp.out || !label || label === `Speaker ${sp.index}`) continue;
+        if (!sp.out || !label || label === sp.defaultLabel) continue;
         let name = `${label}${s.codecs.voiceExt}`;
         for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${label} (${n})${s.codecs.voiceExt}`;
         const ok = await sp.out.handle.move?.(name).then(() => true, () => false);
         if (ok) { taken.delete(sp.out.name.toLowerCase()); taken.add(name.toLowerCase()); sp.out.name = name; }
       }
+      const saved = { folder: s.folder, reason: failedOutputs.size ? 'error' : reason, files: s.outputs.map((o) => o.name) };
+      if (streamLog) {
+        const name = 'Audio streams.json';
+        streamLog.files = [...s.speakers.values()].map((sp) => ({
+          stream: sp.key, file: sp.out?.name ?? null, writeError: !!sp.error || failedOutputs.has(sp.out),
+        }));
+        saved.remoteFiles = streamLog.files.filter(({ file, writeError }) => file && !writeError).length;
+        try {
+          const handle = await s.dir.getFileHandle(name, { create: true });
+          const writable = await handle.createWritable();
+          await writable.write(JSON.stringify(streamLog, null, 2));
+          await writable.close();
+          saved.files.push(name);
+        } catch {
+          saved.streamLogError = true;
+        }
+      }
       session = null;
-      const saved = { folder: s.folder, reason, files: s.outputs.map((o) => o.name) };
       post({ type: 'state', status: { state: 'idle' }, saved });
       return saved;
     })();

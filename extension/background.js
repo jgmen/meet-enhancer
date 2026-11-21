@@ -20,7 +20,9 @@ async function initialize() {
     target:{ tabId:tab.id }, files:chrome.runtime.getManifest().content_scripts[0].js, world:'ISOLATED',
   })));
   // Meet's screen-share and connection hooks (MAIN world) for calls already open.
-  await Promise.allSettled(tabs.map((tab) => chrome.scripting.executeScript({ target:{ tabId:tab.id }, files:['meet-capture-hook.js', 'meet-media-hook.js'], world:'MAIN' })));
+  await Promise.allSettled(tabs.map((tab) => chrome.scripting.executeScript({
+    target: { tabId: tab.id }, files: chrome.runtime.getManifest().content_scripts[1].js, world: 'MAIN',
+  })));
 }
 chrome.runtime.onInstalled.addListener(() => { void initialize().catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { void initialize().catch(() => {}); });
@@ -54,7 +56,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     // must not be loaded twice in a page.
     chrome.scripting.executeScript({ target, world:'MAIN', func:() => !!globalThis.Mediabunny })
       .then(async ([probe]) => {
-        await chrome.scripting.executeScript({ target, world:'MAIN', files:probe?.result ? ['meet-recorder.js'] : ['vendor/mediabunny.min.js', 'meet-recorder.js'] });
+        const files = ['meet-stream-recorder.js', 'meet-recorder.js'];
+        if (!probe?.result) files.unshift('vendor/mediabunny.min.js');
+        await chrome.scripting.executeScript({ target, world:'MAIN', files });
         respond({ ok:true });
       })
       .catch(() => respond({ ok:false }));

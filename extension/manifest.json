@@ -70,7 +70,8 @@
       ],
       "js": [
         "meet-capture-hook.js",
-        "meet-media-hook.js"
+        "meet-media-hook.js",
+        "meet-audio-graph.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"

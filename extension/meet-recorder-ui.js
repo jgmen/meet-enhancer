@@ -29,6 +29,10 @@
     .option svg { width: 22px; height: 22px; color: var(--me-c4c7c5,#c4c7c5); }
     .option .label { font: 400 16px/22px "Google Sans",Roboto,Arial,sans-serif; color: var(--me-e3e3e3,#e3e3e3); }
     .option .sub { color: var(--me-c4c7c5,#c4c7c5); }
+    .providers { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+    .providers legend { padding: 0 0 8px; font-weight: 500; }
+    .providers input { margin: 0; flex: none; accent-color: var(--me-a8c7fa,#a8c7fa); }
+    .providers .option:has(input:checked) { box-shadow: inset 0 0 0 1px var(--me-a8c7fa,#a8c7fa); }
     .switch { position: relative; flex: none; width: 52px; height: 32px; }
     .switch input { all: unset; position: absolute; inset: 0; border-radius: 16px; cursor: pointer; box-sizing: border-box;
       border: 2px solid var(--me-8e918f,#8e918f); background: var(--me-36343b,#36343b); transition: background 150ms, border-color 150ms; }
@@ -135,6 +139,8 @@
     cancelled: 'Recording not started: the tab was not shared.',
     'no-call': 'Join the call first, then start recording.',
     unsupported: 'This browser can’t encode the recording. Update Chrome and try again.',
+    'streams-unsupported': 'Separated audio is unavailable in this tab. Reload Meet or choose Host.',
+    'tab-audio-required': 'Host needs the tab’s audio. Choose this Meet tab and turn on “Also share tab audio”.',
     busy: 'A recording is already running.',
     load: 'The recorder could not load. Reload the Meet tab and try again.',
     timeout: 'The recorder did not answer. Reload the Meet tab and try again.',
@@ -189,7 +195,7 @@
     let seq = 0;
     const pending = new Map();
     let status = { state: 'idle' }, message = null, busy = false, list = [], lastSaved = null;
-    let withVideo = true, folder = null;
+    let withVideo = true, audioProvider = 'host', folder = null;
     const canPick = typeof showDirectoryPicker === 'function';
     void kv('readonly', (store) => store.get('folder')).then((handle) => { if (handle && !folder) { folder = handle; render(); } });
     function onMessage(event) {
@@ -202,6 +208,8 @@
         if (d.saved) {
           lastSaved = d.saved.folder;
           message = ENDED[d.saved.reason] ? { text: ENDED[d.saved.reason], error: d.saved.reason === 'error' } : { text: 'Recording saved in this browser. Save it to a folder below.' };
+          if (d.saved.remoteFiles === 0) message.text += ' The experiment found no usable remote audio streams.';
+          if (d.saved.streamLogError) message.text += ' The stream report could not be saved.';
           void refresh();
         }
         if (was !== status.state || d.type === 'state') render(); else update();
@@ -231,7 +239,7 @@
         // Long timeout: Chrome's "share this tab" dialog waits for the person.
         // Meet's selectors stay in meet-map.js; the recorder (Meet's page) gets them here.
         const selectors = { participant: MeetMap.SEL.participant, speaking: MeetMap.SEL.speaking, selfTileIcons: MeetMap.SEL.selfTileIcons };
-        const r = await command('start', { options: { video, meeting: meeting(), selectors } }, 10 * 60 * 1000);
+        const r = await command('start', { options: { video, audioProvider, meeting: meeting(), selectors } }, 10 * 60 * 1000);
         if (!r.ok) message = { text: ERRORS[r.error] || ERRORS.failed, error: r.error !== 'cancelled' };
         else status = r.status;
       } catch { message = { text: ERRORS.load, error: true }; }
@@ -370,9 +378,12 @@
     }
     let toolFrame = 0;
     const toolObserver = new MutationObserver((records) => {
-      if (!toolFrame && records.some((r) => !toolHost.contains(r.target))) toolFrame = setTimeout(placeTool, 200);
+      if (!toolFrame && records.some(({ target, type }) => type === 'childList'
+        ? !toolHost.contains(target)
+        : target.matches(toolsPanel) || target === MeetMap.toolsButton())) toolFrame = setTimeout(placeTool, 200);
     });
-    toolObserver.observe(document.body, { childList: true, subtree: true });
+    toolObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded'] });
+    placeTool();
 
     function meter(level) { const fill = el('i'); fill.style.width = `${Math.min(100, Math.round(Math.sqrt(level) * 220))}%`; return el('div', { class: 'meter' }, fill); }
     function setMeter(node, level) { node.firstChild.style.width = `${Math.min(100, Math.round(Math.sqrt(level || 0) * 220))}%`; }
@@ -382,27 +393,48 @@
       const parts = [];
       const recording = status.state === 'recording', saving = status.state === 'saving';
       if (recording || saving) {
+        const streams = status.audioProvider === 'streams';
+        const recordingDetail = streams ? (status.video ? 'Separated audio and screen' : 'Separated audio streams')
+          : (status.video ? 'Screen and one audio track' : 'Everyone in one audio track');
         timeNode = el('span', { class: 'time' }, clock(status.elapsed || 0));
         parts.push(el('section', {},
           el('div', { class: 'live' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'what' }, saving ? 'Finishing…' : 'Recording'), timeNode),
-          el('p', { class: 'small', style: 'margin-top:4px' }, status.video ? 'Screen and everyone’s audio' : 'Everyone’s audio'),
+          el('p', { class: 'small', style: 'margin-top:4px' }, recordingDetail),
           el('button', { type: 'button', class: 'big stop', disabled: saving || busy, onclick: stopRecording }, icon('stop'), saving ? 'Finishing the files…' : 'Stop recording')));
-        micMeter = meter(status.mic?.level || 0);
-        const voices = el('div', { class: 'voices' }, el('div', { class: 'voice' }, el('span', { class: 'name' }, 'You (microphone)'), micMeter));
-        for (const sp of status.speakers || []) voices.append(voiceRow(sp));
-        parts.push(el('section', {}, el('h3', {}, 'Voices'),
-          el('p', { class: 'small', style: 'margin-top:4px' }, 'Each person who speaks gets their own file, named after their tile. You can rename them; the name becomes the file name.'),
-          voices,
-          status.tabAudio === false ? el('p', { class: 'small' }, 'The tab’s sound was not shared, so the other people are not recorded. Stop, start again and keep “Also share tab audio” on.') : null));
+        if (streams) {
+          micMeter = meter(status.mic?.level || 0);
+          const voices = el('div', { class: 'voices' }, el('div', { class: 'voice' }, el('span', { class: 'name' }, 'You (microphone)'), micMeter));
+          for (const sp of status.speakers || []) voices.append(voiceRow(sp));
+          parts.push(el('section', {}, el('h3', {}, 'Audio streams'),
+            el('p', { class: 'small', style: 'margin-top:4px' }, 'Participant matches are estimates in the stream report.'),
+            voices,
+            status.video && !status.tabAudio ? el('p', { class: 'small' }, 'The video is silent. Audio is saved in separate files.') : null));
+        }
       } else {
-        const video = el('input', { type: 'checkbox', role: 'switch', checked: withVideo, 'aria-label': 'Record the screen too', onchange: () => { withVideo = video.checked; } });
+        const video = el('input', { type: 'checkbox', role: 'switch', checked: withVideo, disabled: busy, 'aria-label': 'Record the screen too', onchange: () => { withVideo = video.checked; } });
+        const shareHint = el('span');
+        function updateShareHint() {
+          shareHint.textContent = audioProvider === 'host'
+            ? 'Let everyone know before recording. Choose this Meet tab in Chrome and turn on “Also share tab audio”.'
+            : 'Let everyone know before recording. Choose this Meet tab in Chrome.';
+        }
+        function providerOption(value, name, description) {
+          const radio = el('input', { type: 'radio', name: 'audio-provider', value, 'aria-label': name, checked: audioProvider === value, disabled: busy, onchange: () => {
+            if (radio.checked) { audioProvider = value; updateShareHint(); }
+          } });
+          return el('label', { class: 'option' }, radio, el('span', {},
+            el('span', { class: 'label' }, name), el('span', { class: 'sub', style: 'display:block' }, description)));
+        }
+        updateShareHint();
         parts.push(el('section', {},
           el('h2', {}, 'Record this call'),
-          el('p', { class: 'lead' }, 'Capture the meeting’s audio, and the screen if you like, and save it on this computer.'),
+          el('fieldset', { class: 'providers' }, el('legend', {}, 'Audio provider'),
+            providerOption('host', 'Host', 'The meeting and your microphone in one local audio track.'),
+            providerOption('streams', 'Separated streams (experimental)', 'One local file per detected stream, plus your microphone and a stream report.')),
           el('label', { class: 'option' }, icon('screen'),
             el('span', { class: 'grow' }, el('div', { class: 'label' }, 'Record the screen too'), el('div', { class: 'sub' }, 'Include video and presentation')),
             el('span', { class: 'switch' }, video, el('span', { class: 'knob' }, icon('check')))),
-          el('div', { class: 'note small' }, icon('info'), el('span', {}, 'Let everyone know before you start recording. When Chrome asks to share this tab, keep “Also share tab audio” on.')),
+          el('div', { class: 'note small' }, icon('info'), shareHint),
           el('button', { type: 'button', class: 'big start', disabled: busy, onclick: () => startRecording(withVideo) }, icon(ICON), busy ? 'Starting…' : 'Start recording')));
       }
       if (message) parts.push(el('div', { class: `message${message.error ? ' error' : ''}`, role: 'status' }, message.text));
@@ -454,7 +486,6 @@
         if (!r) { voices?.append(voiceRow(sp)); continue; }
         setMeter(r.meter, sp.level);
         r.row.dataset.talking = String(!!sp.talking);
-        // Names learned from Meet's tiles show up, unless the person is typing their own.
         if (!r.edited && shadow.activeElement !== r.input && r.input.value !== sp.label) { r.input.value = sp.label; r.input.setAttribute('aria-label', `Name for ${sp.label}`); }
       }
       badge();
