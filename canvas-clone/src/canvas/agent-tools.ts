@@ -1,5 +1,7 @@
 import type { Editor, JSONContent } from '@tiptap/core'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { whiteboardPng } from './page-drag'
+import { encodePicture, pdfPictures } from './visual-context'
 import * as Y from 'yjs'
 import type { CanvasCollab, ExcalidrawLike } from './collab'
 import { MAX_CONTEXT, pageLabel, validText, type CanvasRequest, type PageRef, type Snapshot } from './agent-protocol'
@@ -25,7 +27,8 @@ function capture(collab: CanvasCollab, view: CanvasView, page: PageRef): Snapsho
     if (truncated || ++visited > 6000) { truncated = true; return }
     if (node.type === 'text') add(node.text ?? '')
     else if (node.type === 'inlineMath' || node.type === 'blockMath') add(String(node.attrs?.latex ?? ''))
-    else if (node.type === 'image' || node.type === 'media') limits.add('Embedded images, audio and video were not read.')
+    else if (node.type === 'image') limits.add('Embedded images were not read.')
+    else if (node.type === 'media') limits.add('Audio and video were not read.')
     else if (node.type === 'hardBreak') add('\n')
     for (const child of node.content ?? []) { visit(child); if (truncated) break }
     if (['paragraph', 'heading', 'tableRow', 'codeBlock', 'listItem'].includes(node.type ?? '')) add('\n')
@@ -63,7 +66,42 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
   async function handle(req: CanvasRequest) {
     const view = getView()
     switch (req.op) {
-      case 'capture': return { instance, snapshot: capture(collab, view, find(view.active)) }
+      case 'capture': {
+        const page = find(view.active), snapshot = capture(collab, view, page)
+        const pictures: string[] = []
+        try {
+          if (page.kind === 'pdf') {
+            const picture = await pdfPictures.get(page.id)?.()
+            if (!picture) throw new Error('PDF viewer is still loading.')
+            const bitmap = await createImageBitmap(picture.blob)
+            try { pictures.push(encodePicture(bitmap, bitmap.width, bitmap.height)) } finally { bitmap.close() }
+            snapshot.pdfPage = picture.number
+            snapshot.content = `Image of PDF page ${picture.number}.`
+            snapshot.limitations = []
+          } else if (page.kind === 'whiteboard') {
+            const board = collab.board(page.id)
+            const elements = view.board?.getSceneElements() ?? [...board.elements.values()]
+            const files = view.board?.getFiles() ?? Object.fromEntries(board.files.entries())
+            const url = await whiteboardPng({ elements: structuredClone(elements), files: { ...files }, viewBackgroundColor: board.meta.get('bg') })
+            if (url) {
+              const img = new Image()
+              img.src = url
+              await img.decode()
+              pictures.push(encodePicture(img, img.naturalWidth, img.naturalHeight))
+              snapshot.limitations = []
+            }
+          } else {
+            const images = (view.editor?.view.dom ?? document.querySelector('.lc-card .ProseMirror'))?.querySelectorAll<HTMLImageElement>('img[src]:not(.ProseMirror-separator)') ?? []
+            for (const img of Array.from(images).slice(0, 3)) {
+              if (!img.complete) await img.decode()
+              pictures.push(encodePicture(img, img.naturalWidth, img.naturalHeight))
+            }
+            if (images.length) snapshot.limitations = snapshot.limitations.filter((line) => line !== 'Embedded images were not read.')
+            if (images.length > 3) { snapshot.truncated = true; snapshot.limitations.push('Only the first three images are included.') }
+          }
+        } catch (error) { snapshot.limitations.push('Visual capture unavailable: ' + (error instanceof Error ? error.name + ' ' + error.message.slice(0, 160) : 'rendering failed')) }
+        return { instance, snapshot, pictures }
+      }
       case 'pages': return collab.pageRefs()
       case 'read': return capture(collab, view, find(req.id))
       case 'search': {

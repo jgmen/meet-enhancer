@@ -2,7 +2,8 @@
 import type { CanvasPageKind } from './types'
 
 export interface PageRef { id: string; kind: CanvasPageKind; number: number; name?: string }
-export interface Snapshot { page: PageRef; content: string; truncated: boolean; limitations: string[] }
+export interface Snapshot { pdfPage?: number; page: PageRef; content: string; truncated: boolean; limitations: string[] }
+export const snapshotScope = (s?: Snapshot) => s?.pdfPage ? JSON.stringify([s.page.id, s.pdfPage]) : s?.page.id ?? null
 export type Edit = 'append_text' | 'create_text_page' | 'add_board_text'
 export const MAX_TEXT = 8000
 export const MAX_CONTEXT = 12000
@@ -18,7 +19,7 @@ export type CanvasRequest =
   | { op: 'apply'; edit: Edit; page: PageRef; text: string; requireActive: boolean }
 
 export interface CanvasResults {
-  capture: { instance: string; snapshot: Snapshot }
+  capture: { instance: string; snapshot: Snapshot; pictures: string[] }
   pages: PageRef[]
   read: Snapshot
   search: { excerpts: { page: PageRef; text: string }[]; partial: boolean }

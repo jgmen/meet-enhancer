@@ -9,7 +9,7 @@ import { Markdown } from './Markdown'
 import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, type Attachment, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
 import { PAGE_DRAG_TYPE, PAGE_REQUEST, type PageDragInfo, type PagePayload } from '../canvas/page-drag-protocol'
 
-import { canvasRequest, pageLabel, type CanvasResults } from '../canvas/agent-protocol'
+import { snapshotScope, canvasRequest, pageLabel, type CanvasResults } from '../canvas/agent-protocol'
 import type { Decision } from './agent'
 
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
@@ -162,7 +162,7 @@ export function Assistant({ meeting }: { meeting: string }) {
       setReview({ ...decision, choose })
     })
     const finish = () => {
-      const canvasScope = capture?.snapshot.page.id ?? null
+      const canvasScope = snapshotScope(capture?.snapshot)
       const question = { ...base[base.length - 1], canvasScope, privateContext }
       const final: ChatTurn[] = [...base.slice(0, -1), question]
       if (answer) final.push({ role: 'assistant', content: answer, canvasScope, privateContext, sources: traces })
@@ -254,7 +254,7 @@ export function Assistant({ meeting }: { meeting: string }) {
       {!turns.length && !busy && (
         <div className="as-card as-info">
           <p className="as-info__title"><Sparkle />Only you see this conversation</p>
-          <p>Each message includes the open Canvas page. Drag a page to attach it, or ask for an edit and review the preview.</p>
+          <p>ChatGPT can see the selected Canvas page, including drawings, images and the current PDF page. You can ask about it directly.</p>
         </div>
       )}
 

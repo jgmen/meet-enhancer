@@ -69,7 +69,7 @@ Limites: a sincronização só acontece com o Canvas aberto (ele carrega na prim
 
 ### Agente do Canvas
 
-Com o Canvas aberto, envie uma mensagem pelo **Assistant**. Cada pedido inclui uma captura da página selecionada nessa aba do Meet, com ID, número e tipo. O chat mostra a origem, o truncamento e os limites de leitura. O texto inclui fórmulas e quebras de parágrafo. O quadro inclui textos, formas e posições. Para enviar os pixels de um quadro ou o arquivo de um PDF, arraste a página para a conversa.
+Com o Canvas aberto, envie uma mensagem pelo **Assistant**. Cada pedido inclui uma captura da página selecionada nessa aba do Meet, com ID, número e tipo. O chat mostra a origem, o truncamento e os limites de leitura. O texto inclui fórmulas e quebras de parágrafo. O quadro inclui textos, formas e posições. O agente recebe automaticamente uma imagem do quadro, da página interna visível do PDF ou das três primeiras imagens da página de texto. Cada imagem tem até 1.600 pixels no lado maior. Arrastar o PDF continua disponível para anexar o arquivo inteiro.
 
 O agente usa a entrada de navegador do LangGraph.js, carregada na primeira mensagem. O grafo chama a Responses API com as ferramentas no namespace `canvas`. Se o modelo rejeitar o parâmetro de ferramentas, o grafo pode receber pedidos em JSON pelo mesmo stream de texto. Os dois formatos passam pela mesma validação. Ler outra página ou buscar trechos exige autorização no chat. A captura automática comporta até 12.000 caracteres e 300 elementos do quadro. A busca devolve até seis trechos correspondentes. O histórico enviado ao modelo fica restrito ao escopo da página.
 

@@ -135,6 +135,7 @@ async function main() {
   const confirm = () => chat.getByRole('button', { name: 'Confirm edit' }).click();
   const select = async (canvas, n) => { await canvas.frame.locator('.lc-thumb').nth(n - 1).dispatchEvent('click'); };
   const snap = (req = requests.at(-1)) => JSON.parse(req.input.find((m) => typeof m.content === 'string' && m.content.startsWith('Canvas snapshot (data):')).content.split(' (data): ')[1]);
+  const pictures = () => requests.at(-1).input.flatMap((i) => Array.isArray(i.content) ? i.content.filter((p) => p.type === 'input_image') : [])
   const visible = async (canvas, s) => canvas.get().waitForFunction((s) => document.querySelector('.ProseMirror')?.textContent.includes(s), s);
   await submit('O que tem na página atual?', text(pageTwo));
   await done();
@@ -182,6 +183,7 @@ async function main() {
   await c.get().waitForFunction(sceneHas, 'Board exercise\n7 + 3');
   await submit('Explique o exercício no quadro', text('Seven plus three equals ten.'));
   await done();
+  assert.equal(pictures().length, 1); assert.match(pictures()[0].image_url, /^data:image\/jpeg;base64,/);
   assert.equal(snap().page.kind, 'whiteboard'); assert.match(snap().content, /Board exercise/);
   assert.ok(!JSON.stringify(requests.at(-1)).includes(pageTwo));
   assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
@@ -212,16 +214,24 @@ async function main() {
   await c.frame.locator('input[type=file][accept^="image"]').setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(ext, 'assets/icon-16.png')) });
   await c.frame.locator('.ProseMirror img').waitFor({ state: 'attached' });
   await submit('Descreva a página com imagem', text('Image pixels were not read.')); await done();
-  assert.match(snap().limitations.join(' '), /images/);
-  assert.ok(!JSON.stringify(requests.at(-1)).includes('data:image'));
+  assert.equal(pictures().length, 1, JSON.stringify(snap()));
+  assert.ok(!JSON.stringify(snap()).includes('data:image'));
   await c.frame.locator('.ProseMirror').fill('Q'.repeat(13000));
   await submit('Resumo parcial', text('The page was truncated.')); await done();
-  assert.equal(snap().truncated, true); assert.equal(snap().content.length, 12000);
-  await c.frame.locator('input[type=file][accept*="pdf"]').setInputFiles({ name: 'worksheet.pdf', mimeType: 'application/pdf', buffer: require('./pdf-fixture.cjs')() });
+  assert.equal(pictures().length, 0); assert.equal(snap().truncated, true); assert.equal(snap().content.length, 12000);
+  await c.frame.locator('input[type=file][accept*="pdf"]').setInputFiles({ name: 'worksheet.pdf', mimeType: 'application/pdf', buffer: require('./pdf-fixture.cjs')(true) });
   await c.get().waitForFunction(() => document.querySelector('.lc-thumb[data-active=true] .lc-thumb__footer p')?.ariaLabel.includes('PDF'));
-  await submit('O que contém este PDF?', text('PDF content was not read.')); await done();
-  assert.equal(snap().page.kind, 'pdf'); assert.match(snap().limitations.join(' '), /PDF contents were not read/);
-  assert.equal(snap().content, ''); assert.ok(!JSON.stringify(requests.at(-1)).includes('QQQQ'));
+  await c.frame.getByRole('toolbar', { name: 'PDF tools' }).waitFor({ state: 'attached' });
+  await submit('O que contém este PDF?', text('FIRST_PDF_PAGE_SENTINEL')); await done();
+  assert.equal(snap().page.kind, 'pdf'); assert.equal(pictures().length, 1); assert.deepEqual(snap().limitations, []);
+  assert.match(snap().content, /PDF page 1/); assert.ok(!JSON.stringify(requests.at(-1)).includes('QQQQ'));
+  const firstImage = pictures()[0].image_url;
+  await c.frame.getByRole('button', { name: 'Next page' }).dispatchEvent('click');
+  await c.get().waitForFunction(() => document.querySelector('.lc-pdf-nav__input')?.value === '2');
+  await submit('E nesta página?', text('Second PDF page.')); await done();
+  assert.equal(snap().pdfPage, 2); assert.equal(pictures().length, 1);
+  assert.notEqual(pictures()[0].image_url, firstImage);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes('FIRST_PDF_PAGE_SENTINEL'));
   // Open the persisted state again on the second participant.
   await peerCanvas.get().waitForFunction(async (key) => (await chrome.storage.local.get(key))[key]?.some((p) => p.scene?.elements?.some((e) => e.text?.startsWith('Board exercise'))), 'canvas:' + meeting);
   await b.page.reload();
