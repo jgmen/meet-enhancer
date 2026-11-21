@@ -194,4 +194,6 @@ Em **Record → Audio provider**, selecione um provedor antes de iniciar a grava
 - **Host** é o padrão. Grava o áudio da aba e o microfone local em uma única trilha, com vídeo da aba opcional. No seletor do Chrome, escolha a aba do Meet e ative o compartilhamento de áudio.
 - **Separated streams (experimental)** salva cada fluxo remoto detectado, o microfone local e o relatório `Audio streams.json`. O vídeo da aba é opcional. Se compartilhar a aba com áudio ao gravar vídeo, o vídeo também terá a mixagem. Os arquivos individuais acompanham a mesma linha do tempo. A associação com participantes é estimada.
 
+O microfone é gravado direto do dispositivo que o Meet está usando, sem a supressão de ruído e o ganho automático do Meet. O cancelamento de eco continua ligado, para o som da chamada nos alto-falantes não entrar no arquivo. Enquanto você está no mudo do Meet, o arquivo recebe silêncio. Se o dispositivo não abrir, a gravação usa a faixa que o Meet envia.
+
 As gravações ficam no OPFS, no navegador. Use **Save to folder…** para exportar ou **Delete** para apagar. A gravação termina ao sair da chamada ou ao interromper o compartilhamento. O codificador local é o [Mediabunny](https://mediabunny.dev/). Os resultados da chamada de teste e a análise do NetEq estão em [Meet Research](../meet-research/architecture/audio-pipeline.md).

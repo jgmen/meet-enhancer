@@ -8,7 +8,7 @@
 (() => {
   'use strict';
   // A newer version (an extension update) replaces an older one, unless the older one is recording.
-  const VERSION = 6;
+  const VERSION = 7;
   const prior = window.__meetEnhancerRecorder;
   if (prior && (prior.version >= VERSION || prior.status().state !== 'idle')) return;
   prior?.dispose?.();
@@ -52,7 +52,7 @@
     return {
       state: s.stopped ? 'saving' : 'recording',
       folder: s.folder, video: !!s.videoTrack, tabAudio: !!s.tabTrack, audioProvider: s.audioProvider, elapsed: (now - s.t0) / 1000,
-      mic: { level: s.micLevel(), live: !!s.micTrack },
+      mic: { level: s.micLevel(), live: !!s.micTrack, source: s.micOwn ? 'device' : s.micTrack ? 'meet' : null },
       speakers: [...s.speakers.values()].map((sp) => ({ key: sp.key, label: sp.label, level: now - sp.heardAt < 300 ? sp.level : 0, talking: now - sp.heardAt < 400, seconds: sp.voiced, written: sp.pos, error: sp.error || null })),
     };
   }
@@ -127,6 +127,10 @@
     const ctx = new AudioContext({ sampleRate: 48000 });
     await ctx.resume().catch(() => {});
     const micBus = ctx.createGain();
+    // Silence while the person is muted in Meet (see sync).
+    const micGate = ctx.createGain();
+    micGate.gain.value = 0;
+    micGate.connect(micBus);
     const mixOut = hasMain && tabTrack ? ctx.createMediaStreamDestination() : null;
     if (mixOut) {
       micBus.connect(mixOut);
@@ -136,9 +140,9 @@
     const micBuffer = new Float32Array(micAnalyser.fftSize);
 
     const s = {
-      folder, dir, codecs, ctx, micBus, display, videoTrack, tabTrack, audioProvider,
+      folder, dir, codecs, ctx, micBus, micGate, display, videoTrack, tabTrack, audioProvider,
       t0: 0, stopped: false, stopping: null, outputs: [], speakers: new Map(), timers: [],
-      micTrack: null, micSource: null, noCall: 0,
+      micTrack: null, micSource: null, micOwn: false, micDevice: null, micOpening: null, micFallback: false, noCall: 0,
       remoteLoudAt: -Infinity,
       micLevel() { micAnalyser.getFloatTimeDomainData(micBuffer); return rms(micBuffer); },
     };
@@ -186,6 +190,9 @@
     } catch (error) {
       await Promise.allSettled(s.outputs.map((o) => o.output.cancel()));
       s.tiles?.stop();
+      s.stopped = true;
+      await s.micOpening;
+      useMic(s, null, false);
       await ctx.close().catch(() => {});
       await root.getDirectoryHandle(ROOT).then((r) => r.removeEntry(folder, { recursive: true })).catch(() => {});
       throw error;
@@ -218,22 +225,57 @@
   }
 
   // ---- The microphone and the call ---------------------------------------------------------------
-  // Meet replaces its microphone track when the device changes and may drop it while muted:
-  // checked twice a second. The first audio sender is the call's (a presentation's comes later).
+  // The microphone is recorded from the device itself, not from the track Meet sends (that one
+  // carries Meet's own processing). Meet's sender only says which device is in use and whether
+  // the person is muted (Meet keeps the track live and sets enabled = false; observed 2026-11-21).
+  // While muted, or while Meet sends no microphone, the recording gets silence.
+  // Checked twice a second. The first audio sender is the call's (a presentation's comes later).
   function sync(s) {
     if (s.stopped) return;
-    const mic = (media()?.senders() || []).find(({ track }) => track?.kind === 'audio' && track.readyState === 'live')?.track || null;
-    if (mic !== s.micTrack) {
-      s.micSource?.disconnect();
-      s.micTrack = mic;
-      s.micSource = mic ? s.ctx.createMediaStreamSource(new MediaStream([mic])) : null;
-      s.micSource?.connect(s.micBus);
+    const meetMic = (media()?.senders() || []).find(({ track }) => track?.kind === 'audio' && track.readyState === 'live')?.track || null;
+    if (meetMic) {
+      const device = meetMic.getSettings().deviceId || '';
+      if (device !== s.micDevice && !s.micOpening) s.micOpening = openMic(s, device, meetMic).finally(() => { s.micOpening = null; });
+      // Meet's own track is the fallback when the device could not be opened.
+      if (s.micFallback && s.micTrack !== meetMic) useMic(s, meetMic, false);
     }
+    if (s.micTrack?.readyState === 'ended') { useMic(s, null, false); s.micDevice = null; }
+    s.micGate.gain.setTargetAtTime(meetMic?.enabled ? 1 : 0, s.ctx.currentTime, 0.015);
     // Left the call (Meet stops using its connection): the recording ends by itself.
     if (media()?.receivers().length) s.noCall = 0;
     else if (++s.noCall >= 6) void stop('call-ended');
   }
 
+  // The same device Meet uses, without noise suppression or automatic gain. Echo cancellation
+  // stays on so the call coming out of the speakers does not end up in the microphone file.
+  async function openMic(s, device, meetMic) {
+    s.micDevice = device;
+    try {
+      const stream = await md.getUserMedia({ audio: {
+        ...(device ? { deviceId: { exact: device } } : {}),
+        echoCancellation: true, noiseSuppression: false, autoGainControl: false,
+        channelCount: 1, sampleRate: 48000,
+      } });
+      const track = stream.getAudioTracks()[0];
+      if (s.stopped || s.micDevice !== device) { track.stop(); return; }
+      s.micFallback = false;
+      useMic(s, track, true);
+    } catch (error) {
+      console.warn('[Meet Enhancer] microphone device unavailable, recording Meet\'s microphone track', error);
+      s.micFallback = true;
+      if (!s.stopped) useMic(s, meetMic, false);
+    }
+  }
+
+  function useMic(s, track, own) {
+    if (track === s.micTrack) return;
+    s.micSource?.disconnect();
+    if (s.micOwn) s.micTrack?.stop();
+    s.micTrack = track;
+    s.micOwn = !!track && own;
+    s.micSource = track ? s.ctx.createMediaStreamSource(new MediaStream([track])) : null;
+    s.micSource?.connect(s.micGate);
+  }
 
   // The average of the frame's channels (tab audio is usually stereo).
   function mono(data) {
@@ -382,7 +424,8 @@
       const finalized = await Promise.allSettled(s.outputs.map((o) => o.output.state === 'started' ? o.output.finalize() : o.output.cancel()));
       const failedOutputs = new Set(s.outputs.filter((_, index) => finalized[index].status === 'rejected'));
       s.display.getTracks().forEach((t) => t.stop());
-      s.micSource?.disconnect();
+      await s.micOpening;
+      useMic(s, null, false);
       await s.ctx.close().catch(() => {});
       // The names given while recording become the file names (never two files with one name).
       const taken = new Set(s.outputs.map((o) => o.name.toLowerCase()));
