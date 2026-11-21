@@ -69,10 +69,14 @@ Limites: a sincronização só acontece com o Canvas aberto (ele carrega na prim
 
 ### Agente do Canvas
 
-Com o Canvas aberto, envie uma mensagem pelo **Assistant**. Cada pedido inclui uma captura da página selecionada nessa aba do Meet, com ID, número e tipo. O chat mostra a origem, o truncamento e os limites de leitura. O texto inclui fórmulas e quebras de parágrafo. O quadro inclui textos, formas e posições. Para enviar os pixels de um quadro ou o arquivo de um PDF, arraste a página para a conversa.
+Com o Canvas aberto, envie uma mensagem pelo **Assistant**. Cada pedido inclui uma captura da página selecionada nessa aba do Meet, com ID, número e tipo. O chat mostra a origem, o truncamento e os limites de leitura. O texto inclui fórmulas e quebras de parágrafo. O quadro inclui textos, formas e posições. O agente recebe automaticamente uma imagem do quadro, da página interna visível do PDF ou das três primeiras imagens da página de texto. Cada imagem tem até 1.600 pixels no lado maior. Arrastar o PDF continua disponível para anexar o arquivo inteiro.
 
 O agente usa a entrada de navegador do LangGraph.js, carregada na primeira mensagem. O grafo chama a Responses API com as ferramentas no namespace `canvas`. Se o modelo rejeitar o parâmetro de ferramentas, o grafo pode receber pedidos em JSON pelo mesmo stream de texto. Os dois formatos passam pela mesma validação. Ler outra página ou buscar trechos exige autorização no chat. A captura automática comporta até 12.000 caracteres e 300 elementos do quadro. A busca devolve até seis trechos correspondentes. O histórico enviado ao modelo fica restrito ao escopo da página.
 
 Antes de editar, o chat mostra o texto literal e a página de destino. **Confirm edit** aplica a inserção em TipTap/Yjs ou cria um elemento do Excalidraw. Uma página nova e seu conteúdo entram na mesma transação Yjs. O salvamento por reunião e a sincronização usam o mesmo fluxo das edições manuais.
 
 O teste de integração roda com `node tests/extension/canvas-agent-smoke.cjs` na raiz, com `playwright-core` disponível (ou `REA_PLAYWRIGHT_MODULE` apontando para o pacote), Chromium e as dependências de `server/` instaladas. Ele usa dois perfis temporários, o Worker de salas local e respostas OAuth/SSE controladas.
+
+Pergunte “O que mudou desde que abri esta página?” para comparar o conteúdo ao abrir a página ativa com até quatro versões mais recentes. O histórico de texto e quadro fica em memória, reinicia ao trocar de página e só segue para o modelo quando o agente chama a ferramenta de histórico. A comparação cobre texto, fórmulas e tipos, posições e rótulos dos elementos do quadro. Ela não inclui formatação, pixels, autores nem alterações no PDF.
+
+No menu **Study material**, escolha **Study summary**, **Practice questions** ou **Study guide**. O assistente prepara o material com base na página ativa e apresenta o título e o conteúdo para revisão. Ao confirmar, ele cria uma página de texto compartilhada com o material. Você também pode pedir isso pelo chat.

@@ -2,8 +2,13 @@
 import type { CanvasPageKind } from './types'
 
 export interface PageRef { id: string; kind: CanvasPageKind; number: number; name?: string }
-export interface Snapshot { page: PageRef; content: string; truncated: boolean; limitations: string[] }
-export type Edit = 'append_text' | 'create_text_page' | 'add_board_text'
+export interface Snapshot { pdfPage?: number; page: PageRef; content: string; truncated: boolean; limitations: string[] }
+export const snapshotScope = (s?: Snapshot) => s?.pdfPage ? JSON.stringify([s.page.id, s.pdfPage]) : s?.page.id ?? null
+export type Edit = 'append_text' | 'create_text_page' | 'add_board_text' | 'create_study_page'
+export interface PageVersion { at: number; content: string; truncated: boolean }
+export interface PageHistory { versions: PageVersion[]; omitted: boolean; limitation?: string }
+export const validStudyTitle = (value: unknown): value is string =>
+  validText(value) && value.length <= 120 && !/[\r\n\t]/.test(value)
 export const MAX_TEXT = 8000
 export const MAX_CONTEXT = 12000
 export const validText = (value: unknown): value is string =>
@@ -12,13 +17,15 @@ export const pageLabel = (p: PageRef) => `Page ${p.number} (${p.kind}${p.name ? 
 
 export type CanvasRequest =
   | { op: 'capture' }
+  | { op: 'history'; id: string; visit: string; through: number }
   | { op: 'pages' }
   | { op: 'read'; id: string }
   | { op: 'search'; query: string }
-  | { op: 'apply'; edit: Edit; page: PageRef; text: string; requireActive: boolean }
+  | { op: 'apply'; edit: Edit; page: PageRef; text: string; title?: string; requireActive: boolean }
 
 export interface CanvasResults {
-  capture: { instance: string; snapshot: Snapshot }
+  capture: { instance: string; snapshot: Snapshot; pictures: string[]; history?: { visit: string; through: number } }
+  history: PageHistory
   pages: PageRef[]
   read: Snapshot
   search: { excerpts: { page: PageRef; text: string }[]; partial: boolean }

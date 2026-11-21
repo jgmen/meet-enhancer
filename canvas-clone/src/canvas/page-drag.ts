@@ -21,7 +21,7 @@ const blobToDataUrl = (blob: Blob) => new Promise<string>((res, rej) => {
   const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(blob)
 })
 
-async function whiteboardPng(scene: WhiteboardScene | null | undefined): Promise<string | null> {
+export async function whiteboardPng(scene: WhiteboardScene | null | undefined): Promise<string | null> {
   const elements = (scene?.elements ?? []).filter((e) => !(e as { isDeleted?: boolean }).isDeleted)
   if (!elements.length) return null
   const { exportToBlob } = await import('@excalidraw/excalidraw')

@@ -7,14 +7,15 @@
 // through following (sync/follow.ts).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as Y from 'yjs'
-import { DocumentGate, Viewer, saveFile, useDocuments, type PageContextValue } from '@embedpdf/react/runtime'
+import { DocumentGate, Viewer, usePageList, saveFile, useDocuments, type PageContextValue } from '@embedpdf/react/runtime'
 import { Stage, stagePlugin, useStage, useStageEvent, useStageState } from '@embedpdf/react/stage'
-import { RenderLayer, renderPlugin } from '@embedpdf/react/render'
+import { RenderLayer, renderPlugin, useRender } from '@embedpdf/react/render'
 import { interactionPlugin, useInteraction, useInteractionState } from '@embedpdf/react/interaction'
 import { SelectionLayer, selectionPlugin } from '@embedpdf/react/selection'
 import { AnnotationLayer, annotationPlugin, useAnnotation, useAnnotationState } from '@embedpdf/react/annotation'
 import { FormLayer, formPlugin, useForm, useFormState } from '@embedpdf/react/form'
 import { historyPlugin, useHistory, useHistoryState } from '@embedpdf/react/history'
+import { pdfPictures } from './visual-context'
 import { engine, pdfBytes } from './pdf-engine'
 import { bindAnnotations, bindForm } from './pdf-sync'
 import { ToolButton, HistoryTools, ZoomControls } from './CanvasToolbar'
@@ -123,6 +124,19 @@ function Sync({ store }: { store: PdfShared }) {
 /** Page shown: reported to following (sync/follow.ts), and moved there when following someone. */
 function Follow({ pageId, request, onPageChange }: { pageId: string; request?: PdfRequest | null; onPageChange?: (spot: number, byUser: boolean) => void }) {
   const stage = useStage()
+  const render = useRender()
+  const pages = usePageList()
+  useEffect(() => {
+    pdfPictures.set(pageId, async () => {
+      const index = stage.getCurrentPageIndex()
+      const page = pages[index]
+      if (!page) throw new Error('PDF is still loading.')
+      const width = Math.max(1, Math.round(1600 * page.size.width / Math.max(page.size.width, page.size.height)))
+      const image = await render.renderPage(index, { width })
+      return { number: index + 1, blob: await image.blob() }
+    })
+    return () => { pdfPictures.delete(pageId) }
+  }, [pageId, stage, render, pages])
   const report = useRef(onPageChange); report.current = onPageChange
   // Moves made by the canvas (opening, following) are not this participant's choice.
   const quietUntil = useRef(0)

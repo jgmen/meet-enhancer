@@ -135,6 +135,7 @@ async function main() {
   const confirm = () => chat.getByRole('button', { name: 'Confirm edit' }).click();
   const select = async (canvas, n) => { await canvas.frame.locator('.lc-thumb').nth(n - 1).dispatchEvent('click'); };
   const snap = (req = requests.at(-1)) => JSON.parse(req.input.find((m) => typeof m.content === 'string' && m.content.startsWith('Canvas snapshot (data):')).content.split(' (data): ')[1]);
+  const pictures = () => requests.at(-1).input.flatMap((i) => Array.isArray(i.content) ? i.content.filter((p) => p.type === 'input_image') : [])
   const visible = async (canvas, s) => canvas.get().waitForFunction((s) => document.querySelector('.ProseMirror')?.textContent.includes(s), s);
   await submit('O que tem na página atual?', text(pageTwo));
   await done();
@@ -154,6 +155,14 @@ async function main() {
   await select(peerCanvas, 2); await visible(peerCanvas, body);
   assert.equal(await c.frame.locator('.ProseMirror strong').count(), 0);
   console.log('PASS preview, cancel, confirmed literal TipTap insertion and peer sync');
+
+  await submit('O que mudou desde que abri a página?', call('read_page_history', {}), text('The explanation was added.'));
+  await done();
+  const textHistory = JSON.parse(requests.at(-1).input.at(-1).output);
+  assert.ok(!textHistory.versions[0].content.includes(body));
+  assert.match(textHistory.versions.at(-1).content, /literal & shared/);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
+  console.log('PASS text change history begins on opening and stays scoped to the active page');
 
   await submit('Leia a página 1', call('read_page', { target: 'page 1' }), text('Read the orbit note.'));
   await chat.getByRole('button', { name: 'Allow read' }).waitFor();
@@ -182,10 +191,61 @@ async function main() {
   await c.get().waitForFunction(sceneHas, 'Board exercise\n7 + 3');
   await submit('Explique o exercício no quadro', text('Seven plus three equals ten.'));
   await done();
+  assert.equal(pictures().length, 1); assert.match(pictures()[0].image_url, /^data:image\/jpeg;base64,/);
   assert.equal(snap().page.kind, 'whiteboard'); assert.match(snap().content, /Board exercise/);
   assert.ok(!JSON.stringify(requests.at(-1)).includes(pageTwo));
   assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
   console.log('PASS new text page and Excalidraw element visible on both participants; no previous-page context');
+
+  await submit('O que mudou no quadro?', call('read_page_history', {}), text('The exercise was added.'));
+  await done();
+  const boardHistory = JSON.parse(requests.at(-1).input.at(-1).output);
+  assert.equal(boardHistory.versions[0].content, '');
+  assert.match(boardHistory.versions.at(-1).content, /Board exercise/);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(pageTwo));
+  console.log('PASS whiteboard history preserves the opening snapshot');
+  // Freehand annotations carry no readable text. Check there are pixels even if
+  // Excalidraw cannot export the full scene.
+  await c.frame.getByRole('button', { name: 'Draw (P)', exact: true }).dispatchEvent('click');
+  const drawing = await c.frame.locator('.excalidraw canvas.interactive').boundingBox();
+  await a.page.mouse.move(drawing.x + 110, drawing.y + 110);
+  await a.page.mouse.down();
+  await a.page.mouse.move(drawing.x + 145, drawing.y + 165, { steps: 8 });
+  await a.page.mouse.move(drawing.x + 220, drawing.y + 85, { steps: 8 });
+  await a.page.mouse.up();
+  await c.get().waitForFunction(() => window.__excalidrawAPI.getSceneElements().some((e) => e.type === 'freedraw'));
+  await submit('O que significa essa anotação à mão?', text('The annotation is a check mark.')); await done();
+  assert.match(snap().content, /freedraw/);
+  assert.equal(pictures().length, 1);
+  assert.equal(pictures()[0].detail, 'high');
+  await chat.locator('.as-source').filter({ hasText: 'whiteboard image included' }).last().waitFor();
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
+
+  await c.get().evaluate(() => {
+    window.__originalToBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = () => { throw new Error('Fixture export failure'); };
+  });
+  try {
+    await submit('Pode ver o traço?', text('I see the drawing in the visible area.')); await done();
+    assert.deepEqual(snap().limitations, ['The image shows the visible area of the board.']);
+    assert.equal(pictures().length, 1);
+    const darkPixels = await c.get().evaluate(async (url) => {
+      const image = new Image(); image.src = url; await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let dark = 0;
+      for (let i = 0; i < rgba.length; i += 4) if (rgba[i] < 160 && rgba[i + 1] < 160 && rgba[i + 2] < 160) dark++;
+      return dark;
+    }, pictures()[0].image_url);
+    assert.ok(darkPixels > 50, 'Expected visible strokes, got ' + darkPixels + ' dark pixels');
+  } finally {
+    await c.get().evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.__originalToBlob; });
+  }
+  console.log('PASS high-detail handwriting capture and viewport fallback when scene export fails');
+
 
   // Explicit inactive destination. Reject guesses, choose the page locally, then preview.
   await submit('Adicione uma frase nas anotações', call('append_text', { target: 'notes', text: 'Chosen destination' }));
@@ -212,16 +272,52 @@ async function main() {
   await c.frame.locator('input[type=file][accept^="image"]').setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(ext, 'assets/icon-16.png')) });
   await c.frame.locator('.ProseMirror img').waitFor({ state: 'attached' });
   await submit('Descreva a página com imagem', text('Image pixels were not read.')); await done();
-  assert.match(snap().limitations.join(' '), /images/);
-  assert.ok(!JSON.stringify(requests.at(-1)).includes('data:image'));
+  assert.equal(pictures().length, 1, JSON.stringify(snap()));
+  assert.ok(!JSON.stringify(snap()).includes('data:image'));
   await c.frame.locator('.ProseMirror').fill('Q'.repeat(13000));
   await submit('Resumo parcial', text('The page was truncated.')); await done();
-  assert.equal(snap().truncated, true); assert.equal(snap().content.length, 12000);
-  await c.frame.locator('input[type=file][accept*="pdf"]').setInputFiles({ name: 'worksheet.pdf', mimeType: 'application/pdf', buffer: require('./pdf-fixture.cjs')() });
+  assert.equal(pictures().length, 0); assert.equal(snap().truncated, true); assert.equal(snap().content.length, 12000);
+  await c.frame.locator('input[type=file][accept*="pdf"]').setInputFiles({ name: 'worksheet.pdf', mimeType: 'application/pdf', buffer: require('./pdf-fixture.cjs')(true) });
   await c.get().waitForFunction(() => document.querySelector('.lc-thumb[data-active=true] .lc-thumb__footer p')?.ariaLabel.includes('PDF'));
-  await submit('O que contém este PDF?', text('PDF content was not read.')); await done();
-  assert.equal(snap().page.kind, 'pdf'); assert.match(snap().limitations.join(' '), /PDF contents were not read/);
-  assert.equal(snap().content, ''); assert.ok(!JSON.stringify(requests.at(-1)).includes('QQQQ'));
+  await c.frame.getByRole('toolbar', { name: 'PDF tools' }).waitFor({ state: 'attached' });
+  await submit('O que contém este PDF?', text('FIRST_PDF_PAGE_SENTINEL')); await done();
+  assert.equal(snap().page.kind, 'pdf'); assert.equal(pictures().length, 1); assert.deepEqual(snap().limitations, []);
+  assert.match(snap().content, /PDF page 1/); assert.ok(!JSON.stringify(requests.at(-1)).includes('QQQQ'));
+  const firstImage = pictures()[0].image_url;
+  await c.frame.getByRole('button', { name: 'Next page' }).dispatchEvent('click');
+  await c.get().waitForFunction(() => document.querySelector('.lc-pdf-nav__input')?.value === '2');
+  await submit('E nesta página?', text('Second PDF page.')); await done();
+  assert.equal(snap().pdfPage, 2); assert.equal(pictures().length, 1);
+  assert.notEqual(pictures()[0].image_url, firstImage);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes('FIRST_PDF_PAGE_SENTINEL'));
+  await select(c, 2); await visible(c, 'QQQQ');
+  await submit('O que mudou desde que voltei a esta página?', call('read_page_history', {}), text('No changed versions in this visit.'));
+  await done();
+  const reopenedHistory = JSON.parse(requests.at(-1).input.at(-1).output);
+  assert.equal(reopenedHistory.versions.length, 1);
+  assert.equal(reopenedHistory.versions[0].truncated, true);
+
+  const studyTitle = 'Practice with the active page';
+  const studyBody = '1. What is 7 + 3?\n\nAnswer key\n1. 10';
+  const chooseStudy = async () => {
+    replies.push(call('create_study_page', { title: studyTitle, text: studyBody }));
+    await chat.getByRole('button', { name: 'Study material' }).click();
+    await chat.getByRole('menuitem', { name: 'Practice questions' }).click();
+    assert.equal(await chat.locator('.as-review pre').textContent(), studyTitle + '\n\n' + studyBody);
+    assert.match(requests.at(-1).input.at(-1).content, /separate answer key/);
+    assert.equal(await c.frame.locator('.lc-thumb').count(), 5);
+  };
+  await chooseStudy();
+  await chat.getByRole('button', { name: 'Cancel', exact: true }).click(); await done();
+  await chooseStudy();
+  await confirm(); await done();
+  await c.frame.getByRole('heading', { name: studyTitle }).waitFor();
+  await peerCanvas.frame.locator('.lc-thumb').nth(5).waitFor({ state: 'attached' });
+  await select(peerCanvas, 6);
+  await peerCanvas.frame.getByRole('heading', { name: studyTitle }).waitFor();
+  await visible(peerCanvas, 'Answer key');
+  console.log('PASS study menu, exact preview, cancel and formatted heading on both participants');
+
   // Open the persisted state again on the second participant.
   await peerCanvas.get().waitForFunction(async (key) => (await chrome.storage.local.get(key))[key]?.some((p) => p.scene?.elements?.some((e) => e.text?.startsWith('Board exercise'))), 'canvas:' + meeting);
   await b.page.reload();
