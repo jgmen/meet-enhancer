@@ -5,6 +5,7 @@ import type { AnyExtension } from '@tiptap/core'
 import { Popover } from './Popover'
 import type { CanvasPage, CanvasPageKind } from './types'
 
+import { ErrorBoundary } from './ErrorBoundary'
 const PdfThumb = lazy(() => import('./PdfThumb'))
 
 interface PagesSidebarProps {
@@ -51,7 +52,9 @@ const Thumb = memo(function Thumb({ page, index, active, extensions, canDelete, 
         {whiteboard
           ? <div className="lc-thumb__board"><Icon name="draw" size={24} /></div>
           : pdf
-            ? <Suspense fallback={<div className="lc-thumb__board"><Icon name="pdf" size={24} /></div>}><PdfThumb pageId={page.id} file={page.pdf} /></Suspense>
+            ? <ErrorBoundary label="PDF thumbnail" fallback={<div className="lc-thumb__board"><Icon name="pdf" size={24} /></div>}>
+              <Suspense fallback={<div className="lc-thumb__board"><Icon name="pdf" size={24} /></div>}><PdfThumb pageId={page.id} file={page.pdf} /></Suspense>
+            </ErrorBoundary>
             : <div className="lc-thumb__page" dangerouslySetInnerHTML={{ __html: html }} />}
       </div>
       <div className="lc-thumb__footer">

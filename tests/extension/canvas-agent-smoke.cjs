@@ -24,11 +24,11 @@ let worker;
 const text = (s) => ({ text: s });
 const call = (name, args) => ({ output: [{ type: 'function_call', namespace: 'canvas', name, arguments: JSON.stringify(args), call_id: 'call_' + crypto.randomUUID() }] });
 
-async function openBrowser(name, credential) {
+async function openBrowser(name, credential, extension = ext) {
   const ctx = await chromium.launchPersistentContext(path.join(tmp, name), {
     executablePath: process.env.CHROMIUM_EXECUTABLE || '/usr/bin/chromium', headless: true,
     viewport: { width: 1480, height: 960 },
-    args: ['--disable-extensions-except=' + ext, '--load-extension=' + ext, '--disable-features=LocalNetworkAccessChecks'],
+    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension, '--disable-features=LocalNetworkAccessChecks'],
   });
   contexts.push(ctx);
   ctx.setDefaultTimeout(9000);
@@ -298,13 +298,19 @@ async function main() {
   assert.equal(reopenedHistory.versions[0].truncated, true);
 
   const studyTitle = 'Practice with the active page';
-  const studyBody = '1. What is 7 + 3?\n\nAnswer key\n1. 10';
+  const exercise = { type: 'exercise', prompt: 'What is 7 + 3?', choices: ['9', '10', '11'], correctIndex: 1, explanation: 'Adding three to seven gives ten.' };
+  const flashcard = { type: 'flashcard', prompt: 'What operation combines two quantities?', answer: 'Addition' };
+  const study = { title: studyTitle, placement: 'new_page', blocks: [exercise, flashcard] };
+  const toolName = 'create_interactive_study_page';
   const chooseStudy = async () => {
-    replies.push(call('create_study_page', { title: studyTitle, text: studyBody }));
+    replies.push(call(toolName, study));
     await chat.getByRole('button', { name: 'Study material' }).click();
     await chat.getByRole('menuitem', { name: 'Practice questions' }).click();
-    assert.equal(await chat.locator('.as-review pre').textContent(), studyTitle + '\n\n' + studyBody);
-    assert.match(requests.at(-1).input.at(-1).content, /separate answer key/);
+    const preview = await chat.locator('.as-review pre').textContent();
+    for (const literal of [studyTitle, exercise.prompt, '2. 10', exercise.explanation, flashcard.prompt, flashcard.answer]) {
+      assert.ok(preview.includes(literal));
+    }
+    assert.match(requests.at(-1).input.at(-1).content, /interactive multiple-choice/);
     assert.equal(await c.frame.locator('.lc-thumb').count(), 5);
   };
   await chooseStudy();
@@ -315,15 +321,109 @@ async function main() {
   await peerCanvas.frame.locator('.lc-thumb').nth(5).waitFor({ state: 'attached' });
   await select(peerCanvas, 6);
   await peerCanvas.frame.getByRole('heading', { name: studyTitle }).waitFor();
-  await visible(peerCanvas, 'Answer key');
-  console.log('PASS study menu, exact preview, cancel and formatted heading on both participants');
+  const localStudy = c.frame.getByRole('region', { name: 'Study mode' });
+  const peerStudy = peerCanvas.frame.getByRole('region', { name: 'Study mode' });
+  await localStudy.waitFor();
+  await peerCanvas.frame.getByRole('button', { name: 'Open study mode' }).click();
+  const localExercise = localStudy.getByRole('region', { name: exercise.prompt });
+  await localExercise.getByRole('radio', { name: '9', exact: true }).check();
+  await localExercise.getByRole('button', { name: 'Check answer' }).click();
+  assert.match(await localExercise.getByRole('status').textContent(), /Correct answer\. 10/);
+  await localExercise.getByRole('button', { name: 'Try again' }).click();
+  await localExercise.getByRole('radio', { name: '10', exact: true }).check();
+  await localExercise.getByRole('button', { name: 'Check answer' }).click();
+  assert.match(await localExercise.getByRole('status').textContent(), /Correct\. 10/);
+  await localStudy.getByText('1 / 2 completed', { exact: true }).waitFor();
+  await localStudy.getByRole('button', { name: 'Next card' }).click();
+  await peerStudy.getByRole('button', { name: 'Next card' }).click();
+  const localCard = localStudy.getByRole('region', { name: flashcard.prompt });
+  await localCard.getByRole('button', { name: 'Reveal answer' }).click();
+  await localCard.getByText(flashcard.answer, { exact: true }).waitFor({ state: 'visible' });
+  await localStudy.getByRole('button', { name: 'Mark as learned' }).click();
+  await localStudy.getByText('2 / 2 completed', { exact: true }).waitFor();
+  await peerStudy.getByText('0 / 2 completed', { exact: true }).waitFor();
+  await localStudy.getByRole('button', { name: 'Previous card' }).click();
+  assert.match(await localExercise.getByRole('status').textContent(), /Correct\. 10/);
+  const peerCard = peerStudy.getByRole('region', { name: flashcard.prompt });
+  await peerCard.getByText(flashcard.answer, { exact: true }).waitFor({ state: 'hidden' });
+  await submit('Leia os flashcards e exercícios desta página.', text('There are two study blocks.')); await done();
+  assert.match(snap().content, /What is 7 \+ 3/);
+  assert.ok(snap().content.includes(flashcard.answer));
+  await localStudy.getByRole('button', { name: 'Close study mode' }).click();
+  await c.frame.getByRole('button', { name: 'Open study mode' }).waitFor();
+  await peerStudy.getByRole('button', { name: 'Close study mode' }).click();
+  console.log('PASS study mode automatic opening, navigation, reveal and independent progress');
+
+  await submit('Proposta inválida', call(toolName, { ...study, blocks: [{ ...exercise, correctIndex: 8 }] }));
+  await chat.getByRole('alert').filter({ hasText: /interactive study proposal is invalid/ }).waitFor();
+  assert.equal(await chat.locator('.as-review').count(), 0);
+
+  const extra = { type: 'flashcard', prompt: 'What is the resulting total?', answer: 'Ten' };
+  await submit('Adicione um flashcard nesta página', call(toolName, { title: 'Extra review', placement: 'active_page', blocks: [extra] }));
+  await chat.getByRole('button', { name: 'Confirm edit' }).waitFor();
+  assert.ok(requests.at(-1).tools[0].tools.some((tool) => tool.name === toolName));
+  assert.ok(!requests.at(-1).tools[0].tools.some((tool) => tool.name === 'create_text_page' || tool.name === 'create_study_page'));
+  await confirm(); await done();
+  assert.equal(await c.frame.locator('.lc-thumb').count(), 6);
+  await peerCanvas.frame.getByRole('region', { name: extra.prompt }).waitFor();
+  console.log('PASS invalid payload rejection and insertion into the existing text page');
+
+  if (process.env.MEET_LEGACY_EXTENSION) {
+    const legacyCredential = await post('/join', { invite: owner.invite });
+    const legacy = await openBrowser('legacy', legacyCredential, process.env.MEET_LEGACY_EXTENSION);
+    const legacyCanvas = await openFrame(legacy.page, 'Canvas', '/canvas/meet.html');
+    await legacyCanvas.frame.locator('.lc-thumb').nth(5).waitFor({ state: 'attached' });
+    await select(legacyCanvas, 6);
+    await visible(legacyCanvas, exercise.prompt);
+    await visible(legacyCanvas, flashcard.answer);
+    assert.equal(await legacyCanvas.frame.getByRole('radio').count(), 0);
+    await c.frame.getByRole('region', { name: 'Study mode' }).waitFor();
+    console.log('PASS older editor displays the shared study blocks as text');
+  }
+
 
   // Open the persisted state again on the second participant.
   await peerCanvas.get().waitForFunction(async (key) => (await chrome.storage.local.get(key))[key]?.some((p) => p.scene?.elements?.some((e) => e.text?.startsWith('Board exercise'))), 'canvas:' + meeting);
   await b.page.reload();
   const restored = await openFrame(b.page, 'Canvas', '/canvas/meet.html');
   await select(restored, 4); await restored.get().waitForFunction(sceneHas, 'Board exercise\n7 + 3');
-  console.log('PASS truncation, PDF limitation, storage and reload');
+  await select(restored, 6);
+  await restored.frame.getByRole('region', { name: extra.prompt }).waitFor();
+  console.log('PASS truncation, PDF limitation, storage and reload including interactive blocks');
+
+  await select(c, 2);
+  await submit('Abra uma página com estes pares de notas', call('create_text_page', {
+    text: 'Notas antigas\n1. Frente: O que é o bojo?\nVerso: Região central densa.\n\n2. Frente: Onde estamos?\nVerso: No disco galáctico.',
+  }));
+  await confirm(); await done();
+  const oldDeck = c.frame.getByRole('region', { name: 'Study mode' });
+  await oldDeck.getByRole('button', { name: 'Reveal answer' }).click();
+  await oldDeck.getByText('Região central densa.', { exact: true }).waitFor();
+  await oldDeck.getByRole('button', { name: 'Next card' }).click();
+  await oldDeck.getByText('Onde estamos?', { exact: true }).first().waitFor();
+  await oldDeck.getByRole('button', { name: 'Close study mode' }).click();
+  await c.frame.locator('.ProseMirror').getByText('1. Frente: O que é o bojo?', { exact: true }).waitFor();
+  console.log('PASS legacy Frente/Verso deck opens automatically and preserves the original text');
+
+  await add('Text page');
+  await c.frame.locator('.lc-thumb[data-active="true"]').last().waitFor();
+  await c.get().waitForFunction(() => document.querySelector('.ProseMirror')?.textContent === '');
+  const grammar = {
+    title: 'Sleep versus slept', placement: 'new_page',
+    blocks: [{ type: 'exercise', prompt: 'Yesterday I ___ for eight hours.', choices: ['sleep', 'slept'], correctIndex: 1, explanation: 'Yesterday calls for the past tense.' }],
+  };
+  await submit('Crie exercícios de múltipla escolha sobre sleep vs slept em inglês.', call(toolName, grammar));
+  await chat.getByRole('button', { name: 'Confirm edit' }).waitFor();
+  assert.equal(snap().content, '');
+  await confirm(); await done();
+  const grammarMode = c.frame.getByRole('region', { name: 'Study mode' });
+  await grammarMode.getByRole('heading', { name: grammar.title }).waitFor();
+  await grammarMode.getByRole('radio', { name: 'slept', exact: true }).check();
+  await grammarMode.getByRole('button', { name: 'Check answer' }).click();
+  assert.match(await grammarMode.getByRole('region', { name: grammar.blocks[0].prompt }).getByRole('status').textContent(), /Correct\. slept/);
+  console.log('PASS explicit study topic works with a blank Canvas');
+
+
 }
 main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(async () => {
   for (const ctx of contexts) await ctx.close().catch(() => {});

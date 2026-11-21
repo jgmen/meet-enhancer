@@ -28,7 +28,8 @@ const Sparkle = () => (
 )
 const STUDY_ACTIONS = [
   { label: 'Study summary', prompt: 'Create a study summary of the active Canvas page in a new text page. Cover the key concepts and include a short example when useful.' },
-  { label: 'Practice questions', prompt: 'Create a set of practice questions based on the active Canvas page in a new text page. Include a separate answer key.' },
+  { label: 'Practice questions', prompt: 'Create interactive multiple-choice exercises in a new text page using the topic already discussed, or the active Canvas page if no topic was given. Give feedback after each answer.' },
+  { label: 'Flashcards', prompt: 'Create interactive flashcards in a new text page using the topic already discussed, or the active Canvas page if no topic was given. Give each card a prompt and a short answer to reveal.' },
   { label: 'Study guide', prompt: 'Create a step-by-step study guide based on the active Canvas page in a new text page. Finish with a review checklist.' },
 ]
 
@@ -156,7 +157,7 @@ export function Assistant({ meeting }: { meeting: string }) {
     setBusy(true); setError(null); setActivity([]); stick.current = true
     const controller = new AbortController(); abort.current = controller
     const signal = controller.signal
-    let answer = '', capture: CanvasResults['capture'] | null = null
+    let answer = '', capture: CanvasResults['capture'] | null = null, viewed = false
     let privateContext = !!base.at(-1)?.attachments?.length
     const traces: string[] = []
     const trace = (note: string) => { traces.push(note); setActivity([...traces]) }
@@ -170,7 +171,7 @@ export function Assistant({ meeting }: { meeting: string }) {
       setReview({ ...decision, choose })
     })
     const finish = () => {
-      const canvasScope = snapshotScope(capture?.snapshot)
+      const canvasScope = viewed ? snapshotScope(capture?.snapshot) : null
       const question = { ...base[base.length - 1], canvasScope, privateContext }
       const final: ChatTurn[] = [...base.slice(0, -1), question]
       if (answer) final.push({ role: 'assistant', content: answer, canvasScope, privateContext, sources: traces })
@@ -179,14 +180,17 @@ export function Assistant({ meeting }: { meeting: string }) {
     setTurns([...base, { role: 'assistant', content: '' }])
     try {
       try { capture = await canvasRequest({ op: 'capture' }) } catch { /* chat also works before the Canvas is opened */ }
-      if (capture) {
+      // The page label appears only when the model decides to look at the Canvas.
+      const showViewed = () => {
+        if (viewed || !capture) return
+        viewed = true
         const { page, truncated, limitations } = capture.snapshot
         const pictureStatus = page.kind === 'whiteboard' && capture.pictures.length ? ' · whiteboard image included' : ''
         trace(`${pageLabel(page)}${pictureStatus}${truncated ? ' · truncated' : ''} ${limitations.join(' ')}`.trim())
       }
       const { runAgent } = await import('./agent')
       const result = await runAgent({
-        model, turns: base, capture, signal, decide, trace: (note) => { privateContext = true; trace(note) },
+        model, turns: base, capture, signal, decide, trace: (note) => { privateContext = true; trace(note) }, viewed: showViewed,
         display: (delta) => { answer += delta; setTurns([...base, { role: 'assistant', content: answer }]) },
       })
       answer = result.answer; privateContext ||= result.expanded

@@ -1,4 +1,5 @@
 // Only the extension's assistant and Canvas frames in the same Meet tab use this protocol.
+import type { StudyProposal } from './study-blocks'
 import type { CanvasPageKind } from './types'
 
 export interface PageRef { id: string; kind: CanvasPageKind; number: number; name?: string }
@@ -13,6 +14,9 @@ export const MAX_TEXT = 8000
 export const MAX_CONTEXT = 12000
 export const validText = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_TEXT && !!value.trim() && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)
+/** An excerpt copied from the page: may be empty only where the caller allows it. */
+export const validExcerpt = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_TEXT && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)
 export const pageLabel = (p: PageRef) => `Page ${p.number} (${p.kind}${p.name ? ` · ${p.name}` : ''})`
 
 export type CanvasRequest =
@@ -21,7 +25,10 @@ export type CanvasRequest =
   | { op: 'pages' }
   | { op: 'read'; id: string }
   | { op: 'search'; query: string }
+  | { op: 'apply_study'; page: PageRef; study: StudyProposal }
   | { op: 'apply'; edit: Edit; page: PageRef; text: string; title?: string; requireActive: boolean }
+  /** replace: swap one exact excerpt (empty replacement deletes it). insert: add text after the block holding the anchor (empty anchor: at the start). */
+  | { op: 'revise'; mode: 'replace' | 'insert'; page: PageRef; find: string; text: string }
 
 export interface CanvasResults {
   capture: { instance: string; snapshot: Snapshot; pictures: string[]; history?: { visit: string; through: number } }
@@ -30,6 +37,8 @@ export interface CanvasResults {
   read: Snapshot
   search: { excerpts: { page: PageRef; text: string }[]; partial: boolean }
   apply: PageRef
+  apply_study: PageRef
+  revise: Snapshot
 }
 interface Envelope { id: string; request: CanvasRequest; instance?: string }
 type Reply = { ok: true; value: unknown } | { ok: false; error: string }

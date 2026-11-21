@@ -1,12 +1,14 @@
 import { getSchema, type Editor, type JSONContent } from '@tiptap/core'
+import type { Node as PMNode } from '@tiptap/pm/model'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
 import { buildExtensions } from './extensions'
+import { isStudyBlock, isStudyProposal, studyBlockText } from './study-blocks'
 import { whiteboardPng } from './page-drag'
 import { encodePicture, pdfPictures } from './visual-context'
 import * as Y from 'yjs'
 import type { CanvasCollab, ExcalidrawLike } from './collab'
-import { MAX_CONTEXT, pageLabel, validStudyTitle, validText, type CanvasRequest, type PageHistory, type PageRef, type PageVersion, type Snapshot } from './agent-protocol'
+import { MAX_CONTEXT, pageLabel, validExcerpt, validStudyTitle, validText, type CanvasRequest, type PageHistory, type PageRef, type PageVersion, type Snapshot } from './agent-protocol'
 
 export interface CanvasView {
   active: string
@@ -14,6 +16,7 @@ export interface CanvasView {
   board: ExcalidrawImperativeAPI | null
   editable: boolean
   select(id: string): void
+  openStudy(id: string): void
 }
 
 // Serialize only visible fields. Never include src, files, links, customData or PDF bytes.
@@ -31,6 +34,10 @@ function capture(collab: CanvasCollab, view: CanvasView | null, page: PageRef): 
     else if (node.type === 'inlineMath' || node.type === 'blockMath') add(String(node.attrs?.latex ?? ''))
     else if (node.type === 'image') limits.add('Embedded images were not read.')
     else if (node.type === 'media') limits.add('Audio and video were not read.')
+    else if (node.type === 'blockquote' && isStudyBlock(node.attrs?.study)) {
+      add(studyBlockText(node.attrs.study) + '\n')
+      return
+    }
     else if (node.type === 'hardBreak') add('\n')
     for (const child of node.content ?? []) { visit(child); if (truncated) break }
     if (['paragraph', 'heading', 'tableRow', 'codeBlock', 'listItem'].includes(node.type ?? '')) add('\n')
@@ -57,6 +64,47 @@ function capture(collab: CanvasCollab, view: CanvasView | null, page: PageRef): 
   }
   return { page, content: content.trimEnd(), truncated, limitations: [...limits] }
 }
+
+/**
+ * Plain text of a document with the position of each character, laid out like `capture`
+ * (blocks joined by line breaks) so excerpts the model copies from a snapshot can be found.
+ * Separators map to -1. Interactive study blocks and inline atoms are opaque to keep them intact.
+ */
+function textMap(doc: PMNode) {
+  let text = ''
+  const pos: number[] = []
+  const push = (chars: string, at: number) => { for (let i = 0; i < chars.length; i++) { text += chars[i]; pos.push(at < 0 ? -1 : at + i) } }
+  doc.descendants((node, p) => {
+    if (node.type.name === 'blockquote' && isStudyBlock(node.attrs.study)) { if (text) push('\n', -1); push('￼', -1); return false }
+    if (!node.isTextblock) return true
+    if (text) push('\n', -1)
+    node.forEach((child, offset) => {
+      const at = p + 1 + offset
+      if (child.isText) push(child.text ?? '', at)
+      else push(child.type.name === 'hardBreak' ? '\n' : '￼', at)
+    })
+    return false
+  })
+  return { text, pos }
+}
+
+/** The single occurrence of `find`, as a document range. */
+function locate(doc: PMNode, find: string) {
+  const { text, pos } = textMap(doc)
+  const needle = find.replace(/\r\n?/g, '\n')
+  const at = text.indexOf(needle)
+  if (at < 0) throw new Error('That text is not on the page. Copy the excerpt exactly from the latest page contents.')
+  const again = text.indexOf(needle, at + 1)
+  if (again >= 0) throw new Error('That text appears more than once on the page. Include more surrounding words so it is unique.')
+  let first = at, last = at + needle.length - 1
+  while (first <= last && pos[first] < 0) first++
+  while (last >= first && pos[last] < 0) last--
+  if (first > last) throw new Error('Choose an excerpt that contains text.')
+  return { from: pos[first], to: pos[last] + 1 }
+}
+
+const paragraphs = (text: string) => text.replace(/\r\n?/g, '\n').split('\n')
+  .map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] }))
 
 export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
   const instance = crypto.randomUUID()
@@ -187,6 +235,39 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
         }
         return { excerpts, partial }
       }
+      case 'apply_study': {
+        const { study } = req
+        if (!isStudyProposal(study)) throw new Error('The study blocks are invalid.')
+        const source = find(req.page.id)
+        if (!view.editable || view.active !== source.id || source.kind !== req.page.kind || source.number !== req.page.number) {
+          throw new Error('The active page changed. Request a new preview.')
+        }
+        const content: JSONContent[] = [
+          { type: 'heading', attrs: { level: study.placement === 'new_page' ? 1 : 2 }, content: [{ type: 'text', text: study.title }] },
+          ...study.blocks.map((block) => ({
+            type: 'blockquote', attrs: { study: block },
+            content: studyBlockText(block).split('\n').map((text) => ({
+              type: 'paragraph', content: text ? [{ type: 'text', text }] : [],
+            })),
+          })),
+        ]
+        if (study.placement === 'active_page') {
+          const editor = view.editor
+          if (source.kind !== 'text' || !editor) throw new Error('Study blocks can be inserted into a text page.')
+          if (!editor.commands.insertContentAt(editor.state.doc.content.size, content)) throw new Error('The editor rejected the study blocks.')
+          view.openStudy(source.id)
+          return source
+        }
+        const schema = getSchema(buildExtensions({ placeholder: '', onEditMath: () => {} }))
+        let id = ''
+        collab.doc.transact(() => {
+          id = collab.addPage('text')
+          prosemirrorJSONToYXmlFragment(schema, { type: 'doc', content }, collab.text(id))
+        }, 'canvas-agent')
+        view.select(id)
+        view.openStudy(id)
+        return find(id)
+      }
       case 'apply': {
         const studyTitle = req.edit === 'create_study_page' ? req.title : undefined
         if (req.edit === 'create_study_page' && !validStudyTitle(studyTitle)) throw new Error('The study page needs a short, single-line title.')
@@ -247,6 +328,72 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
         }, 'canvas-agent')
         if (createsPage) current.select(id)
         return find(id)
+      }
+      case 'revise': {
+        const { mode, find: excerpt, text } = req
+        if (!validExcerpt(excerpt) || !validExcerpt(text) || (mode === 'replace' ? !excerpt.trim() : !text.trim())) {
+          throw new Error('The edit is empty or too long.')
+        }
+        const boardTools = req.page.kind === 'whiteboard' ? await import('@excalidraw/excalidraw') : null
+        const current = getView(), target = find(req.page.id)
+        if (!current.editable || target.kind !== req.page.kind || target.number !== req.page.number) throw new Error('The destination changed. Ask again.')
+        if (target.kind === 'text') {
+          const e = current.active === target.id ? current.editor : null
+          if (!e) throw new Error(`Open ${pageLabel(target)} to edit it.`)
+          if (mode === 'insert') {
+            // New paragraphs go after the top-level block that holds the anchor.
+            const at = excerpt.trim() ? e.state.doc.resolve(locate(e.state.doc, excerpt).to).after(1) : 0
+            if (!e.commands.insertContentAt(at, paragraphs(text))) throw new Error('The editor rejected this insertion.')
+          } else {
+            const { from, to } = locate(e.state.doc, excerpt)
+            if (text.includes('\n')) {
+              if (!e.commands.insertContentAt({ from, to }, paragraphs(text))) throw new Error('The editor rejected this change.')
+            } else {
+              const tr = e.state.tr
+              if (text) tr.insertText(text, from, to); else tr.delete(from, to)
+              e.view.dispatch(tr.scrollIntoView())
+            }
+          }
+          return capture(collab, getView(), target)
+        }
+        if (target.kind !== 'whiteboard' || !boardTools) throw new Error(`${pageLabel(target)} cannot be edited.`)
+        const board = collab.board(target.id)
+        const live = current.active === target.id ? current.board : null
+        const all = live ? [...live.getSceneElementsIncludingDeleted()] as unknown as ExcalidrawLike[] : [...board.elements.values()]
+        const texts = all.filter((el) => !el.isDeleted && el.type === 'text' && typeof el.text === 'string')
+        let anchor: ExcalidrawLike | undefined
+        if (excerpt.trim()) {
+          const needle = excerpt.replace(/\r\n?/g, '\n').trim()
+          const hits = texts.filter((el) => (el.text as string).includes(needle))
+          if (!hits.length) throw new Error('No text on the board contains that excerpt. Copy it exactly from the latest board contents.')
+          if (hits.length > 1) throw new Error('Several texts on the board contain that excerpt. Include more of the words so it is unique.')
+          anchor = hits[0]
+        }
+        const changes: ExcalidrawLike[] = []
+        const bump = (el: ExcalidrawLike, extra: Record<string, unknown>) =>
+          ({ ...structuredClone(el), ...extra, version: el.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() }) as ExcalidrawLike
+        const make = (value: string, x: number, y: number, like?: ExcalidrawLike) => boardTools.convertToExcalidrawElements([{
+          type: 'text', text: value, x, y,
+          ...(like ? { fontSize: like.fontSize, fontFamily: like.fontFamily, strokeColor: like.strokeColor, textAlign: like.textAlign, angle: like.angle } : {}),
+        } as never])[0] as unknown as ExcalidrawLike
+        if (mode === 'insert') {
+          let x = 32, y = 32
+          if (anchor) { x = Number(anchor.x) || 0; y = (Number(anchor.y) || 0) + (Number(anchor.height) || 0) + 16 }
+          else for (const el of all) if (!el.isDeleted) y = Math.max(y, Number(el.y || 0) + Number(el.height || 0) + 24)
+          changes.push(make(text.replace(/\r\n?/g, '\n'), x, y))
+        } else {
+          if (!anchor) throw new Error('Name the board text to change.')
+          if (anchor.containerId) throw new Error('Text inside a shape cannot be edited yet. Edit a standalone text instead.')
+          const next = (anchor.text as string).replace(excerpt.replace(/\r\n?/g, '\n').trim(), text.replace(/\r\n?/g, '\n'))
+          changes.push(bump(anchor, { isDeleted: true }))
+          if (next.trim()) changes.push(make(next, Number(anchor.x) || 0, Number(anchor.y) || 0, anchor))
+        }
+        if (live) {
+          const ids = new Set(changes.map((el) => el.id))
+          live.updateScene({ elements: [...all.filter((el) => !ids.has(el.id)), ...changes] as never, captureUpdate: boardTools.CaptureUpdateAction.IMMEDIATELY })
+        }
+        board.doc.transact(() => { for (const el of changes) board.elements.set(el.id, structuredClone(el)) }, 'canvas-agent')
+        return capture(collab, getView(), target)
       }
       default: throw new Error('Unknown Canvas operation.')
     }

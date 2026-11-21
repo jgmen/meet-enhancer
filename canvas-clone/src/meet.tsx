@@ -6,6 +6,7 @@
 ;(window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = new URL('./', location.href).href
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ErrorBoundary } from './canvas/ErrorBoundary'
 import * as Y from 'yjs'
 import './index.css'
 import { LessonCanvas, type CanvasPage } from './canvas'
@@ -152,4 +153,4 @@ function MeetCanvas() {
     }} />
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><MeetCanvas /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><ErrorBoundary label="Canvas"><MeetCanvas /></ErrorBoundary></StrictMode>)

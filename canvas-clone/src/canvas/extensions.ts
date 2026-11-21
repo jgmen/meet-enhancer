@@ -7,6 +7,7 @@ import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import Mathematics from '@tiptap/extension-mathematics'
 import type { Node as PMNode } from '@tiptap/pm/model'
+import { StudyBlockquote } from './StudyBlock'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -46,7 +47,7 @@ export interface ExtensionOptions {
 
 export function buildExtensions({ placeholder, onEditMath, history = true }: ExtensionOptions) {
   return [
-    StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] }, ...(history ? {} : { undoRedo: false }) }),
+    StarterKit.configure({ link: false, blockquote: false, heading: { levels: [1, 2, 3] }, ...(history ? {} : { undoRedo: false }) }),
     TextStyle,
     Color,
     FontSize,
@@ -54,6 +55,7 @@ export function buildExtensions({ placeholder, onEditMath, history = true }: Ext
     TableKit.configure({ table: { resizable: true } }),
     Image.configure({ allowBase64: true }),
     Media,
+    StudyBlockquote,
     Mathematics.configure({
       inlineOptions: { onClick: (node, pos) => onEditMath(node, pos, 'inline') },
       blockOptions: { onClick: (node, pos) => onEditMath(node, pos, 'block') },

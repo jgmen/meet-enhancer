@@ -10,6 +10,8 @@ import '@fontsource/roboto/400.css'
 import '@fontsource/roboto/500.css'
 import './canvas.css'
 import { buildExtensions } from './extensions'
+import { pageStudy, StudyMode } from './StudyMode'
+import { ErrorBoundary } from './ErrorBoundary'
 import { Toolbar } from './Toolbar'
 import { PagesSidebar } from './PagesSidebar'
 import { Popover } from './Popover'
@@ -111,6 +113,12 @@ export function LessonCanvas({
   const textPage = !whiteboard && !pdfPage
   const setActive = useCallback((id: string) => { setInnerActive(id); onActivePageChange?.(id) }, [onActivePageChange])
 
+  const [studyPage, setStudyPage] = useState<string | null>(null)
+  const studyToggle = useRef<HTMLButtonElement>(null)
+  const study = useMemo(() => pageStudy(active.content), [active.content])
+  const [dismissedStudy, setDismissedStudy] = useState<string | null>(null)
+  const studying = study.blocks.length > 0 && (studyPage === active.id || (study.legacy && dismissedStudy !== active.id))
+  useEffect(() => { setStudyPage((page) => page === active.id ? page : null) }, [active.id])
   const [collapsed, setCollapsed] = useState(false)
   const [rateVisible, setRateVisible] = useState(showRating ?? Boolean(onRate))
   const [rateOpen, setRateOpen] = useState(false)
@@ -178,12 +186,12 @@ export function LessonCanvas({
   const board = useMemo(() => whiteboard ? collab?.board(active.id) : undefined, [collab, whiteboard, active.id])
   // An editor can briefly outlive the selection that created it. Only expose it when
   // its collaboration binding is the fragment of the currently rendered page.
-  const view = useRef<() => CanvasView>(() => ({ active: active.id, editor, board: null, editable, select: setActive }))
+  const view = useRef<() => CanvasView>(() => ({ active: active.id, editor, board: null, editable, select: setActive, openStudy: setStudyPage }))
   const tools = useMemo(() => collab ? canvasTools(collab, () => view.current()) : null, [collab])
   useLayoutEffect(() => {
     const binding = editor?.extensionManager.extensions.find((e) => e.name === 'collaboration')
     view.current = () => ({
-      active: active.id, editable, select: setActive, board: whiteboard && boardApi.current?.page === active.id ? boardApi.current.api : null,
+      active: active.id, editable, select: setActive, openStudy: setStudyPage, board: whiteboard && boardApi.current?.page === active.id ? boardApi.current.api : null,
       editor: collab && textPage && editor && !editor.isDestroyed && binding?.options.fragment === collab.text(active.id) ? editor : null,
     })
     tools?.opened(active.id)
@@ -306,6 +314,7 @@ export function LessonCanvas({
 
         <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : pdfPage ? ', PDF' : ''}`}>
           {pdfPage ? (
+            <ErrorBoundary key={active.id} label="PDF viewer">
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading PDF…</div>}>
               <PdfBoard key={active.id} pageId={active.id} file={active.pdf}
                 {...(collab
@@ -315,20 +324,37 @@ export function LessonCanvas({
                 request={pdfRequest?.page === active.id ? pdfRequest : null}
                 onPageChange={(spot, byUser) => onPdfPageChange?.(active.id, spot, byUser)} />
             </Suspense>
+            </ErrorBoundary>
           ) : whiteboard ? (
+            <ErrorBoundary key={active.id} label="whiteboard">
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
               {collab
                 ? <Whiteboard key={active.id} board={board} onApi={onBoardApi} pageId={active.id} presence={presence} />
                 : <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />}
             </Suspense>
+            </ErrorBoundary>
           ) : (
             <>
+              <div className="lc-study-editor" hidden={studying}>
+              {study.blocks.length > 0 && <div className="lc-study-launch">
+                <button ref={studyToggle} className="lc-pill lc-pill--primary" type="button" onClick={() => setStudyPage(active.id)}>
+                  <Icon name="library" size={18} />
+                  {study.blocks.every((b) => b.type === 'flashcard') ? 'Study flashcards'
+                    : study.blocks.every((b) => b.type === 'exercise') ? 'Start quiz' : 'Open study mode'}
+                </button>
+              </div>}
               {editor && editable && (
                 <Toolbar editor={editor} onInsertMedia={() => fileRef.current?.click()} onInsertFormula={() => setFormula({ latex: '', kind: 'inline' })} />
               )}
               <div className="lc-editor-scroll" onClick={(e) => { if (e.target === e.currentTarget) editor?.commands.focus('end') }}>
                 <EditorContent editor={editor} />
               </div>
+              </div>
+              {studying && <StudyMode key={JSON.stringify([active.id, study.blocks])} title={study.title} blocks={study.blocks} close={() => {
+                setStudyPage(null)
+                setDismissedStudy(active.id)
+                requestAnimationFrame(() => studyToggle.current?.focus())
+              }} />}
             </>
           )}
           {(notice || importing) && (

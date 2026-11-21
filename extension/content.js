@@ -56,7 +56,7 @@
     const meeting = MeetRoom.meetingFromUrl() || 'default';
     assistantFrame.src = chrome.runtime.getURL(`canvas/assistant.html?meeting=${encodeURIComponent(meeting)}`);
   });
-  // Call recording (meet-recorder-ui.js): its own window and toolbar entry. Everything is recorded
+  // Call recording (meet-recorder-ui.js): its own window, opened from Meet's Meeting tools panel. Everything is recorded
   // and kept on this computer; the recorder loads into Meet's page on first use.
   recorder = MeetRecorderUI.start({ ui:MeetUI, meeting:() => MeetRoom.meetingFromUrl() || '' });
   // Realtime room for this meeting (room.js); inactive until a rooms server is configured.
