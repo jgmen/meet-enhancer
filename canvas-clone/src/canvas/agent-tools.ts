@@ -134,13 +134,28 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
             const board = collab.board(page.id)
             const elements = view.board?.getSceneElements() ?? [...board.elements.values()]
             const files = view.board?.getFiles() ?? Object.fromEntries(board.files.entries())
-            const url = await whiteboardPng({ elements: structuredClone(elements), files: { ...files }, viewBackgroundColor: board.meta.get('bg') })
-            if (url) {
-              const img = new Image()
-              img.src = url
-              await img.decode()
-              pictures.push(encodePicture(img, img.naturalWidth, img.naturalHeight))
-              snapshot.limitations = []
+            const scene = { elements: structuredClone(elements), files: { ...files } }
+            if (scene.elements.length) {
+              // Copy the visible drawing layer before awaiting export. Excalidraw can unmount
+              // or display a different page while export runs. Skip the interactive overlays.
+              const layer = view.board && document.querySelector<HTMLCanvasElement>('.lc-card .lc-whiteboard__board canvas.excalidraw__canvas.static')
+              let viewport: string | undefined
+              if (layer?.width && layer.height) {
+                try { viewport = encodePicture(layer, layer.width, layer.height) } catch { /* use the scene export */ }
+              }
+              try {
+                const url = await whiteboardPng(scene)
+                if (!url) throw new Error('The board export was empty.')
+                const image = new Image()
+                image.src = url
+                await image.decode()
+                pictures.push(encodePicture(image, image.naturalWidth, image.naturalHeight))
+                snapshot.limitations = []
+              } catch (error) {
+                if (!viewport) throw error
+                pictures.push(viewport)
+                snapshot.limitations = ['The image shows the visible area of the board.']
+              }
             }
           } else {
             const images = (view.editor?.view.dom ?? document.querySelector('.lc-card .ProseMirror'))?.querySelectorAll<HTMLImageElement>('img[src]:not(.ProseMirror-separator)') ?? []

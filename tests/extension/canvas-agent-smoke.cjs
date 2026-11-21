@@ -204,6 +204,48 @@ async function main() {
   assert.match(boardHistory.versions.at(-1).content, /Board exercise/);
   assert.ok(!JSON.stringify(requests.at(-1)).includes(pageTwo));
   console.log('PASS whiteboard history preserves the opening snapshot');
+  // Freehand annotations carry no readable text. Check there are pixels even if
+  // Excalidraw cannot export the full scene.
+  await c.frame.getByRole('button', { name: 'Draw (P)', exact: true }).dispatchEvent('click');
+  const drawing = await c.frame.locator('.excalidraw canvas.interactive').boundingBox();
+  await a.page.mouse.move(drawing.x + 110, drawing.y + 110);
+  await a.page.mouse.down();
+  await a.page.mouse.move(drawing.x + 145, drawing.y + 165, { steps: 8 });
+  await a.page.mouse.move(drawing.x + 220, drawing.y + 85, { steps: 8 });
+  await a.page.mouse.up();
+  await c.get().waitForFunction(() => window.__excalidrawAPI.getSceneElements().some((e) => e.type === 'freedraw'));
+  await submit('O que significa essa anotação à mão?', text('The annotation is a check mark.')); await done();
+  assert.match(snap().content, /freedraw/);
+  assert.equal(pictures().length, 1);
+  assert.equal(pictures()[0].detail, 'high');
+  await chat.locator('.as-source').filter({ hasText: 'whiteboard image included' }).last().waitFor();
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
+
+  await c.get().evaluate(() => {
+    window.__originalToBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = () => { throw new Error('Fixture export failure'); };
+  });
+  try {
+    await submit('Pode ver o traço?', text('I see the drawing in the visible area.')); await done();
+    assert.deepEqual(snap().limitations, ['The image shows the visible area of the board.']);
+    assert.equal(pictures().length, 1);
+    const darkPixels = await c.get().evaluate(async (url) => {
+      const image = new Image(); image.src = url; await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let dark = 0;
+      for (let i = 0; i < rgba.length; i += 4) if (rgba[i] < 160 && rgba[i + 1] < 160 && rgba[i + 2] < 160) dark++;
+      return dark;
+    }, pictures()[0].image_url);
+    assert.ok(darkPixels > 50, 'Expected visible strokes, got ' + darkPixels + ' dark pixels');
+  } finally {
+    await c.get().evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.__originalToBlob; });
+  }
+  console.log('PASS high-detail handwriting capture and viewport fallback when scene export fails');
+
 
   // Explicit inactive destination. Reject guesses, choose the page locally, then preview.
   await submit('Adicione uma frase nas anotações', call('append_text', { target: 'notes', text: 'Chosen destination' }));

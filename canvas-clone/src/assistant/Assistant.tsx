@@ -181,7 +181,8 @@ export function Assistant({ meeting }: { meeting: string }) {
       try { capture = await canvasRequest({ op: 'capture' }) } catch { /* chat also works before the Canvas is opened */ }
       if (capture) {
         const { page, truncated, limitations } = capture.snapshot
-        trace(`${pageLabel(page)}${truncated ? ' · truncated' : ''} ${limitations.join(' ')}`.trim())
+        const pictureStatus = page.kind === 'whiteboard' && capture.pictures.length ? ' · whiteboard image included' : ''
+        trace(`${pageLabel(page)}${pictureStatus}${truncated ? ' · truncated' : ''} ${limitations.join(' ')}`.trim())
       }
       const { runAgent } = await import('./agent')
       const result = await runAgent({
