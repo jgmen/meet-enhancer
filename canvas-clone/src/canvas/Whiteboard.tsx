@@ -43,11 +43,12 @@ function CanvasMenu({ api }: { api: ExcalidrawImperativeAPI | null }) {
   )
 }
 
-export default function Whiteboard({ scene, onChange, board, pageId, presence }: {
+export default function Whiteboard({ scene, onChange, board, pageId, presence, onApi }: {
   scene?: WhiteboardScene | null; onChange?: (scene: WhiteboardScene) => void
+  onApi?: (api: ExcalidrawImperativeAPI | null) => void
   board?: BoardDoc; pageId?: string; presence?: Presence
 }) {
-  return board ? <SharedWhiteboard board={board} pageId={pageId ?? ''} presence={presence} /> : <LocalWhiteboard scene={scene} onChange={onChange ?? (() => {})} />
+  return board ? <SharedWhiteboard board={board} pageId={pageId ?? ''} presence={presence} onApi={onApi} /> : <LocalWhiteboard scene={scene} onChange={onChange ?? (() => {})} />
 }
 
 function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; onChange: (scene: WhiteboardScene) => void }) {
@@ -93,12 +94,14 @@ function LocalWhiteboard({ scene, onChange }: { scene?: WhiteboardScene | null; 
 // Excalidraw's own rule: the higher version wins; on a tie, the lower versionNonce.
 const beats = (a: ExcalidrawLike, b: ExcalidrawLike) => a.version > b.version || (a.version === b.version && a.versionNonce < b.versionNonce)
 
-function SharedWhiteboard({ board, pageId, presence }: { board: BoardDoc; pageId: string; presence?: Presence }) {
+function SharedWhiteboard({ board, pageId, presence, onApi }: { board: BoardDoc; pageId: string; presence?: Presence; onApi?: (api: ExcalidrawImperativeAPI | null) => void }) {
   const api = useRef<ExcalidrawImperativeAPI | null>(null)
   const [collaborating, setCollaborating] = useState(false)
   const [toolbarApi, setToolbarApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const theme = useTheme()
   const tools = useWhiteboardToolState()
+
+  useEffect(() => { onApi?.(toolbarApi); return () => onApi?.(null) }, [toolbarApi, onApi])
 
   // Live cursors of the people on this same board, drawn by Excalidraw itself (collaborators).
   const showPeers = useRef<() => void>(() => {})

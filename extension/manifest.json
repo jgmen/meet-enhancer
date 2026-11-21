@@ -58,6 +58,7 @@
         "share-annotate.js",
         "meet-health.js",
         "meet-panels.js",
+        "canvas-agent-bridge.js",
         "content.js"
       ],
       "run_at": "document_idle"

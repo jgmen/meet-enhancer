@@ -5,7 +5,7 @@ export const PRIVACY_HTML = `<!doctype html>
 <style>body{max-width:720px;margin:40px auto;padding:0 16px;font:16px/1.6 Roboto,Arial,sans-serif;color:#1f1f1f}h1{font-weight:400}h2{font-size:18px;margin-top:28px}</style>
 </head><body>
 <h1>Meet Enhancer privacy policy</h1>
-<p>Last updated: November 9, 2026</p>
+<p>Last updated: November 20, 2026</p>
 <p>Meet Enhancer is a Chrome extension that adds a shared Canvas (text pages and a whiteboard) and an optional private ChatGPT assistant to Google Meet calls. This page explains what data it uses and why.</p>
 
 <h2>Shared Canvas</h2>
@@ -19,6 +19,8 @@ export const PRIVACY_HTML = `<!doctype html>
 
 <h2>ChatGPT assistant</h2>
 <p>The assistant is optional. If you choose "Continue with ChatGPT", you sign in on OpenAI's own website, and the questions you type are sent directly from your browser to OpenAI to get answers, under OpenAI's terms and privacy policy. Your ChatGPT sign-in is stored encrypted on your computer only. Conversations are not shared with the meeting and are not sent to the rooms server.</p>
+
+<p>When you send a message with the Canvas open, the extension includes a bounded snapshot of the selected page with your question. You can attach a page yourself, or authorize the assistant to read another page or send matching search excerpts. Canvas edits that you confirm are saved and shared with connected participants like other edits.</p>
 
 <h2>Settings</h2>
 <p>Your settings are stored in Chrome on your computer.</p>

@@ -10,7 +10,7 @@
 export type Attachment =
   | { kind: 'image' | 'file'; name: string; dataUrl: string }
   | { kind: 'text'; name: string; text: string }
-export interface ChatTurn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[] }
+export interface ChatTurn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[]; canvasScope?: string | null; privateContext?: boolean; sources?: string[] }
 export interface Model { slug: string; name: string }
 export type AuthStatus = { signedIn: boolean; profile: { name: string; email: string } | null; error: string | null; pending: boolean }
 
@@ -64,7 +64,7 @@ export async function listModels(): Promise<Model[]> {
 }
 
 // Responses API input: files go as content parts of the question they came with.
-function toInput(turn: ChatTurn) {
+export function toInput(turn: ChatTurn) {
   if (turn.role === 'assistant' || !turn.attachments?.length) return { role: turn.role, content: turn.content }
   return {
     role: turn.role,
@@ -79,36 +79,50 @@ function toInput(turn: ChatTurn) {
   }
 }
 
-/** Streams the answer; resolves 'truncated' when the response ended incomplete. */
-export async function streamAnswer(model: string, turns: ChatTurn[], onText: (text: string) => void, signal: AbortSignal): Promise<'done' | 'truncated'> {
-  const res = await fetch(`${API}/responses`, {
-    method: 'POST',
-    signal,
-    headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, instructions: INSTRUCTIONS, input: turns.map(toInput), stream: true, store: false }),
-  }).catch((error) => { if (signal.aborted) throw error; throw new ChatError('retry', 'Could not reach ChatGPT. Check your connection.') })
-  if (!res.ok || !res.body) throw await failure(res)
+export interface ResponseItem { type: string; name?: string; namespace?: string; arguments?: string; call_id?: string; [key: string]: unknown }
+export class ToolsUnsupported extends Error {}
 
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += value
-    let cut: number
-    while ((cut = buffer.indexOf('\n\n')) >= 0) {
-      const block = buffer.slice(0, cut)
-      buffer = buffer.slice(cut + 2)
-      const data = block.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n')
-      if (!data || data === '[DONE]') continue
-      let event: { type?: string; delta?: string; response?: { error?: { code?: string; message?: string } } }
-      try { event = JSON.parse(data) } catch { continue }
-      if (event.type === 'response.output_text.delta' && event.delta) onText(event.delta)
-      else if (event.type === 'response.completed') return 'done'
-      else if (event.type === 'response.incomplete') return 'truncated'
-      else if (event.type === 'response.failed') throw fromCode(event.response?.error?.code, event.response?.error?.message)
-    }
+/** The completed output is authoritative. Partial function arguments never become actions. */
+export async function streamResponse(model: string, input: unknown[], instructions: string, onText: (text: string) => void,
+  signal: AbortSignal, tools?: unknown[]) {
+  const res = await fetch(`${API}/responses`, {
+    method: 'POST', signal,
+    headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, instructions: INSTRUCTIONS + ' ' + instructions, input, stream: true, store: false,
+      ...(tools ? { tools, include: ['reasoning.encrypted_content'] } : {}) }),
+  }).catch((error) => { if (signal.aborted) throw error; throw new ChatError('retry', 'Could not reach ChatGPT. Check your connection.') })
+  if (tools && (res.status === 400 || res.status === 422)) {
+    const body = await res.clone().json().catch(() => ({}))
+    if (/tool|namespace/i.test([body.error?.param, body.error?.message, body.detail].join(' '))) throw new ToolsUnsupported()
   }
+  if (!res.ok || !res.body) throw await failure(res)
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = '', text = ''
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += value
+      let boundary: RegExpExecArray | null
+      while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
+        const block = buffer.slice(0, boundary.index)
+        buffer = buffer.slice(boundary.index + boundary[0].length)
+        const data = block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n')
+        if (!data || data === '[DONE]') continue
+        const event = JSON.parse(data)
+        if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') {
+          text += event.delta
+          onText(event.delta)
+        } else if (event.type === 'response.completed' || event.type === 'response.incomplete') {
+          const output: ResponseItem[] = Array.isArray(event.response?.output) ? event.response.output : []
+          return { text, output, incomplete: event.type === 'response.incomplete' }
+        } else if (event.type === 'response.failed' || event.type === 'error') {
+          const error = event.response?.error ?? event.error ?? event
+          throw fromCode(error.code, error.message)
+        }
+      }
+    }
+  } finally { await reader.cancel().catch(() => {}) }
   throw new ChatError('retry', 'The answer was interrupted. Try again.')
 }
 

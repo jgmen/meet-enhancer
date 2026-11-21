@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
@@ -16,6 +16,9 @@ import { Popover } from './Popover'
 import { FormulaDialog, RateDialog } from './Dialogs'
 import { DEFAULT_PLACEHOLDER } from './constants'
 import { MAX_DOC_BYTES, MAX_PDF_BYTES, bytesToBase64, useCollabPages, type CanvasCollab } from './collab'
+import { canvasTools, type CanvasView } from './agent-tools'
+import { serveCanvas } from './agent-protocol'
+import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { startPageDrag } from './page-drag'
 import type { Presence } from '../sync/presence'
 import type { CanvasPage, CanvasPageKind, CanvasPerson, PdfState, WhiteboardScene } from './types'
@@ -167,6 +170,25 @@ export function LessonCanvas({
     if (caretUser && editor && !editor.isDestroyed && editor.extensionManager.extensions.some((e) => e.name === 'collaborationCaret')) editor.commands.updateUser(caretUser)
   }, [editor, caretUser?.name, caretUser?.color])
 
+  const boardApi = useRef<ExcalidrawImperativeAPI | null>(null)
+  const onBoardApi = useCallback((api: ExcalidrawImperativeAPI | null) => { boardApi.current = api }, [])
+  const board = useMemo(() => whiteboard ? collab?.board(active.id) : undefined, [collab, whiteboard, active.id])
+  // An editor can briefly outlive the selection that created it. Only expose it when
+  // its collaboration binding is the fragment of the currently rendered page.
+  const view = useRef<() => CanvasView>(() => ({ active: active.id, editor, board: boardApi.current, editable, select: setActive }))
+  useLayoutEffect(() => {
+    const binding = editor?.extensionManager.extensions.find((e) => e.name === 'collaboration')
+    view.current = () => ({
+      active: active.id, editable, select: setActive, board: whiteboard ? boardApi.current : null,
+      editor: collab && textPage && editor && !editor.isDestroyed && binding?.options.fragment === collab.text(active.id) ? editor : null,
+    })
+  })
+  useEffect(() => {
+    if (!collab) return
+    const tools = canvasTools(collab, () => view.current())
+    return serveCanvas(tools.instance, tools.handle)
+  }, [collab])
+
   // ----- actions -----
   const addPage = (kind: CanvasPageKind = 'text') => {
     // A PDF page starts from a file: pick it first (importPdf creates the page).
@@ -290,7 +312,7 @@ export function LessonCanvas({
           ) : whiteboard ? (
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
               {collab
-                ? <Whiteboard key={active.id} board={collab.board(active.id)} pageId={active.id} presence={presence} />
+                ? <Whiteboard key={active.id} board={board} onApi={onBoardApi} pageId={active.id} presence={presence} />
                 : <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />}
             </Suspense>
           ) : (

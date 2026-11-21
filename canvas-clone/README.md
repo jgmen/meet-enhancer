@@ -66,3 +66,13 @@ Limites: a sincronização só acontece com o Canvas aberto (ele carrega na prim
 
 [src/assistant/](src/assistant/) é o chat privado do botão de IA, no visual do Canvas. Ele usa o ChatGPT com o plano da pessoa (**Continue with ChatGPT**): o service worker da extensão faz o login e guarda os tokens ([extension/chatgpt-auth.js](../extension/chatgpt-auth.js)), e [chatgpt.ts](src/assistant/chatgpt.ts) pede um access token a ele e chama a Responses API direto, com `store: false` e `stream: true`. [Markdown.tsx](src/assistant/Markdown.tsx) mostra as respostas como elementos React, sem HTML do modelo. A extensão o carrega em `canvas/assistant.html?meeting=<código>`; a conversa fica salva por reunião.
 
+
+### Agente do Canvas
+
+Com o Canvas aberto, envie uma mensagem pelo **Assistant**. Cada pedido inclui uma captura da página selecionada nessa aba do Meet, com ID, número e tipo. O chat mostra a origem, o truncamento e os limites de leitura. O texto inclui fórmulas e quebras de parágrafo. O quadro inclui textos, formas e posições. Para enviar os pixels de um quadro ou o arquivo de um PDF, arraste a página para a conversa.
+
+O agente usa a entrada de navegador do LangGraph.js, carregada na primeira mensagem. O grafo chama a Responses API com as ferramentas no namespace `canvas`. Se o modelo rejeitar o parâmetro de ferramentas, o grafo pode receber pedidos em JSON pelo mesmo stream de texto. Os dois formatos passam pela mesma validação. Ler outra página ou buscar trechos exige autorização no chat. A captura automática comporta até 12.000 caracteres e 300 elementos do quadro. A busca devolve até seis trechos correspondentes. O histórico enviado ao modelo fica restrito ao escopo da página.
+
+Antes de editar, o chat mostra o texto literal e a página de destino. **Confirm edit** aplica a inserção em TipTap/Yjs ou cria um elemento do Excalidraw. Uma página nova e seu conteúdo entram na mesma transação Yjs. O salvamento por reunião e a sincronização usam o mesmo fluxo das edições manuais.
+
+O teste de integração roda com `node tests/extension/canvas-agent-smoke.cjs` na raiz, com `playwright-core` disponível (ou `REA_PLAYWRIGHT_MODULE` apontando para o pacote), Chromium e as dependências de `server/` instaladas. Ele usa dois perfis temporários, o Worker de salas local e respostas OAuth/SSE controladas.

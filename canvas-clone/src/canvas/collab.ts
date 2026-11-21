@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import * as Y from 'yjs'
 import { getSchema, type AnyExtension } from '@tiptap/core'
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
+import type { PageRef } from './agent-protocol'
 import type { JSONContent } from '@tiptap/react'
 import type { CanvasPage, CanvasPageKind, PdfFile, PdfState, WhiteboardScene } from './types'
 
@@ -97,6 +98,15 @@ export class CanvasCollab {
     return [...this.pagesMap.entries()].sort(([a, x], [b, y]) => x.order - y.order || (a < b ? -1 : 1))
   }
 
+  /** Page selectors for the assistant; never materializes an inactive page's content. */
+  pageRefs(): PageRef[] {
+    const entries = this.orderedIds()
+    if (!entries.length) return [{ id: this.virtualId, kind: 'text', number: 1 }]
+    return entries.map(([id, { kind }], index) => ({
+      id, kind, number: index + 1, ...(kind === 'pdf' ? { name: String(this.pdfMap(id).get('name') || 'PDF').slice(0, 200) } : {}),
+    }))
+  }
+
   /** Pages for the UI; text content (for thumbnails) is converted only for pages that changed. */
   pages(): CanvasPage[] {
     const entries = this.orderedIds()
@@ -108,7 +118,7 @@ export class CanvasCollab {
         : { id, kind: 'text', content: this.textJSON(id) }))
   }
 
-  private textJSON(id: string): JSONContent | null {
+  textJSON(id: string): JSONContent | null {
     if (!this.watched.has(id)) {
       this.watched.add(id); this.dirty.add(id)
       this.text(id).observeDeep(() => this.dirty.add(id))

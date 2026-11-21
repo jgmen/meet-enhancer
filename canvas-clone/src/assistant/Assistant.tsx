@@ -6,8 +6,11 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent, type Keybo
 import { Icon } from '../canvas/icons'
 import { Popover } from '../canvas/Popover'
 import { Markdown } from './Markdown'
-import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, streamAnswer, type Attachment, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
+import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, type Attachment, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
 import { PAGE_DRAG_TYPE, PAGE_REQUEST, type PageDragInfo, type PagePayload } from '../canvas/page-drag-protocol'
+
+import { canvasRequest, pageLabel, type CanvasResults } from '../canvas/agent-protocol'
+import type { Decision } from './agent'
 
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
 type Tabs = { create(props: { url: string }): Promise<unknown> }
@@ -62,6 +65,8 @@ export function Assistant({ meeting }: { meeting: string }) {
   const [dropError, setDropError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const dragDepth = useRef(0)
+  const [review, setReview] = useState<(Decision & { choose(value: string | null): void }) | null>(null)
+  const [activity, setActivity] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ChatError | null>(null)
   const [menu, setMenu] = useState(false)
@@ -91,7 +96,7 @@ export function Assistant({ meeting }: { meeting: string }) {
       setModel((current) => (current && list.some((m) => m.slug === current) ? current : list[0]?.slug ?? null))
     }).catch((e) => setError(e instanceof ChatError ? e : new ChatError('other', String(e))))
   }, [auth?.signedIn])
-  useEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight }, [turns, busy, error])
+  useEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight }, [turns, busy, error, review, activity])
   useEffect(() => () => abort.current?.abort(), [])
   useEffect(() => {
     const input = inputRef.current
@@ -116,7 +121,7 @@ export function Assistant({ meeting }: { meeting: string }) {
             <span className="as-guide-icon"><Icon name="notes" size={20} /></span>
             <div>
               <h3>Start with a Canvas page</h3>
-              <p>After signing in, drag a page here or paste your notes.</p>
+              <p>Open the Canvas and ask about the selected page. Review and confirm edits here.</p>
             </div>
           </section>
           <div className="as-signin-section">
@@ -139,26 +144,53 @@ export function Assistant({ meeting }: { meeting: string }) {
   const current = models.find((m) => m.slug === model)
 
   async function run(base: ChatTurn[]) {
-    if (!model) return
-    setBusy(true); setError(null); stick.current = true
+    if (!model || abort.current) return
+    setBusy(true); setError(null); setActivity([]); stick.current = true
     const controller = new AbortController(); abort.current = controller
-    let answer = ''
+    const signal = controller.signal
+    let answer = '', capture: CanvasResults['capture'] | null = null
+    let privateContext = !!base.at(-1)?.attachments?.length
+    const traces: string[] = []
+    const trace = (note: string) => { traces.push(note); setActivity([...traces]) }
+    const decide = (decision: Decision) => new Promise<string | null>((resolve) => {
+      signal.throwIfAborted()
+      const stop = () => choose(null)
+      const choose = (value: string | null) => {
+        signal.removeEventListener('abort', stop); setReview(null); resolve(value)
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      setReview({ ...decision, choose })
+    })
+    const finish = () => {
+      const canvasScope = capture?.snapshot.page.id ?? null
+      const question = { ...base[base.length - 1], canvasScope, privateContext }
+      const final: ChatTurn[] = [...base.slice(0, -1), question]
+      if (answer) final.push({ role: 'assistant', content: answer, canvasScope, privateContext, sources: traces })
+      setTurns(final); store.set(chatKey, final.slice(-60))
+    }
     setTurns([...base, { role: 'assistant', content: '' }])
     try {
-      const end = await streamAnswer(model, base, (text) => { answer += text; setTurns([...base, { role: 'assistant', content: answer }]) }, controller.signal)
-      if (end === 'truncated') answer += '\n\n*(The answer was cut off.)*'
-      const final = answer ? [...base, { role: 'assistant' as const, content: answer }] : base
-      setTurns(final); store.set(chatKey, final.slice(-60))
+      try { capture = await canvasRequest({ op: 'capture' }) } catch { /* chat also works before the Canvas is opened */ }
+      if (capture) {
+        const { page, truncated, limitations } = capture.snapshot
+        trace(`${pageLabel(page)}${truncated ? ' · truncated' : ''} ${limitations.join(' ')}`.trim())
+      }
+      const { runAgent } = await import('./agent')
+      const result = await runAgent({
+        model, turns: base, capture, signal, decide, trace: (note) => { privateContext = true; trace(note) },
+        display: (delta) => { answer += delta; setTurns([...base, { role: 'assistant', content: answer }]) },
+      })
+      answer = result.answer; privateContext ||= result.expanded
+      finish()
     } catch (e) {
-      const final = answer ? [...base, { role: 'assistant' as const, content: answer }] : base
-      setTurns(final); store.set(chatKey, final.slice(-60))
+      finish()
       if (!controller.signal.aborted) {
         const err = e instanceof ChatError ? e : new ChatError('other', String(e))
         setError(err)
         if (err.kind === 'signin') void refresh()
       }
     } finally {
-      setBusy(false); abort.current = null; inputRef.current?.focus()
+      setBusy(false); setReview(null); setActivity([]); abort.current = null; inputRef.current?.focus()
     }
   }
 
@@ -167,11 +199,8 @@ export function Assistant({ meeting }: { meeting: string }) {
     if ((!content && !attachments.length) || busy || !model || loadingPages) return
     changeDraft(''); setAttachments([]); setDropError(null)
     const files = attachments.length ? attachments : undefined
-    // An unanswered question (after an error) is merged so roles keep alternating.
-    const last = turns[turns.length - 1]
-    void run(last?.role === 'user'
-      ? [...turns.slice(0, -1), { role: 'user', content: [last.content, content].filter(Boolean).join('\n\n'), attachments: [...(last.attachments ?? []), ...(files ?? [])] }]
-      : [...turns, { role: 'user', content, attachments: files }])
+    void run([...turns, { role: 'user', content, attachments: files }])
+
   }
 
   // Canvas pages dropped anywhere on the assistant: text goes into the message, a whiteboard
@@ -225,7 +254,7 @@ export function Assistant({ meeting }: { meeting: string }) {
       {!turns.length && !busy && (
         <div className="as-card as-info">
           <p className="as-info__title"><Sparkle />Only you see this conversation</p>
-          <p>Drag a Canvas page here, paste your notes or ask a question. The assistant doesn’t listen to the meeting.</p>
+          <p>Each message includes the open Canvas page. Drag a page to attach it, or ask for an edit and review the preview.</p>
         </div>
       )}
 
@@ -236,7 +265,16 @@ export function Assistant({ meeting }: { meeting: string }) {
               {!!turn.attachments?.length && <span className="as-attachments">{turn.attachments.map((a, j) => <AttachmentChip key={j} item={a} />)}</span>}
               {turn.content}
             </div>
-          : <div key={i} className="as-msg as-msg--assistant">{turn.content ? <Markdown text={turn.content} /> : <span className="as-typing" aria-label="Thinking"><i /><i /><i /></span>}</div>)}
+          : <div key={i} className="as-msg as-msg--assistant">{turn.sources?.map((note, j) => <small className="as-source" key={j}>{note}</small>)}{turn.content ? <Markdown text={turn.content} /> : <span className="as-typing" aria-label="Thinking"><i /><i /><i /></span>}</div>)}
+        {activity.map((note, i) => <small key={i} className="as-source">{note}</small>)}
+        {review && <section className="as-card as-review" aria-label="Canvas review">
+          <strong>{review.title}</strong>
+          {review.preview && <pre>{review.preview}</pre>}
+          <div className="as-actions">
+            {review.options.map((o) => <button type="button" key={o.value} className="lc-btn lc-btn--primary" onClick={() => review.choose(o.value)}>{o.label}</button>)}
+            <button type="button" className="lc-btn" onClick={() => review.choose(null)}>Cancel</button>
+          </div>
+        </section>}
         {error && (
           <div className="as-error" role="alert">
             <p>{error.message}</p>
