@@ -170,24 +170,30 @@ export function LessonCanvas({
     if (caretUser && editor && !editor.isDestroyed && editor.extensionManager.extensions.some((e) => e.name === 'collaborationCaret')) editor.commands.updateUser(caretUser)
   }, [editor, caretUser?.name, caretUser?.color])
 
-  const boardApi = useRef<ExcalidrawImperativeAPI | null>(null)
-  const onBoardApi = useCallback((api: ExcalidrawImperativeAPI | null) => { boardApi.current = api }, [])
+  const boardApi = useRef<{ page: string; api: ExcalidrawImperativeAPI } | null>(null)
+  const onBoardApi = useCallback((api: ExcalidrawImperativeAPI | null) => {
+    if (api) boardApi.current = { page: active.id, api }
+    else if (boardApi.current?.page === active.id) boardApi.current = null
+  }, [active.id])
   const board = useMemo(() => whiteboard ? collab?.board(active.id) : undefined, [collab, whiteboard, active.id])
   // An editor can briefly outlive the selection that created it. Only expose it when
   // its collaboration binding is the fragment of the currently rendered page.
-  const view = useRef<() => CanvasView>(() => ({ active: active.id, editor, board: boardApi.current, editable, select: setActive }))
+  const view = useRef<() => CanvasView>(() => ({ active: active.id, editor, board: null, editable, select: setActive }))
+  const tools = useMemo(() => collab ? canvasTools(collab, () => view.current()) : null, [collab])
   useLayoutEffect(() => {
     const binding = editor?.extensionManager.extensions.find((e) => e.name === 'collaboration')
     view.current = () => ({
-      active: active.id, editable, select: setActive, board: whiteboard ? boardApi.current : null,
+      active: active.id, editable, select: setActive, board: whiteboard && boardApi.current?.page === active.id ? boardApi.current.api : null,
       editor: collab && textPage && editor && !editor.isDestroyed && binding?.options.fragment === collab.text(active.id) ? editor : null,
     })
+    tools?.opened(active.id)
   })
   useEffect(() => {
-    if (!collab) return
-    const tools = canvasTools(collab, () => view.current())
-    return serveCanvas(tools.instance, tools.handle)
-  }, [collab])
+    if (!collab || !tools) return
+    const stop = serveCanvas(tools.instance, tools.handle)
+    collab.doc.on('update', tools.changed)
+    return () => { stop(); collab.doc.off('update', tools.changed); tools.stop() }
+  }, [collab, tools])
 
   // ----- actions -----
   const addPage = (kind: CanvasPageKind = 'text') => {

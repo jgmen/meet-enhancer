@@ -76,3 +76,7 @@ O agente usa a entrada de navegador do LangGraph.js, carregada na primeira mensa
 Antes de editar, o chat mostra o texto literal e a página de destino. **Confirm edit** aplica a inserção em TipTap/Yjs ou cria um elemento do Excalidraw. Uma página nova e seu conteúdo entram na mesma transação Yjs. O salvamento por reunião e a sincronização usam o mesmo fluxo das edições manuais.
 
 O teste de integração roda com `node tests/extension/canvas-agent-smoke.cjs` na raiz, com `playwright-core` disponível (ou `REA_PLAYWRIGHT_MODULE` apontando para o pacote), Chromium e as dependências de `server/` instaladas. Ele usa dois perfis temporários, o Worker de salas local e respostas OAuth/SSE controladas.
+
+Pergunte “O que mudou desde que abri esta página?” para comparar o conteúdo ao abrir a página ativa com até quatro versões mais recentes. O histórico de texto e quadro fica em memória, reinicia ao trocar de página e só segue para o modelo quando o agente chama a ferramenta de histórico. A comparação cobre texto, fórmulas e tipos, posições e rótulos dos elementos do quadro. Ela não inclui formatação, pixels, autores nem alterações no PDF.
+
+No menu **Study material**, escolha **Study summary**, **Practice questions** ou **Study guide**. O assistente prepara o material com base na página ativa e apresenta o título e o conteúdo para revisão. Ao confirmar, ele cria uma página de texto compartilhada com o material. Você também pode pedir isso pelo chat.

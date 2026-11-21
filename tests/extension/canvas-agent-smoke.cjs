@@ -156,6 +156,14 @@ async function main() {
   assert.equal(await c.frame.locator('.ProseMirror strong').count(), 0);
   console.log('PASS preview, cancel, confirmed literal TipTap insertion and peer sync');
 
+  await submit('O que mudou desde que abri a página?', call('read_page_history', {}), text('The explanation was added.'));
+  await done();
+  const textHistory = JSON.parse(requests.at(-1).input.at(-1).output);
+  assert.ok(!textHistory.versions[0].content.includes(body));
+  assert.match(textHistory.versions.at(-1).content, /literal & shared/);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
+  console.log('PASS text change history begins on opening and stays scoped to the active page');
+
   await submit('Leia a página 1', call('read_page', { target: 'page 1' }), text('Read the orbit note.'));
   await chat.getByRole('button', { name: 'Allow read' }).waitFor();
   assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
@@ -188,6 +196,14 @@ async function main() {
   assert.ok(!JSON.stringify(requests.at(-1)).includes(pageTwo));
   assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
   console.log('PASS new text page and Excalidraw element visible on both participants; no previous-page context');
+
+  await submit('O que mudou no quadro?', call('read_page_history', {}), text('The exercise was added.'));
+  await done();
+  const boardHistory = JSON.parse(requests.at(-1).input.at(-1).output);
+  assert.equal(boardHistory.versions[0].content, '');
+  assert.match(boardHistory.versions.at(-1).content, /Board exercise/);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(pageTwo));
+  console.log('PASS whiteboard history preserves the opening snapshot');
 
   // Explicit inactive destination. Reject guesses, choose the page locally, then preview.
   await submit('Adicione uma frase nas anotações', call('append_text', { target: 'notes', text: 'Chosen destination' }));
@@ -232,6 +248,34 @@ async function main() {
   assert.equal(snap().pdfPage, 2); assert.equal(pictures().length, 1);
   assert.notEqual(pictures()[0].image_url, firstImage);
   assert.ok(!JSON.stringify(requests.at(-1)).includes('FIRST_PDF_PAGE_SENTINEL'));
+  await select(c, 2); await visible(c, 'QQQQ');
+  await submit('O que mudou desde que voltei a esta página?', call('read_page_history', {}), text('No changed versions in this visit.'));
+  await done();
+  const reopenedHistory = JSON.parse(requests.at(-1).input.at(-1).output);
+  assert.equal(reopenedHistory.versions.length, 1);
+  assert.equal(reopenedHistory.versions[0].truncated, true);
+
+  const studyTitle = 'Practice with the active page';
+  const studyBody = '1. What is 7 + 3?\n\nAnswer key\n1. 10';
+  const chooseStudy = async () => {
+    replies.push(call('create_study_page', { title: studyTitle, text: studyBody }));
+    await chat.getByRole('button', { name: 'Study material' }).click();
+    await chat.getByRole('menuitem', { name: 'Practice questions' }).click();
+    assert.equal(await chat.locator('.as-review pre').textContent(), studyTitle + '\n\n' + studyBody);
+    assert.match(requests.at(-1).input.at(-1).content, /separate answer key/);
+    assert.equal(await c.frame.locator('.lc-thumb').count(), 5);
+  };
+  await chooseStudy();
+  await chat.getByRole('button', { name: 'Cancel', exact: true }).click(); await done();
+  await chooseStudy();
+  await confirm(); await done();
+  await c.frame.getByRole('heading', { name: studyTitle }).waitFor();
+  await peerCanvas.frame.locator('.lc-thumb').nth(5).waitFor({ state: 'attached' });
+  await select(peerCanvas, 6);
+  await peerCanvas.frame.getByRole('heading', { name: studyTitle }).waitFor();
+  await visible(peerCanvas, 'Answer key');
+  console.log('PASS study menu, exact preview, cancel and formatted heading on both participants');
+
   // Open the persisted state again on the second participant.
   await peerCanvas.get().waitForFunction(async (key) => (await chrome.storage.local.get(key))[key]?.some((p) => p.scene?.elements?.some((e) => e.text?.startsWith('Board exercise'))), 'canvas:' + meeting);
   await b.page.reload();

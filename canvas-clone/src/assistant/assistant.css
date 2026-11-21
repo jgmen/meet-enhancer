@@ -115,3 +115,4 @@
 .as-review { margin-block: 8px; padding: 12px; }
 .as-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 36vh; overflow: auto; font: inherit; user-select: text; }
 .as-review .as-actions { flex-wrap: wrap; margin-top: 10px; }
+.as-study { flex: none; align-self: flex-start; }

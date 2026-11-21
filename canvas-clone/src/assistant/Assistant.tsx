@@ -26,6 +26,12 @@ const openTab = (url: string) => { if (chromeApi?.tabs) void chromeApi.tabs.crea
 const Sparkle = () => (
   <svg className="as-info__icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3c.9 5.3 2.5 6.9 7.8 7.8-5.3.9-6.9 2.5-7.8 7.8-.9-5.3-2.5-6.9-7.8-7.8C7.5 9.9 9.1 8.3 10 3zm8.5-1.5c.4 2.1 1 2.7 3.1 3.1-2.1.4-2.7 1-3.1 3.1-.4-2.1-1-2.7-3.1-3.1 2.1-.4 2.7-1 3.1-3.1z"/></svg>
 )
+const STUDY_ACTIONS = [
+  { label: 'Study summary', prompt: 'Create a study summary of the active Canvas page in a new text page. Cover the key concepts and include a short example when useful.' },
+  { label: 'Practice questions', prompt: 'Create a set of practice questions based on the active Canvas page in a new text page. Include a separate answer key.' },
+  { label: 'Study guide', prompt: 'Create a step-by-step study guide based on the active Canvas page in a new text page. Finish with a review checklist.' },
+]
+
 const AUTH_ERRORS: Record<string, string> = {
   declined: 'Sign-in was cancelled.',
   failed: 'Sign-in didn’t finish. Try again.',
@@ -70,6 +76,8 @@ export function Assistant({ meeting }: { meeting: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ChatError | null>(null)
   const [menu, setMenu] = useState(false)
+  const [studyMenu, setStudyMenu] = useState(false)
+  const studyRef = useRef<HTMLButtonElement>(null)
   const [welcome, setWelcome] = useState(false)
   const abort = useRef<AbortController | null>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
@@ -293,6 +301,19 @@ export function Assistant({ meeting }: { meeting: string }) {
           {dropError && <p className="as-field__error" role="alert">{dropError}</p>}
         </div>
       )}
+      <div className="as-study">
+        <button ref={studyRef} type="button" className="lc-btn" disabled={busy || !model}
+          aria-haspopup="menu" aria-expanded={studyMenu} onClick={() => setStudyMenu((open) => !open)}>Study material</button>
+        <Popover anchorRef={studyRef} open={studyMenu} onClose={() => setStudyMenu(false)}
+          role="menu" ariaLabel="Study material" className="lc-menu" placement="top-start">
+          {STUDY_ACTIONS.map(({ label, prompt }) => (
+            <button key={label} type="button" role="menuitem" className="lc-menu__item" onClick={() => {
+              setStudyMenu(false)
+              void run([...turns, { role: 'user', content: prompt }])
+            }}>{label}</button>
+          ))}
+        </Popover>
+      </div>
       <form className="as-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); send(draft) }}>
         <textarea ref={inputRef} rows={1} value={draft} placeholder="Message ChatGPT" aria-label="Message ChatGPT"
           onChange={(e) => changeDraft(e.target.value)}

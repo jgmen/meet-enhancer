@@ -1,10 +1,12 @@
-import type { Editor, JSONContent } from '@tiptap/core'
+import { getSchema, type Editor, type JSONContent } from '@tiptap/core'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
+import { buildExtensions } from './extensions'
 import { whiteboardPng } from './page-drag'
 import { encodePicture, pdfPictures } from './visual-context'
 import * as Y from 'yjs'
 import type { CanvasCollab, ExcalidrawLike } from './collab'
-import { MAX_CONTEXT, pageLabel, validText, type CanvasRequest, type PageRef, type Snapshot } from './agent-protocol'
+import { MAX_CONTEXT, pageLabel, validStudyTitle, validText, type CanvasRequest, type PageHistory, type PageRef, type PageVersion, type Snapshot } from './agent-protocol'
 
 export interface CanvasView {
   active: string
@@ -15,7 +17,7 @@ export interface CanvasView {
 }
 
 // Serialize only visible fields. Never include src, files, links, customData or PDF bytes.
-function capture(collab: CanvasCollab, view: CanvasView, page: PageRef): Snapshot {
+function capture(collab: CanvasCollab, view: CanvasView | null, page: PageRef): Snapshot {
   const limits = new Set<string>()
   let content = '', truncated = false, visited = 0
   function add(text: string) {
@@ -35,10 +37,10 @@ function capture(collab: CanvasCollab, view: CanvasView, page: PageRef): Snapsho
   }
   if (page.kind === 'pdf') limits.add('PDF contents were not read. Drag the PDF into the chat to attach it.')
   else if (page.kind === 'text') {
-    const json = view.active === page.id && view.editor ? view.editor.getJSON() : collab.textJSON(page.id)
+    const json = view?.active === page.id && view.editor ? view.editor.getJSON() : collab.textJSON(page.id)
     if (json) visit(json)
   } else {
-    const elements = view.active === page.id && view.board
+    const elements = view?.active === page.id && view.board
       ? view.board.getSceneElements() : collab.board(page.id).elements.values()
     for (const e of elements) {
       if (e.isDeleted) continue
@@ -63,11 +65,61 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
     if (!page) throw new Error('That page was removed. Select a page and ask again.')
     return page
   }
+  const MAX_VERSIONS = 5
+  const HISTORY_CHARS = 4000
+  let history: { id: string; visit: string; sequence: number; versions: { sequence: number; version: PageVersion }[] } | undefined
+  let timer = 0
+
+  function stop() { clearTimeout(timer); timer = 0 }
+  function record(page: PageRef, snapshot?: Snapshot) {
+    if (!history || history.id !== page.id || page.kind === 'pdf') return
+    snapshot ??= capture(collab, null, page)
+    const content = snapshot.content.slice(0, HISTORY_CHARS)
+    const truncated = snapshot.truncated || snapshot.content.length > HISTORY_CHARS
+    const previous = history.versions.at(-1)?.version
+    if (previous?.content === content && previous.truncated === truncated) return
+    history.versions.push({ sequence: ++history.sequence, version: { at: Date.now(), content, truncated } })
+    // Preserve the opening snapshot plus the most recent changes.
+    if (history.versions.length > MAX_VERSIONS) history.versions.splice(1, 1)
+  }
+  function opened(id: string) {
+    if (history?.id === id) return
+    stop()
+    history = { id, visit: crypto.randomUUID(), sequence: 0, versions: [] }
+    const page = collab.pageRefs().find((page) => page.id === id)
+    if (page) record(page)
+  }
+  function changed() {
+    if (timer || !history) return
+    timer = window.setTimeout(() => {
+      timer = 0
+      const page = collab.pageRefs().find((page) => page.id === history?.id)
+      if (page) record(page)
+    }, 450)
+  }
+  function readHistory(id: string, visit: string, through: number): PageHistory {
+    const current = history
+    if (!current || current.id !== id || current.visit !== visit || getView().active !== id) {
+      return { versions: [], omitted: false, limitation: 'The active page changed. Ask again on the chosen page.' }
+    }
+    if (find(id).kind === 'pdf') {
+      return { versions: [], omitted: false, limitation: 'PDF change history is unavailable.' }
+    }
+    const versions = current.versions.filter((entry) => entry.sequence <= through).map((entry) => entry.version)
+    return {
+      versions, omitted: current.sequence > current.versions.length,
+      limitation: 'This is a sampled history from this visit. It compares text, formulas and board element types, positions and labels. It does not track formatting, image pixels or authors.',
+    }
+  }
+
   async function handle(req: CanvasRequest) {
     const view = getView()
     switch (req.op) {
       case 'capture': {
         const page = find(view.active), snapshot = capture(collab, view, page)
+        opened(page.id)
+        record(page, snapshot)
+        const historyMarker = history ? { visit: history.visit, through: history.sequence } : undefined
         const pictures: string[] = []
         try {
           if (page.kind === 'pdf') {
@@ -100,8 +152,9 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
             if (images.length > 3) { snapshot.truncated = true; snapshot.limitations.push('Only the first three images are included.') }
           }
         } catch (error) { snapshot.limitations.push('Visual capture unavailable: ' + (error instanceof Error ? error.name + ' ' + error.message.slice(0, 160) : 'rendering failed')) }
-        return { instance, snapshot, pictures }
+        return { instance, snapshot, pictures, history: historyMarker }
       }
+      case 'history': return readHistory(req.id, req.visit, req.through)
       case 'pages': return collab.pageRefs()
       case 'read': return capture(collab, view, find(req.id))
       case 'search': {
@@ -120,6 +173,8 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
         return { excerpts, partial }
       }
       case 'apply': {
+        const studyTitle = req.edit === 'create_study_page' ? req.title : undefined
+        if (req.edit === 'create_study_page' && !validStudyTitle(studyTitle)) throw new Error('The study page needs a short, single-line title.')
         if (!validText(req.text)) throw new Error('The proposed text is empty or too long.')
         // Load Excalidraw before the final checks. No await between checking and writing.
         const boardTools = req.edit === 'add_board_text' ? await import('@excalidraw/excalidraw') : null
@@ -141,7 +196,8 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           board.doc.transact(() => board.elements.set(el.id, structuredClone(el) as unknown as ExcalidrawLike), 'canvas-agent')
           return target
         }
-        if (req.edit !== 'create_text_page' && !(req.edit === 'append_text' && target.kind === 'text')) {
+        const createsPage = req.edit === 'create_text_page' || req.edit === 'create_study_page'
+        if (!createsPage && !(req.edit === 'append_text' && target.kind === 'text')) {
           throw new Error(`This operation cannot edit ${pageLabel(target)}.`)
         }
         const lines = req.text.replace(/\r\n?/g, '\n').split('\n')
@@ -151,11 +207,22 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           if (!e.commands.insertContentAt(e.state.doc.content.size, nodes)) throw new Error('The editor rejected this insertion.')
           return target
         }
+        const schema = studyTitle ? getSchema(buildExtensions({ placeholder: '', onEditMath: () => {} })) : null
         // Inactive/new pages have no mounted editor. Append schema-valid paragraphs to the
         // same shared fragment. Creating the page and its content is one Yjs transaction.
         let id = target.id
         collab.doc.transact(() => {
-          if (req.edit === 'create_text_page') id = collab.addPage('text')
+          if (createsPage) id = collab.addPage('text')
+          if (studyTitle && schema) {
+            prosemirrorJSONToYXmlFragment(schema, {
+              type: 'doc',
+              content: [
+                { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: studyTitle }] },
+                ...lines.map((text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })),
+              ],
+            }, collab.text(id))
+            return
+          }
           const paragraphs = lines.map((text) => {
             const p = new Y.XmlElement('paragraph')
             if (text) p.insert(0, [new Y.XmlText(text)])
@@ -163,11 +230,11 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           })
           collab.text(id).push(paragraphs)
         }, 'canvas-agent')
-        if (req.edit === 'create_text_page') current.select(id)
+        if (createsPage) current.select(id)
         return find(id)
       }
       default: throw new Error('Unknown Canvas operation.')
     }
   }
-  return { instance, handle }
+  return { instance, handle, opened, changed, stop }
 }
