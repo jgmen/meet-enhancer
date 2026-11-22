@@ -83,6 +83,23 @@ Pergunte “O que mudou desde que abri esta página?” para comparar o conteúd
 
 Peça pelo chat um resumo, exercícios, flashcards ou um guia de estudo (podem ser combinados no mesmo pedido). Antes da inserção, o assistente mostra perguntas, alternativas e respostas para aprovação. A confirmação cria uma página de estudo compartilhada. Se o pedido indicar a página de texto ativa, os blocos são acrescentados nela. Depois de confirmar, o Canvas abre o modo de estudo com um item por vez. Use as setas para navegar, clique no flashcard para revelar a resposta e marque o que aprendeu. Aberto pelo assistente, o modo de estudo fica só na sua tela; as respostas e o progresso duram enquanto ele estiver aberto. Feche esse modo para voltar ao editor. Versões anteriores do editor exibem os blocos como texto.
 
+### Enquetes
+
+[polls.html](polls.html) ([src/polls/](src/polls/)) é a janela **Polls**, aberta pela entrada **Enquetes** em *Ferramentas da reunião* ([extension/meet-tool-pages.js](../extension/meet-tool-pages.js)). Ela segue o desenho das ferramentas do próprio Meet (o Timer, medido numa chamada): seta ← para voltar à lista de ferramentas e ×, uma frase dizendo quem pode usar, cartões com contorno, campos com o rótulo na borda, “Cancelar” como texto e “Iniciar” preenchido. Os textos seguem o idioma do Meet (português ou inglês). Para votar, escolhe-se uma opção (botão de rádio) e toca-se em **Votar**. O resultado mostra cada opção, os votos e a porcentagem à direita, e uma barra embaixo. No menu, a entrada usa o ícone `poll` da fonte do Meet.
+
+- **Voto individual:** cada navegador tem uma chave de votante (`pollsVoterId` em `chrome.storage.local`). **Mudar voto** substitui o voto anterior da mesma pessoa; **Remover voto** retira. Encerrada a enquete, ninguém vota mais.
+- **Resultado:** aparece depois de votar (ou para todos quando a enquete termina). Quem criou vê o resultado mesmo sem votar (com **Votar** para abrir as opções) e os nomes de cada opção. Os nomes ficam no documento compartilhado; a janela só os mostra para quem criou.
+- **Sincronização ([polls-doc.ts](src/polls/polls-doc.ts)):** um documento Yjs próprio no canal `polls` da sala, salvo por reunião em `polls-doc:<código>`. `polls` guarda cada enquete (pergunta, opções, autor, encerrada) e `votes:<id>` os votos (chave de votante → opção e nome). Até 50 enquetes por reunião; as mais antigas saem primeiro. Funciona mesmo depois de quem criou sair da chamada.
+- **Aviso:** ao lançar, a página envia `{ t:'poll-new', id, question, name }` no canal `polls`; quem está com a janela fechada recebe um aviso com **Vote**, que abre a janela.
+
+### Perg e Resp
+
+[qa.html](qa.html) ([src/qa/](src/qa/)) é a janela **Perg e Resp** (Q&A), feita sobre a mesma base das Enquetes ([src/tools/shared.tsx](src/tools/shared.tsx): documento por reunião, chave de votante, nome da conta, idioma do Meet, ícones e campos). Cada pergunta tem autor, horário, votos (+1, um por pessoa) e o estado *respondida*. Abas **Abertas** / **Respondidas**; ordem **Populares** (mais votos) ou **Recentes**.
+
+- **Sincronização ([qa-doc.ts](src/qa/qa-doc.ts)):** documento Yjs no canal `qa` da sala, salvo em `qa-doc:<código>`. `questions` guarda as perguntas e `upvotes:<id>` os votos (chave de votante → 1). Até 200 perguntas por reunião.
+- **Quem pode o quê:** todos perguntam, votam e marcam como respondida (a sala não tem dono); só quem perguntou exclui.
+- **Aviso:** ao enviar, a página manda `{ t:'qa-new', id, question, name }` no canal `qa`; quem está com a janela fechada recebe um aviso com **Ver**.
+
 ### Estudo ao vivo
 
 No Meet, clicar em **Open** num cartão de flashcards ou de questões abre o estudo para todos ([src/sync/study-live.ts](src/sync/study-live.ts)). Quem clicou conduz: responde, vira os cartões e avança. Os outros participantes entram sozinhos como espectadores, na mesma página, e veem cada resposta, a dica, o cartão virado e a barra de progresso com acertos (verde) e erros (vermelho) por item. O espectador não responde nem avança, mas pode ajudar: abrir a dica da questão ou virar o flashcard na tela de quem estuda, que vê o nome de quem ajudou. O cabeçalho de quem conduz mostra quem está assistindo.

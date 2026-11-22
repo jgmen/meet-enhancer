@@ -76,14 +76,22 @@
             el('button', { type: 'button', onclick: () => { room.state = 'needs-invite'; } }, 'Dismiss'),
             el('button', { type: 'button', class: 'primary', onclick: () => { hiddenWaiting = false; room.knock(); } }, 'Ask again'))));
       }
-      if (notice) cards.push(el('div', { class: 'card', 'data-notice': '' }, el('p', { class: 'text' }, notice)));
+      if (notice) {
+        const { text, action } = notice;
+        const run = () => { notice = null; clearTimeout(noticeTimer); render(); action.run(); };
+        cards.push(el('div', { class: 'card', 'data-notice': '' }, el('p', { class: 'text' }, text),
+          ...(action ? [el('div', { class: 'actions' },
+            el('button', { type: 'button', onclick: () => { notice = null; clearTimeout(noticeTimer); render(); } }, action.dismiss || 'Dismiss'),
+            el('button', { type: 'button', class: 'primary', onclick: run }, action.label))] : [])));
+      }
       stack.replaceChildren(...cards);
       if (cards.length) mount(); else host.remove();
     }
 
-    function flash(text) {
-      notice = text; clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => { notice = null; render(); }, 5000);
+    // A notice with an action ({ label, run, dismiss? }) stays longer so there is time to use it.
+    function flash(text, action = null) {
+      notice = { text, action }; clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { notice = null; render(); }, action ? 15000 : 5000);
     }
 
     const offState = MeetRoom.onState((r) => {
@@ -104,8 +112,8 @@
     });
 
     return {
-      /** A short notice in the same place as the prompts. */
-      notify(text) { flash(text); render(); },
+      /** A short notice in the same place as the prompts, optionally with a button ({ label, run }). */
+      notify(text, action) { flash(text, action); render(); },
       stop() { offState(); offConn(); offConnection(); clearTimeout(noticeTimer); host.remove(); },
     };
   }

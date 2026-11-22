@@ -148,6 +148,16 @@
     }
     return null;
   }
+  // A tool Meet lists as unavailable in Meeting tools (2026-11-10: a disabled button whose text is
+  // the tool's name, then its description, e.g. "Polls Send polls to the audience"). A leading
+  // Material icon name is allowed for tools that render one as text.
+  const TOOL_NAMES = {
+    polls: /^(?:[a-z_]+ )?(?:Polls|Enquetes|Encuestas|Sondages|Umfragen)\b/i,
+    qa: /^(?:[a-z_]+ )?(?:Q&A|Perg e Resp|Perguntas e respostas|Preguntas y respuestas|Questions-réponses)(?=\s|$)/i,
+  };
+  function unavailableTool(panel, tool) {
+    return [...(panel?.querySelectorAll('button,[role="button"]') || [])].find((b) => b.matches(SEL.disabled) && TOOL_NAMES[tool].test(text(b))) || null;
+  }
   const openPanel = (id) => [...document.querySelectorAll(SEL.panelContent(id))].find((p) => visible(p) && !p.classList.contains('qdulke')) || null;
   const visibleDialog = (test) => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"]')].find((d) => visible(d) && test(d)) || null;
 
@@ -282,5 +292,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, unavailableTool, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

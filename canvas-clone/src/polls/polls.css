@@ -1,0 +1,113 @@
+/* Polls, laid out like Meet's Timer tool (measured in a call, 2026-11-22, 358 px panel):
+   an intro line (14/20, 16 px inset), cards with a 1 px outline-variant border and 12 px radius,
+   16 px padding; outlined text fields 56 px high with a 4 px radius and the label in the border;
+   a text "Cancel" and a 40 px filled pill. Canvas tokens (canvas.css) give the colors. */
+.pl-root { padding: 0 16px; font-family: var(--lc-font); }
+.pl-scroll {
+  display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto;
+  margin: 0 -4px; padding: 0 4px 16px; overscroll-behavior: contain;
+}
+.pl-symbol svg { fill: currentColor; }
+
+.pl-intro { margin: 0; padding: 16px; color: var(--lc-text); font: 400 14px/20px var(--lc-font); }
+.pl-note {
+  display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 16px; border-radius: 12px;
+  background: var(--lc-surface-high); color: var(--lc-text-muted); font: 400 13px/18px var(--lc-font);
+}
+.pl-note .lc-icon { color: var(--lc-text-muted); }
+
+/* Meet's tonal row button, like "Timer" in the tools list. */
+.pl-start {
+  display: flex; align-items: center; gap: 12px; flex: none; min-height: 56px; padding: 0 16px; border: 0; border-radius: 28px;
+  background: var(--lc-surface); color: var(--lc-text); font: 500 14px/20px var(--lc-font); cursor: pointer; text-align: start;
+}
+.pl-start .lc-icon { color: var(--lc-accent); }
+.pl-start:hover { background: color-mix(in srgb, var(--lc-surface), var(--lc-text) 8%); }
+.pl-start:focus-visible { outline: 2px solid var(--lc-accent); outline-offset: 2px; }
+
+.pl-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 16px; color: var(--lc-text-muted); text-align: center; }
+.pl-empty p { margin: 0; font: 400 14px/20px var(--lc-font); }
+
+/* Card */
+.pl-card { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--lc-line); border-radius: 12px; }
+.pl-card__title { margin: 0; color: var(--lc-text); font: 500 14px/20px var(--lc-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pl-card .pl-card__title:not(:first-child) { font-size: 16px; line-height: 24px; }
+.pl-card__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pl-meta { min-width: 0; margin: 0; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); overflow-wrap: anywhere; }
+.pl-status {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 12px;
+  background: var(--lc-surface-highest); color: var(--lc-text-muted); font: 500 12px/16px var(--lc-font);
+}
+.pl-status--live { background: var(--lc-accent-container); color: var(--lc-on-accent-container); }
+.pl-status--live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* Choosing: radio rows. */
+.pl-choices { display: flex; flex-direction: column; margin: 0 -8px; }
+.pl-choice {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 8px; border-radius: 8px;
+  color: var(--lc-text); font: 400 14px/20px var(--lc-font); cursor: pointer; overflow-wrap: anywhere;
+}
+.pl-choice:hover { background: var(--lc-hover); }
+.pl-choice input { flex: none; width: 20px; height: 20px; margin: 0 2px; accent-color: var(--lc-accent); cursor: inherit; }
+.pl-choice input:focus-visible { outline: 2px solid var(--lc-accent); outline-offset: 3px; }
+
+/* Results, like Meet's polls: option and votes, a bar below. */
+.pl-results { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.pl-result__row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.pl-result__label { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--lc-text); font: 400 14px/20px var(--lc-font); overflow-wrap: anywhere; }
+.pl-result[data-mine="true"] .pl-result__label { font-weight: 500; }
+.pl-result__mine { display: inline-flex; color: var(--lc-accent); }
+.pl-result__count { flex: none; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); font-variant-numeric: tabular-nums; }
+.pl-bar { height: 8px; border-radius: 4px; background: var(--lc-surface-highest); overflow: hidden; }
+.pl-bar i { display: block; height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--lc-accent) 55%, var(--lc-surface-highest)); transition: width .45s cubic-bezier(.2, .7, .25, 1); }
+.pl-result[data-leading="true"] .pl-bar i, .pl-result[data-mine="true"] .pl-bar i { background: var(--lc-accent); }
+.pl-voters { margin: 6px 0 0; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); overflow-wrap: anywhere; }
+.pl-hint { margin-top: 2px; }
+
+/* Buttons */
+.pl-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.pl-actions__spacer { flex: 1; }
+.pl-text-btn, .pl-filled-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 20px;
+  font: 500 14px/20px var(--lc-font); cursor: pointer; white-space: nowrap;
+}
+.pl-text-btn { background: transparent; color: var(--lc-accent); }
+.pl-text-btn:hover { background: color-mix(in srgb, var(--lc-accent) 8%, transparent); }
+.pl-text-btn--danger { color: var(--lc-error); }
+.pl-text-btn--danger:hover { background: color-mix(in srgb, var(--lc-error) 8%, transparent); }
+.pl-filled-btn { min-width: 96px; padding: 0 24px; background: var(--lc-accent); color: var(--lc-on-accent); }
+.pl-filled-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--lc-accent), var(--lc-on-accent) 8%); box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 3px 1px rgb(0 0 0 / 15%); }
+.pl-filled-btn:disabled { background: color-mix(in srgb, var(--lc-text) 12%, transparent); color: color-mix(in srgb, var(--lc-text) 38%, transparent); cursor: default; }
+.pl-icon-btn {
+  display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 20px;
+  background: transparent; color: var(--lc-text-muted); cursor: pointer;
+}
+.pl-icon-btn:hover { background: var(--lc-hover); }
+:is(.pl-text-btn, .pl-filled-btn, .pl-icon-btn):focus-visible { outline: 2px solid var(--lc-accent); outline-offset: 2px; }
+
+/* New poll: Material outlined fields, the label in a notch of the border. */
+.pl-outlined {
+  position: relative; flex: 1; min-width: 0; margin: 0; padding: 0 16px; border: 1px solid var(--lc-outline); border-radius: 4px;
+}
+.pl-outlined legend { padding: 0 4px; margin-inline-start: -4px; color: var(--lc-text-muted); font: 400 12px/16px var(--lc-font); }
+.pl-outlined:hover { border-color: var(--lc-text); }
+/* Focus thickens the border itself (2 px), so the notch around the label stays open, as in Meet;
+   1 px less padding keeps the text where it was. */
+.pl-outlined:focus-within { border: 2px solid var(--lc-accent); padding: 0 15px; }
+.pl-outlined:focus-within :is(textarea, input) { padding-bottom: 13px; }
+.pl-outlined:focus-within legend { color: var(--lc-accent); }
+.pl-outlined textarea, .pl-outlined input {
+  display: block; width: 100%; margin: 0; padding: 6px 0 14px; border: 0; outline: none; background: transparent;
+  color: var(--lc-text); font: 400 16px/24px var(--lc-font); resize: none;
+}
+.pl-outlined textarea { min-height: 72px; max-height: 200px; resize: vertical; }
+.pl-outlined :is(textarea, input)::placeholder { color: var(--lc-text-muted); opacity: 1; }
+.pl-form { gap: 16px; }
+.pl-form__options { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pl-form__options li { display: flex; align-items: center; gap: 4px; }
+.pl-add { align-self: flex-start; margin: -4px 0 0 -8px; }
+.pl-add .lc-icon { color: var(--lc-accent); }
+.pl-form__error { margin: 0; color: var(--lc-error); font: 400 12px/16px var(--lc-font); }
+
+@media (prefers-reduced-motion: reduce) { .pl-bar i { transition: none; } }
+@media (forced-colors: active) { .pl-bar i { background: Highlight; } }

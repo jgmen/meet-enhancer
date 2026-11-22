@@ -36,14 +36,17 @@
       height: 100%;
       overflow: auto;
       scrollbar-width: none;
-      padding: 0 20px 10px;
+      padding: 0 16px 16px;
       color: var(--text);
       font: 400 14px/20px "Google Sans Text", Roboto, Arial, sans-serif;
     }
     .root::-webkit-scrollbar { display: none; }
-    section { padding: 16px 0; }
-    section + section, .message + section { border-top: 1px solid var(--divider); }
-    .capture { padding-top: 20px; }
+    /* Laid out like Meet's Timer (measured 2026-11-22): an intro line inset 16 px, then cards with a
+       1 px outline-variant border, 12 px radius and 16 px padding, 14 px apart. */
+    .intro { margin: 0; padding: 16px; color: var(--text); font: 400 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
+    section { margin: 0 0 14px; }
+    .tool-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--divider); border-radius: 12px; }
+    .card-heading-text { margin: 0; color: var(--text); font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
     h2 { margin: 0; font: 400 20px/26px "Google Sans", Roboto, Arial, sans-serif; }
     h3 { margin: 0; font: 500 15px/22px "Google Sans", Roboto, Arial, sans-serif; }
     p { margin: 0; color: var(--muted); }
@@ -56,23 +59,21 @@
     .label { font-weight: 500; }
 
     /* Capture setup */
-    .providers { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
-    .providers legend { padding: 0 0 8px; color: var(--accent); font-weight: 500; }
-    .provider-group { overflow: hidden; border: 1px solid var(--outline); border-radius: 12px; }
+    .providers { margin: 0; padding: 0; border: 0; min-width: 0; }
+    .providers legend { padding: 0 0 4px; color: var(--muted); font: 400 12px/16px "Google Sans", Roboto, Arial, sans-serif; }
     .provider {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 12px;
+      margin: 0 -8px;
+      padding: 8px;
+      border-radius: 8px;
       cursor: pointer;
     }
-    .provider + .provider { border-top: 1px solid var(--divider); }
-    .provider:has(input:checked) { background: var(--selected); }
     .provider:hover:not(:has(input:disabled)), .option:hover:not(:has(input:disabled)) { background: var(--hover); }
-    .provider:hover:has(input:checked:enabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
     .provider:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
     .provider:has(input:disabled), .option:has(input:disabled) { cursor: default; opacity: .64; }
-    .provider input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+    .provider input { width: 20px; height: 20px; margin: 0 2px; flex: none; accent-color: var(--accent); }
     .provider-title { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
     .experimental { color: var(--accent); font-size: 11px; line-height: 16px; }
 
@@ -80,8 +81,8 @@
       display: flex;
       align-items: center;
       gap: 12px;
-      margin: 8px -8px 0;
-      padding: 10px 8px;
+      margin: 0 -8px;
+      padding: 8px;
       border-radius: 8px;
       cursor: pointer;
     }
@@ -116,15 +117,8 @@
     .switch .knob svg { width: 12px; height: 12px; opacity: 0; color: var(--accent); }
     .switch input:checked + .knob { transform: translateX(16px); background: var(--on-accent); }
     .switch input:checked + .knob svg { opacity: 1; }
-    .note {
-      display: flex;
-      gap: 8px;
-      margin-top: 6px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--raised);
-    }
-    .note svg { width: 16px; height: 16px; color: var(--accent); }
+    .note { display: flex; gap: 12px; margin: 0; color: var(--muted); }
+    .note svg { width: 20px; height: 20px; color: var(--muted); }
 
     /* Actions */
     button {
@@ -144,8 +138,9 @@
     button:enabled:hover { background: var(--hover); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button:disabled { opacity: .48; cursor: default; }
-    button.big { width: 100%; min-height: 40px; margin-top: 14px; }
-    button.big svg, button.primary svg { width: 18px; height: 18px; }
+    /* Meet's filled pill ("Iniciar" in the Timer): 40 px high, 24 px sides. */
+    button.filled { min-height: 40px; padding: 0 24px; }
+    button.primary svg { width: 18px; height: 18px; }
     button.start { background: var(--accent); color: var(--on-accent); }
     button.stop { background: var(--error); color: var(--on-error); }
     button.primary { min-width: 0; max-width: 100%; background: var(--tonal); color: var(--on-tonal); }
@@ -158,23 +153,25 @@
     button .button-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     /* Save location and recordings */
-    .location-section { padding: 8px 0; }
+    /* A row like Timer in Meet's tools list. */
     .location {
       display: flex;
       justify-content: flex-start;
       gap: 12px;
-      width: calc(100% + 16px);
-      min-height: 58px;
-      margin: 0 -8px;
-      padding: 8px;
-      border-radius: 8px;
+      width: 100%;
+      min-height: 64px;
+      padding: 8px 16px;
+      border-radius: 32px;
+      background: var(--raised);
       color: var(--text);
       font: inherit;
     }
+    .location:enabled:hover { background: color-mix(in srgb, var(--raised), var(--text) 8%); }
     .location:disabled { opacity: 1; }
-    .location > svg { color: var(--muted); }
+    .location > svg { color: var(--accent); }
+    .location > svg:last-child { color: var(--muted); }
     .location .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .history-section { padding-top: 10px; }
+    .history-section .head { margin: 4px 0 10px; }
     .history-actions, .actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
     .history-actions { flex: none; gap: 0; }
     .history-toggle svg { transform: rotate(90deg); }
@@ -182,14 +179,14 @@
     .empty {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 14px;
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid var(--divider);
       border-radius: 12px;
-      background: var(--raised);
       color: var(--muted);
     }
     .empty svg { color: var(--outline); }
-    .card { padding: 14px 12px 10px; border-radius: 14px; background: var(--raised); }
+    .card { padding: 16px 16px 10px; border: 1px solid var(--divider); border-radius: 12px; }
     .card + .card { margin-top: 8px; }
     .card-heading { display: flex; align-items: flex-start; gap: 10px; }
     .card-heading > svg { margin-top: 1px; color: var(--accent); }
@@ -210,11 +207,12 @@
     .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .file-size { font-variant-numeric: tabular-nums; }
     .actions { flex-wrap: wrap; }
-    .message { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--tonal); color: var(--on-tonal); overflow-wrap: anywhere; }
+    .message { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--tonal); color: var(--on-tonal); overflow-wrap: anywhere; }
     .message.error { background: var(--error-container); color: var(--on-error-container); }
 
     /* Active recording */
     .live { display: flex; align-items: center; gap: 10px; }
+    .live h2 { font: 500 16px/24px "Google Sans", Roboto, Arial, sans-serif; }
     .live .time {
       margin-inline-start: auto;
       padding: 3px 10px;
@@ -285,12 +283,16 @@
       padding: 8px 12px; border-radius: 12px; cursor: pointer; color: var(--text);
       font: 500 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; }
     button[hidden] { display: none; }
-    .record { min-height: 58px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
-    .record:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .record, .tool { min-height: 58px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+    .record:hover, .tool:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .tool { margin-top: 4px; }
     .toggle { margin-top: 4px; color: var(--muted); }
     .toggle:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     svg { flex: none; width: 22px; height: 22px; fill: var(--accent); }
+    /* Meet's own icon font, as in its tools list (e.g. "poll"), when the page has loaded it. */
+    .glyph { flex: none; width: 24px; height: 24px; color: var(--accent); font: 400 24px/1 "Google Symbols"; font-feature-settings: "liga";
+      -webkit-font-smoothing: antialiased; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; overflow: hidden; }
     .tools-icon { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
     .tools-icon::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor;
       box-shadow: -6px -6px, 0 -6px, 6px -6px, -6px 0, 6px 0, -6px 6px, 0 6px, 6px 6px; }
@@ -301,7 +303,7 @@
     .sub { color: var(--muted); font-size: 12px; line-height: 17px; font-weight: 400; }
   `;
   const CALL_MENU_CSS = `
-    [data-meet-enhancer-unavailable-recording] { display: none !important; }
+    [data-meet-enhancer-unavailable-recording], [data-meet-enhancer-replaced-tool] { display: none !important; }
     meet-enhancer-record-option {
       display: flex; align-items: center; gap: 16px; box-sizing: border-box;
       min-height: 48px; padding: 8px 12px; border-radius: 4px; cursor: pointer;
@@ -316,21 +318,24 @@
       fill: var(--gm3-sys-color-on-surface-variant, var(--me-c4c7c5, #c4c7c5));
     }
   `;
+  // Meet's language: Portuguese or English, like Meet's own tools.
+  const PT = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
+  const tr = (en, pt) => (PT ? pt : en);
   const ERRORS = {
-    cancelled: 'Recording not started: the tab was not shared.',
-    'no-call': 'Join the call first, then start recording.',
-    unsupported: 'This browser can’t encode the recording. Update Chrome and try again.',
-    'streams-unsupported': 'Separated audio is unavailable in this tab. Reload Meet or choose Host.',
-    'tab-audio-required': 'Host needs the tab’s audio. Choose this Meet tab and turn on “Also share tab audio”.',
-    busy: 'A recording is already running.',
-    load: 'The recorder could not load. Reload the Meet tab and try again.',
-    timeout: 'The recorder did not answer. Reload the Meet tab and try again.',
-    failed: 'The recording could not start.',
+    cancelled: tr('Recording not started: the tab was not shared.', 'A gravação não começou: a aba não foi compartilhada.'),
+    'no-call': tr('Join the call first, then start recording.', 'Entre na chamada antes de começar a gravar.'),
+    unsupported: tr('This browser can’t encode the recording. Update Chrome and try again.', 'Este navegador não consegue codificar a gravação. Atualize o Chrome e tente de novo.'),
+    'streams-unsupported': tr('Separated audio is unavailable in this tab. Reload Meet or choose Host.', 'Faixas separadas não estão disponíveis nesta aba. Recarregue o Meet ou escolha Faixa única.'),
+    'tab-audio-required': tr('Host needs the tab’s audio. Choose this Meet tab and turn on “Also share tab audio”.', 'Faixa única precisa do áudio da aba. Escolha esta aba do Meet e ative “Também compartilhar o áudio da guia”.'),
+    busy: tr('A recording is already running.', 'Já existe uma gravação em andamento.'),
+    load: tr('The recorder could not load. Reload the Meet tab and try again.', 'O gravador não carregou. Recarregue a aba do Meet e tente de novo.'),
+    timeout: tr('The recorder did not answer. Reload the Meet tab and try again.', 'O gravador não respondeu. Recarregue a aba do Meet e tente de novo.'),
+    failed: tr('The recording could not start.', 'Não foi possível iniciar a gravação.'),
   };
   const ENDED = {
-    'screen-ended': 'Recording stopped: the tab is no longer shared.',
-    'call-ended': 'Recording stopped: you left the call.',
-    error: 'Recording stopped because of an error. What was recorded until then is saved.',
+    'screen-ended': tr('Recording stopped: the tab is no longer shared.', 'Gravação parada: a aba deixou de ser compartilhada.'),
+    'call-ended': tr('Recording stopped: you left the call.', 'Gravação parada: você saiu da chamada.'),
+    error: tr('Recording stopped because of an error. What was recorded until then is saved.', 'A gravação parou por causa de um erro. O que foi gravado até ali está salvo.'),
   };
 
   function el(tag, props = {}, ...children) {
@@ -370,6 +375,14 @@
     });
   }
   const size = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(2)} GB`;
+  // Meet's icon (Google Symbols ligature) when its font is loaded in the page, else our SVG.
+  function meetIcon(name, path) {
+    const loaded = [...document.fonts].some(({ family, status }) => status === 'loaded' && family.replace(/["']/g, '') === 'Google Symbols');
+    if (!loaded) return icon(path);
+    const glyph = document.createElement('i');
+    glyph.className = 'glyph'; glyph.setAttribute('aria-hidden', 'true'); glyph.textContent = name;
+    return glyph;
+  }
   function recordingFileIcon(name) {
     if (/\.(mp4|webm)$/i.test(name)) return 'video';
     if (/\.(ogg|wav|m4a|mp3)$/i.test(name)) return 'audio';
@@ -393,9 +406,9 @@
         status = d.status || { state: 'idle' };
         if (d.saved) {
           lastSaved = d.saved.folder;
-          message = ENDED[d.saved.reason] ? { text: ENDED[d.saved.reason], error: d.saved.reason === 'error' } : { text: 'Recording saved in this browser. Save it to a folder below.' };
-          if (d.saved.remoteFiles === 0) message.text += ' The experiment found no usable remote audio streams.';
-          if (d.saved.streamLogError) message.text += ' The stream report could not be saved.';
+          message = ENDED[d.saved.reason] ? { text: ENDED[d.saved.reason], error: d.saved.reason === 'error' } : { text: tr('Recording saved in this browser. Save it to a folder below.', 'Gravação salva neste navegador. Salve-a numa pasta abaixo.') };
+          if (d.saved.remoteFiles === 0) message.text += tr(' The experiment found no usable remote audio streams.', ' O experimento não encontrou fluxos de áudio remotos utilizáveis.');
+          if (d.saved.streamLogError) message.text += tr(' The stream report could not be saved.', ' Não foi possível salvar o relatório dos fluxos.');
           void refresh();
         }
         if (was !== status.state || d.type === 'state') render(); else update();
@@ -436,7 +449,7 @@
       busy = true; render();
       const r = await command('stop', {}, 5 * 60 * 1000);
       busy = false;
-      if (!r.ok) message = { text: 'The recording could not be finished properly.', error: true };
+      if (!r.ok) message = { text: tr('The recording could not be finished properly.', 'A gravação não pôde ser finalizada corretamente.'), error: true };
       render();
     }
 
@@ -466,9 +479,9 @@
 
     async function saveToFolder(rec) {
       if (busy) return;
-      busy = true; message = { text: `Saving “${rec.name}”…` }; render();
+      busy = true; message = { text: tr(`Saving “${rec.name}”…`, `Salvando “${rec.name}”…`) }; render();
       try {
-        if (!canPick) { download(rec); message = { text: 'Downloading the files.' }; return; }
+        if (!canPick) { download(rec); message = { text: tr('Downloading the files.', 'Baixando os arquivos.') }; return; }
         // The remembered folder, if Chrome still lets us write there; else ask (and remember the answer).
         let picked = folder;
         if (picked && (await picked.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await picked.requestPermission({ mode: 'readwrite' })) !== 'granted') picked = null;
@@ -480,9 +493,9 @@
           const writable = await (await target.getFileHandle(f.name, { create: true })).createWritable();
           await file.stream().pipeTo(writable);
         }
-        message = { text: `Saved in the folder “${rec.name}” inside “${picked.name}”.` };
+        message = { text: tr(`Saved in the folder “${rec.name}” inside “${picked.name}”.`, `Salvo na pasta “${rec.name}” dentro de “${picked.name}”.`) };
       } catch (error) {
-        message = error?.name === 'AbortError' ? null : { text: 'The files could not be saved there. Try another folder.', error: true };
+        message = error?.name === 'AbortError' ? null : { text: tr('The files could not be saved there. Try another folder.', 'Não foi possível salvar os arquivos ali. Tente outra pasta.'), error: true };
       } finally { busy = false; render(); }
     }
     function download(rec) {
@@ -501,7 +514,7 @@
         void kv('readwrite', (store) => store.put(handle, 'folder'));
         return handle;
       } catch (error) {
-        if (error?.name !== 'AbortError') message = { text: 'That folder can’t be used. Choose another one.', error: true };
+        if (error?.name !== 'AbortError') message = { text: tr('That folder can’t be used. Choose another one.', 'Essa pasta não pode ser usada. Escolha outra.'), error: true };
         return null;
       }
     }
@@ -514,7 +527,7 @@
     async function remove(rec) {
       if (confirmDelete !== rec.name) { confirmDelete = rec.name; render(); setTimeout(() => { if (confirmDelete === rec.name) { confirmDelete = null; render(); } }, 4000); return; }
       confirmDelete = null;
-      try { await (await rootDir())?.removeEntry(rec.name, { recursive: true }); } catch { message = { text: 'The recording could not be deleted.', error: true }; }
+      try { await (await rootDir())?.removeEntry(rec.name, { recursive: true }); } catch { message = { text: tr('The recording could not be deleted.', 'Não foi possível excluir a gravação.'), error: true }; }
       await refresh();
     }
 
@@ -526,7 +539,9 @@
     let rows = new Map(), timeNode = null, micMeter = null;
     let historyExpanded = true;
 
-    const win = ui.create({ id: 'meet-enhancer-recorder', label: 'Record', title: 'Record', content: host, mode: 'docked', launcher: false, toolbar: false, iconPath: ICON });
+    // One of Meeting tools: back arrow to the tools list and close, like Meet's Timer.
+    const win = ui.create({ id: 'meet-enhancer-recorder', label: tr('Record', 'Gravar'), title: tr('Record', 'Gravar'), content: host, mode: 'docked', launcher: false, toolbar: false, iconPath: ICON,
+      backLabel: tr('Back', 'Voltar'), onBack: () => { if (win.getMode() !== 'docked') win.minimize(); MeetMap.toolsButton()?.click(); } });
     win.body.style.padding = '0';
     win.on('open', () => void refresh());
 
@@ -534,7 +549,7 @@
     const badgeHost = el('div', { id: 'meet-enhancer-recording-badge' });
     const badgeShadow = badgeHost.attachShadow({ mode: 'open' });
     const badgeTime = el('span', {}, '0:00');
-    badgeShadow.append(el('style', {}, BADGE_CSS), el('button', { type: 'button', 'aria-label': 'Recording. Open the Record window', onclick: () => win.open() }, el('i'), 'REC ', badgeTime));
+    badgeShadow.append(el('style', {}, BADGE_CSS), el('button', { type: 'button', 'aria-label': tr('Recording. Open the Record window', 'Gravando. Abrir a janela Gravar'), onclick: () => win.open() }, el('i'), 'REC ', badgeTime));
 
     // Keep Meet's header and native controls in place. The recorder comes before the native body.
     const portuguese = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
@@ -549,8 +564,35 @@
     const nativeToggle = el('button', { class: 'toggle', type: 'button', hidden: true, 'aria-expanded': 'false', onclick: toggleNativeTools },
       el('span', { class: 'tools-icon', 'aria-hidden': 'true' }), toolCopy.nativeTools,
       el('span', { class: 'chevron', 'aria-hidden': 'true' }));
-    toolShadow.append(el('style', {}, TOOL_CSS), el('button', { class: 'record', type: 'button', onclick: openFromTools }, icon(ICON),
+    toolShadow.append(el('style', {}, TOOL_CSS), el('button', { class: 'record', type: 'button', onclick: () => openFromTools(win) }, meetIcon('radio_button_checked', ICON),
       el('span', { class: 'text' }, el('span', {}, toolCopy.record), toolSub)), nativeToggle);
+    // Other tools of ours listed next to Record (addTool). A tool that `replaces` one Meet lists as
+    // unavailable hides Meet's row: ours takes its place.
+    const extraTools = new Set();
+    const replacedTool = 'data-meet-enhancer-replaced-tool';
+    function addTool({ iconPath, glyph = null, title, subtitle, window: target, replaces = null }) {
+      const sub = el('span', { class: 'sub' }, subtitle);
+      const button = el('button', { class: 'tool', type: 'button', onclick: () => openFromTools(target) }, glyph ? meetIcon(glyph, iconPath) : icon(iconPath),
+        el('span', { class: 'text' }, el('span', {}, title), sub));
+      const entry = { button, replaces, hidden: null };
+      extraTools.add(entry);
+      nativeToggle.before(button);
+      placeTool();
+      return {
+        setSubtitle(text) { sub.textContent = text; },
+        remove() { extraTools.delete(entry); button.remove(); entry.hidden?.removeAttribute(replacedTool); },
+      };
+    }
+    function hideReplacedTools(panel) {
+      for (const entry of extraTools) {
+        if (!entry.replaces) continue;
+        const row = panel && MeetMap.unavailableTool(panel, entry.replaces);
+        if (row === entry.hidden) continue;
+        entry.hidden?.removeAttribute(replacedTool);
+        row?.setAttribute(replacedTool, '');
+        entry.hidden = row;
+      }
+    }
     const toolsPanel = MeetMap.SEL.panelContent(MeetMap.PANEL.tools);
     const toolsControl = MeetMap.SEL.panelButton(MeetMap.PANEL.tools);
     const collapsed = '#meet-enhancer-record-tool[data-native-collapsed]';
@@ -564,19 +606,20 @@
       nativeToggle.setAttribute('aria-expanded', String(nativeExpanded));
       toolHost.toggleAttribute('data-native-collapsed', !nativeExpanded);
     }
-    function openFromTools() {
-      // A right-docked recorder takes over the open drawer. Closing and immediately reopening
+    function openFromTools(target) {
+      // A right-docked window takes over the open drawer. Closing and immediately reopening
       // it can hit Meet's limit on opening panels.
-      if (win.getMode() === 'docked') {
-        win.open();
+      if (target.getMode() === 'docked') {
+        target.open();
         return;
       }
       MeetMap.toolsButton()?.click();
-      setTimeout(() => win.open(), 300);
+      setTimeout(() => target.open(), 300);
     }
     function placeTool() {
       const panels = [...document.querySelectorAll(toolsPanel)];
       const panel = panels.find(MeetMap.visible) || panels[0];
+      hideReplacedTools(panel);
       const placement = panel && MeetMap.meetingToolsPlacement(panel);
       if (!placement) { toolHost.remove(); return; }
       const { after, collapsible } = placement;
@@ -661,19 +704,19 @@
     function recordingCard(rec) {
       const count = rec.files.length;
       const total = rec.files.reduce((bytes, file) => bytes + file.size, 0);
-      const summary = `${count} ${count === 1 ? 'file' : 'files'}${total ? ` · ${size(total)} total` : ''}`;
+      const summary = `${count} ${count === 1 ? tr('file', 'arquivo') : tr('files', 'arquivos')}${total ? ` · ${size(total)} total` : ''}`;
       const hasVideo = rec.files.some((file) => recordingFileIcon(file.name) === 'video');
-      const saveLabel = canPick && folder ? `Save to ${folder.name}` : canPick ? 'Save to folder…' : 'Download';
+      const saveLabel = canPick && folder ? tr(`Save to ${folder.name}`, `Salvar em ${folder.name}`) : canPick ? tr('Save to folder…', 'Salvar numa pasta…') : tr('Download', 'Baixar');
       const files = rec.files.map((file) => el('li', {}, icon(recordingFileIcon(file.name)),
         el('span', { class: 'file-name', title: file.name }, file.name),
         el('span', { class: 'file-size' }, size(file.size))));
       const deleteButton = confirmDelete === rec.name
-        ? el('button', { type: 'button', class: 'danger', disabled: busy, onclick: () => remove(rec) }, 'Confirm delete')
-        : el('button', { type: 'button', class: 'icon', title: 'Delete', 'aria-label': `Delete ${rec.name}`, disabled: busy, onclick: () => remove(rec) }, icon('delete'));
+        ? el('button', { type: 'button', class: 'danger', disabled: busy, onclick: () => remove(rec) }, tr('Confirm delete', 'Confirmar exclusão'))
+        : el('button', { type: 'button', class: 'icon', title: tr('Delete', 'Excluir'), 'aria-label': tr(`Delete ${rec.name}`, `Excluir ${rec.name}`), disabled: busy, onclick: () => remove(rec) }, icon('delete'));
       return el('article', { class: 'card' },
         el('div', { class: 'card-heading' }, icon(hasVideo ? 'video' : ICON),
           el('div', { class: 'grow' }, el('h4', { class: 'card-title' }, rec.name), el('p', { class: 'sub' }, summary)),
-          rec.name === lastSaved ? el('span', { class: 'badge' }, 'New') : null),
+          rec.name === lastSaved ? el('span', { class: 'badge' }, tr('New', 'Nova')) : null),
         count ? el('ul', { class: 'files' }, ...files) : null,
         el('div', { class: 'actions' }, deleteButton,
           el('button', { type: 'button', class: 'primary', title: saveLabel, disabled: busy || !count, onclick: () => saveToFolder(rec) },
@@ -683,9 +726,9 @@
     function recordingHistory() {
       const done = list.filter((rec) => rec.name !== status.folder);
       const history = el('div', { id: 'recordings-list', hidden: !historyExpanded },
-        done.length ? null : el('div', { class: 'empty' }, icon('video'), el('span', {}, 'No recordings yet')),
+        done.length ? null : el('div', { class: 'empty' }, icon('video'), el('span', {}, tr('No recordings yet', 'Nenhuma gravação ainda'))),
         ...done.map(recordingCard));
-      const toggleLabel = () => historyExpanded ? 'Hide recordings' : 'Show recordings';
+      const toggleLabel = () => historyExpanded ? tr('Hide recordings', 'Ocultar gravações') : tr('Show recordings', 'Mostrar gravações');
       const toggle = el('button', {
         type: 'button', class: 'icon history-toggle', 'aria-controls': history.id,
         'aria-expanded': String(historyExpanded), 'aria-label': toggleLabel(), title: toggleLabel(),
@@ -699,46 +742,48 @@
       }, icon('chevron'));
       return el('section', { class: 'history-section', 'aria-labelledby': 'recordings-heading' },
         el('div', { class: 'head' },
-          el('h3', { id: 'recordings-heading' }, 'Recordings in this browser'),
+          el('h3', { id: 'recordings-heading' }, tr('Recordings in this browser', 'Gravações neste navegador')),
           el('div', { class: 'history-actions' },
-            el('button', { type: 'button', class: 'icon', title: 'Refresh', 'aria-label': 'Refresh the list', onclick: () => void refresh() }, icon('history')),
+            el('button', { type: 'button', class: 'icon', title: tr('Refresh', 'Atualizar'), 'aria-label': tr('Refresh the list', 'Atualizar a lista'), onclick: () => void refresh() }, icon('history')),
             toggle)),
         history);
     }
 
     function render() {
       rows = new Map(); timeNode = null; micMeter = null;
-      const parts = [];
+      // Like Meet's own tools: a line saying what this is, then outlined cards.
+      const parts = [el('p', { class: 'intro' }, tr('Record this call on this computer. Let everyone know before you start.', 'Grave esta chamada neste computador. Avise a todos antes de começar.'))];
       const recording = status.state === 'recording', saving = status.state === 'saving';
       if (recording || saving) {
         const streams = status.audioProvider === 'streams';
-        const recordingDetail = streams ? (status.video ? 'Separated audio and screen' : 'Separated audio streams')
-          : (status.video ? 'Screen and one audio track' : 'Everyone in one audio track');
+        const recordingDetail = streams ? (status.video ? tr('Separated audio and screen', 'Faixas separadas e tela') : tr('Separated audio streams', 'Faixas de áudio separadas'))
+          : (status.video ? tr('Screen and one audio track', 'Tela e uma faixa de áudio') : tr('Everyone in one audio track', 'Todos numa faixa de áudio'));
         timeNode = el('span', { class: 'time' }, clock(status.elapsed || 0));
-        parts.push(el('section', { class: 'capture' },
-          el('div', { class: 'live' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), el('h2', {}, saving ? 'Finishing…' : 'Recording'), timeNode),
+        parts.push(el('section', { class: 'tool-card' },
+          el('div', { class: 'live' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), el('h2', {}, saving ? tr('Finishing…', 'Finalizando…') : tr('Recording', 'Gravando')), timeNode),
           el('p', { class: 'caption' }, recordingDetail),
-          el('button', { type: 'button', class: 'big stop', disabled: saving || busy, onclick: stopRecording }, icon('stop'), saving ? 'Finishing the files…' : 'Stop recording')));
+          el('div', { class: 'actions' },
+            el('button', { type: 'button', class: 'filled stop', disabled: saving || busy, onclick: stopRecording }, saving ? tr('Finishing the files…', 'Finalizando os arquivos…') : tr('Stop recording', 'Parar gravação')))));
         if (streams) {
           micMeter = meter(status.mic?.level || 0);
-          const voices = el('div', { class: 'voices' }, el('div', { class: 'voice' }, el('span', { class: 'name' }, 'You (microphone)'), micMeter));
+          const voices = el('div', { class: 'voices' }, el('div', { class: 'voice' }, el('span', { class: 'name' }, tr('You (microphone)', 'Você (microfone)')), micMeter));
           for (const sp of status.speakers || []) voices.append(voiceRow(sp));
-          parts.push(el('section', {}, el('h3', {}, 'Audio streams'),
-            el('p', { class: 'caption small' }, 'Participant matches are estimates in the stream report.'),
+          parts.push(el('section', { class: 'tool-card' }, el('h3', { class: 'card-heading-text' }, tr('Audio streams', 'Fluxos de áudio')),
+            el('p', { class: 'caption small' }, tr('Participant matches are estimates in the stream report.', 'A associação com participantes é uma estimativa (veja o relatório).')),
             voices,
-            status.video && !status.tabAudio ? el('p', { class: 'small' }, 'The video is silent. Audio is saved in separate files.') : null));
+            status.video && !status.tabAudio ? el('p', { class: 'small' }, tr('The video is silent. Audio is saved in separate files.', 'O vídeo fica sem som. O áudio vai em arquivos separados.')) : null));
         }
       } else {
         const video = el('input', {
           type: 'checkbox', role: 'switch', checked: withVideo, disabled: busy,
-          'aria-label': 'Record the screen too', 'aria-describedby': 'record-screen-description',
+          'aria-label': tr('Record the screen too', 'Gravar a tela também'), 'aria-describedby': 'record-screen-description',
           onchange: () => { withVideo = video.checked; },
         });
         const shareHint = el('span');
         function updateShareHint() {
           shareHint.textContent = audioProvider === 'host'
-            ? 'Let everyone know before recording. Choose this Meet tab in Chrome and turn on “Also share tab audio”.'
-            : 'Let everyone know before recording. Choose this Meet tab in Chrome.';
+            ? tr('Let everyone know before recording. Choose this Meet tab in Chrome and turn on “Also share tab audio”.', 'Avise a todos antes de gravar. No Chrome, escolha esta aba do Meet e ative “Também compartilhar o áudio da guia”.')
+            : tr('Let everyone know before recording. Choose this Meet tab in Chrome.', 'Avise a todos antes de gravar. No Chrome, escolha esta aba do Meet.');
         }
         function providerOption(value, name, description, experimental = false) {
           const descriptionId = `audio-provider-${value}-description`;
@@ -749,32 +794,31 @@
           });
           return el('label', { class: 'provider' }, radio, el('span', { class: 'grow' },
             el('span', { class: 'provider-title' }, el('span', { class: 'label' }, name),
-              experimental ? el('span', { class: 'experimental' }, 'Experimental') : null),
+              experimental ? el('span', { class: 'experimental' }, tr('Experimental', 'Experimental')) : null),
             el('span', { class: 'sub', id: descriptionId }, description)));
         }
         updateShareHint();
-        parts.push(el('section', { class: 'capture' },
-          el('h2', {}, 'Record this call'),
-          el('p', { class: 'caption' }, 'Recordings are stored in this browser.'),
-          el('fieldset', { class: 'providers' }, el('legend', {}, 'Audio provider'),
-            el('div', { class: 'provider-group' },
-              providerOption('host', 'Host', 'The meeting and your microphone in one local audio track.'),
-              providerOption('streams', 'Separated streams', 'One local file per detected stream, plus your microphone and a stream report.', true))),
+        parts.push(el('section', { class: 'tool-card' },
+          el('h2', { class: 'card-heading-text' }, tr('New recording', 'Nova gravação')),
+          el('fieldset', { class: 'providers' }, el('legend', {}, tr('Audio', 'Áudio')),
+            providerOption('host', tr('Host', 'Faixa única'), tr('The meeting and your microphone in one local audio track.', 'A reunião e seu microfone numa faixa de áudio local.')),
+            providerOption('streams', tr('Separated streams', 'Faixas separadas'), tr('One local file per detected stream, plus your microphone and a stream report.', 'Um arquivo local por fluxo detectado, mais seu microfone e um relatório dos fluxos.'), true)),
           el('label', { class: 'option' }, icon('screen'),
-            el('span', { class: 'grow' }, el('span', { class: 'label' }, 'Record the screen too'),
-              el('span', { class: 'sub', id: 'record-screen-description' }, 'Include video and presentation')),
+            el('span', { class: 'grow' }, el('span', { class: 'label' }, tr('Record the screen too', 'Gravar a tela também')),
+              el('span', { class: 'sub', id: 'record-screen-description' }, tr('Include video and presentation', 'Inclui vídeo e apresentação'))),
             el('span', { class: 'switch' }, video, el('span', { class: 'knob' }, icon('check')))),
-          el('div', { class: 'note small' }, icon('info'), shareHint),
-          el('button', { type: 'button', class: 'big start', disabled: busy, onclick: () => startRecording(withVideo) }, icon(ICON), busy ? 'Starting…' : 'Start recording')));
+          el('p', { class: 'note small' }, icon('info'), shareHint),
+          el('div', { class: 'actions' },
+            el('button', { type: 'button', class: 'filled start', disabled: busy, onclick: () => startRecording(withVideo) }, busy ? tr('Starting…', 'Iniciando…') : tr('Start recording', 'Iniciar gravação')))));
       }
       if (message) parts.push(el('div', { class: `message${message.error ? ' error' : ''}`, role: 'status' }, message.text));
       parts.push(el('section', { class: 'location-section' },
         el('button', {
           type: 'button', class: 'location', disabled: !canPick, onclick: chooseLocation,
-          'aria-label': 'Change where recordings are saved', 'aria-describedby': 'recording-save-location',
+          'aria-label': tr('Change where recordings are saved', 'Mudar onde as gravações são salvas'), 'aria-describedby': 'recording-save-location',
         }, icon('folder'),
-          el('span', { class: 'grow' }, el('span', { class: 'label' }, 'Save location'),
-            el('span', { class: 'sub', id: 'recording-save-location' }, !canPick ? 'Downloads' : folder ? `${folder.name} / one folder per recording` : 'Ask each time')),
+          el('span', { class: 'grow' }, el('span', { class: 'label' }, tr('Save location', 'Local para salvar')),
+            el('span', { class: 'sub', id: 'recording-save-location' }, !canPick ? tr('Downloads', 'Downloads') : folder ? tr(`${folder.name} / one folder per recording`, `${folder.name} / uma pasta por gravação`) : tr('Ask each time', 'Perguntar sempre'))),
           canPick ? icon('chevron') : null)));
       parts.push(recordingHistory());
       root.replaceChildren(...parts);
@@ -782,7 +826,7 @@
     }
 
     function voiceRow(sp) {
-      const input = el('input', { type: 'text', value: sp.label, 'aria-label': `Name for ${sp.label}`, maxlength: '60', spellcheck: 'false' });
+      const input = el('input', { type: 'text', value: sp.label, 'aria-label': tr(`Name for ${sp.label}`, `Nome de ${sp.label}`), maxlength: '60', spellcheck: 'false' });
       let timer = 0;
       const entry = { row: null, meter: null, input, edited: false };
       input.addEventListener('input', () => { entry.edited = true; clearTimeout(timer); timer = setTimeout(() => void command('rename', { key: sp.key, label: input.value }), 300); });
@@ -805,7 +849,7 @@
         if (!r) { voices?.append(voiceRow(sp)); continue; }
         setMeter(r.meter, sp.level);
         r.row.dataset.talking = String(!!sp.talking);
-        if (!r.edited && shadow.activeElement !== r.input && r.input.value !== sp.label) { r.input.value = sp.label; r.input.setAttribute('aria-label', `Name for ${sp.label}`); }
+        if (!r.edited && shadow.activeElement !== r.input && r.input.value !== sp.label) { r.input.value = sp.label; r.input.setAttribute('aria-label', tr(`Name for ${sp.label}`, `Nome de ${sp.label}`)); }
       }
       badge();
     }
@@ -824,6 +868,7 @@
     let stopped = false;
     return {
       window: win,
+      addTool,
       stop() {
         if (stopped) return;
         stopped = true;
@@ -832,6 +877,8 @@
         toolObserver.disconnect();
         cancelAnimationFrame(toolFrame);
         clearCallOptions();
+        for (const entry of [...extraTools]) entry.hidden?.removeAttribute(replacedTool);
+        extraTools.clear();
         toolHost.remove();
         toolSheet.remove();
         win.destroy();

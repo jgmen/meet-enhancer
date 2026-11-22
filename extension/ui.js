@@ -30,11 +30,13 @@
    * @param {string} [options.iconPath] SVG path for the launcher and Meet toolbar entry (Material Symbols by default).
    * @param {string} [options.iconViewBox] viewBox for iconPath (default '0 -960 960 960', Material Symbols).
    * @param {boolean} [options.toolbar] Meet toolbar entries toggle this window (first one wins).
+   * @param {() => void} [options.onBack] Shows a back arrow (like Meet's own tools) that runs this.
+   * @param {string} [options.backLabel] Accessible name of that arrow.
    * @param {() => void} [options.onOpenNative] Adds "Open in browser side panel" to the menu.
    * @param {() => boolean} [options.isValid] Checked on every layout pass; false destroys the window.
    * @param {() => void} [options.onDestroy]
    */
-  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, iconPath = null, iconViewBox = '0 -960 960 960', onOpenNative, isValid, onDestroy } = {}) {
+  function create({ id, label = 'Window', title = '', content = null, mode = 'docked', width, height, launcher = false, toolbar = false, iconPath = null, iconViewBox = '0 -960 960 960', onOpenNative, onBack, backLabel, isValid, onDestroy } = {}) {
     if (!MODES.includes(mode)) throw new TypeError(`Unknown window mode: ${mode}`);
     id ??= [...shared.windows].some(w => w.id === DEFAULT_ID) ? `meet-enhancer-window-${shared.count + 1}` : DEFAULT_ID;
     const cascade = 32 * (shared.count++ % 8);
@@ -91,6 +93,8 @@
     shadow.append(style, launcherButton, status);
     // Generic window chrome (meet-window.js); its body is an empty slot for future content.
     const meetWindow = MeetWindow.create({ id:id === DEFAULT_ID ? 'meet-window' : `${id}-window`, label, title });
+    // A window that is one of Meeting tools: back arrow to the tools list, like Meet's Timer.
+    if (onBack) meetWindow.setBack(onBack, backLabel);
     const panel = meetWindow.element;
     const { close, minimize, maximize:expandButton, dragHandle:moveHandle, resizeHandle, edgeHandles } = meetWindow;
     const LAYOUTS = [['docked','Right side'],['docked-left','Left side'],['floating','Floating window'],['stage','Meeting full screen']];

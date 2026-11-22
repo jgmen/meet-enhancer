@@ -9,6 +9,7 @@
     minimize: [['path', {d:'M6 17h12', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round'}]],
     maximize: [['rect', {x:5.5, y:5.5, width:13, height:13, rx:1.5, stroke:'currentColor', 'stroke-width':1.8, fill:'none'}]],
     restore: [['rect', {x:4.5, y:8.5, width:11, height:11, rx:1.5, stroke:'currentColor', 'stroke-width':1.8, fill:'none'}], ['path', {d:'M8.5 5.5h8.5a1.5 1.5 0 0 1 1.5 1.5v8.5', stroke:'currentColor', 'stroke-width':1.8, fill:'none'}]],
+    back: [['path', {d:'M7.83 13l5.59 5.59L12 20l-8-8 8-8 1.41 1.41L7.83 11H20v2Z', fill:'currentColor'}]],
     close: [['path', {d:'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12Z', fill:'currentColor'}]],
     check: [['path', {d:'M5 12.5l4.5 4.5L19 7.5', stroke:'currentColor', 'stroke-width':1.8, fill:'none', 'stroke-linecap':'round', 'stroke-linejoin':'round'}]],
   };
@@ -39,6 +40,10 @@
     .meet-window-icon { display:grid; place-items:center; flex:none; width:var(--me-window-control-size,40px); height:var(--me-window-control-size,40px); border-radius:50%; color:var(--mw-muted); transition:background-color 120ms; }
     .meet-window-icon:hover { background:var(--mw-icon-hover); }
     .meet-window-icon:active { background:var(--mw-icon-pressed); }
+    /* A tool of Meeting tools: back arrow, title and close, like Meet's Timer (2026-11-22). */
+    .meet-window-back[hidden] { display:none!important; }
+    .meet-window[data-tool][data-mode="docked"] .meet-window-header > .meet-window-icon:is(.meet-window-minimize,.meet-window-maximize) { display:none; }
+    .meet-window[data-tool] .meet-window-drag { padding-inline-start:8px; }
     .meet-window-close-glyph {
       width:24px; height:24px; pointer-events:none;
       font:400 24px/1 "Google Material Icons"; font-feature-settings:"liga"; -webkit-font-smoothing:antialiased;
@@ -91,16 +96,22 @@
     heading.textContent = title; dragHandle.append(heading);
     const minimize = iconButton('minimize', 'Minimize window');
     const maximize = iconButton('maximize', 'Maximize window');
+    minimize.classList.add('meet-window-minimize'); maximize.classList.add('meet-window-maximize');
     const close = iconButton('close', 'Close window');
+    // Shown for windows that are one of Meeting tools (setBack): returns to the tools list.
+    const back = iconButton('back', 'Back');
+    back.classList.add('meet-window-back'); back.hidden = true;
     function matchNativeCloseIcon() {
       const loaded = [...document.fonts].some(({ family, status }) =>
         status === 'loaded' && family.replace(/["']/g, '') === 'Google Material Icons');
       if (!loaded) return;
-      const glyph = document.createElement('i');
-      glyph.className = 'meet-window-close-glyph';
-      glyph.setAttribute('aria-hidden', 'true');
-      glyph.textContent = 'close';
-      close.replaceChildren(glyph);
+      for (const [button, name] of [[close, 'close'], [back, 'arrow_back']]) {
+        const glyph = document.createElement('i');
+        glyph.className = 'meet-window-close-glyph';
+        glyph.setAttribute('aria-hidden', 'true');
+        glyph.textContent = name;
+        button.replaceChildren(glyph);
+      }
       document.fonts.removeEventListener('loadingdone', matchNativeCloseIcon);
     }
     // Meet may finish loading its icon font after the extension creates its windows.
@@ -111,7 +122,7 @@
     menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Window options');
     menu.id = `${id}-menu`;
     dragHandle.setAttribute('aria-controls', menu.id);
-    header.append(dragHandle, minimize, maximize, close, menu);
+    header.append(back, dragHandle, minimize, maximize, close, menu);
     const body = document.createElement('div');
     body.className = 'meet-window-body';
     const resizeHandle = document.createElement('button');
@@ -176,6 +187,12 @@
     return {
       element, style, header, body, menu, menuButton: dragHandle, dragHandle, minimize, maximize, close, resizeHandle, edgeHandles,
       setTitle(text) { heading.textContent = text; },
+      /** Makes this window look like one of Meeting tools: a back arrow (run `onBack`) and no minimize/maximize while docked. */
+      setBack(onBack, text = 'Back') {
+        back.hidden = !onBack; back.onclick = onBack || null;
+        back.setAttribute('aria-label', text); back.title = text;
+        element.toggleAttribute('data-tool', !!onBack);
+      },
       setMenu, setChecked, setMaximized, closeMenu: () => setMenuOpen(false, false),
       destroy() {
         document.removeEventListener('pointerdown', onOutside, true);

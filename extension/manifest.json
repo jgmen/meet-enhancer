@@ -60,6 +60,7 @@
         "meet-panels.js",
         "canvas-agent-bridge.js",
         "meet-recorder-ui.js",
+        "meet-tool-pages.js",
         "content.js"
       ],
       "run_at": "document_idle"
