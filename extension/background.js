@@ -64,6 +64,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       .catch(() => respond({ ok:false }));
     return true;
   }
+  if (message?.type === 'MEET_TRANSCRIBER_LOAD') {
+    // The transcription's audio source (meet-transcriber.js, with the stream taps it shares with
+    // the recorder) runs in Meet's page, where the call's audio is. Loaded on the first use; a
+    // running version stays, an older idle one is replaced by the new file itself.
+    chrome.scripting.executeScript({ target:{ tabId, frameIds:[sender.frameId ?? 0] }, world:'MAIN', files:['meet-stream-recorder.js', 'meet-transcriber.js'] })
+      .then(() => respond({ ok:true }), () => respond({ ok:false }));
+    return true;
+  }
   if (message?.type === 'MEET_SUPPORT_OPEN') {
     // Call open directly in the gesture-originated message, without async work first.
     chrome.sidePanel.open({ tabId }).then(

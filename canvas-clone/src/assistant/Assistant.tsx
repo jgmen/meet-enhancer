@@ -9,7 +9,9 @@ import { Markdown } from './Markdown'
 import { ChatError, USAGE_URL, authStatus, dismissAuthError, listModels, onAuthChange, signIn, signOut, type Attachment, type AuthStatus, type ChatTurn, type Model } from './chatgpt'
 import { PAGE_DRAG_TYPE, PAGE_REQUEST, type PageDragInfo, type PagePayload } from '../canvas/page-drag-protocol'
 
-import { snapshotScope, canvasRequest, pageLabel, type CanvasResults } from '../canvas/agent-protocol'
+import { snapshotScope, canvasRequest, type CanvasResults } from '../canvas/agent-protocol'
+import { AgentActivity } from './AgentActivity'
+import type { Activity } from './activity'
 import type { Decision } from './agent'
 
 type Area = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
@@ -21,6 +23,8 @@ const store = {
   set: (key: string, value: unknown) => { void chromeApi?.storage?.local?.set({ [key]: value }).catch(() => {}) },
 }
 const openTab = (url: string) => { if (chromeApi?.tabs) void chromeApi.tabs.create({ url }); else window.open(url, '_blank', 'noopener') }
+const portuguese = /^pt(?:-|$)/i.test(navigator.language)
+const t = (en: string, pt: string) => portuguese ? pt : en
 
 // Meet's four-point sparkle (as in its AI features), drawn in the accent color.
 const Sparkle = () => (
@@ -67,7 +71,7 @@ export function Assistant({ meeting }: { meeting: string }) {
   const [dragging, setDragging] = useState(false)
   const dragDepth = useRef(0)
   const [review, setReview] = useState<(Decision & { choose(value: string | null): void }) | null>(null)
-  const [activity, setActivity] = useState<string[]>([])
+  const [activity, setActivity] = useState<Activity[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ChatError | null>(null)
   const [menu, setMenu] = useState(false)
@@ -136,13 +140,16 @@ export function Assistant({ meeting }: { meeting: string }) {
             </button>
             <p className="as-note">Requires ChatGPT Plus or Pro.</p>
           </div>
-          <p className="as-privacy"><Icon name="lock" size={16} /><span>Only you can see this chat. The assistant doesn’t listen to the meeting.</span></p>
+          <p className="as-privacy"><Icon name="lock" size={16} /><span>Only you can see this chat. The assistant knows what was said in the call only while Transcribe (Meeting tools) is on.</span></p>
         </div>
       </div>
     )
   }
 
   const current = models.find((m) => m.slug === model)
+  const lastTurn = turns.at(-1)
+  const retryTurns = lastTurn?.role === 'user' ? turns
+    : lastTurn && !lastTurn.content ? turns.slice(0, -1) : null
 
   async function run(base: ChatTurn[]) {
     if (!model || abort.current) return
@@ -151,8 +158,15 @@ export function Assistant({ meeting }: { meeting: string }) {
     const signal = controller.signal
     let answer = '', capture: CanvasResults['capture'] | null = null, viewed = false
     let privateContext = !!base.at(-1)?.attachments?.length
-    const traces: string[] = []
-    const trace = (note: string) => { traces.push(note); setActivity([...traces]) }
+    const traces: Activity[] = []
+    const track = (entry: Activity) => {
+      const index = traces.push(entry) - 1
+      setActivity([...traces])
+      return (updated: Activity) => {
+        traces[index] = updated
+        if (abort.current === controller) setActivity([...traces])
+      }
+    }
     const decide = (decision: Decision) => new Promise<string | null>((resolve) => {
       signal.throwIfAborted()
       const stop = () => choose(null)
@@ -166,7 +180,9 @@ export function Assistant({ meeting }: { meeting: string }) {
       const canvasScope = viewed ? snapshotScope(capture?.snapshot) : null
       const question = { ...base[base.length - 1], canvasScope, privateContext }
       const final: ChatTurn[] = [...base.slice(0, -1), question]
-      if (answer) final.push({ role: 'assistant', content: answer, canvasScope, privateContext, sources: traces })
+      const sources = traces.map((entry): Activity => entry.status === 'running'
+        ? { ...entry, status: signal.aborted ? 'stopped' : 'failed' } : entry)
+      if (answer || sources.length) final.push({ role: 'assistant', content: answer, canvasScope, privateContext, sources })
       setTurns(final); store.set(chatKey, final.slice(-60))
     }
     setTurns([...base, { role: 'assistant', content: '' }])
@@ -176,13 +192,14 @@ export function Assistant({ meeting }: { meeting: string }) {
       const showViewed = () => {
         if (viewed || !capture) return
         viewed = true
-        const { page, truncated, limitations } = capture.snapshot
-        const pictureStatus = page.kind === 'whiteboard' && capture.pictures.length ? ' · whiteboard image included' : ''
-        trace(`${pageLabel(page)}${pictureStatus}${truncated ? ' · truncated' : ''} ${limitations.join(' ')}`.trim())
+        const { page, pdfPage, truncated, limitations } = capture.snapshot
+        track({ kind: 'read', status: 'done', page, pdfPage, partial: truncated, limitations,
+          image: page.kind === 'whiteboard' && capture.pictures.length > 0 })
       }
       const { runAgent } = await import('./agent')
       const result = await runAgent({
-        model, turns: base, capture, signal, decide, trace: (note) => { privateContext = true; trace(note) }, viewed: showViewed,
+        model, turns: base, capture, signal, decide, track, viewed: showViewed, meeting,
+        markPrivate: () => { privateContext = true },
         display: (delta) => { answer += delta; setTurns([...base, { role: 'assistant', content: answer }]) },
       })
       answer = result.answer; privateContext ||= result.expanded
@@ -259,34 +276,40 @@ export function Assistant({ meeting }: { meeting: string }) {
       {!turns.length && !busy && (
         <div className="as-card as-info">
           <p className="as-info__title"><Sparkle />Only you see this conversation</p>
-          <p>ChatGPT can see the selected Canvas page, including drawings, images and the current PDF page. You can ask about it directly.</p>
+          <p>ChatGPT can see the selected Canvas page, including drawings, images and the current PDF page, and what was said in the call when Transcribe is on. You can ask about either directly.</p>
         </div>
       )}
 
       <div className="as-list" ref={listRef} aria-live="polite"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>
-        {turns.map((turn, i) => turn.role === 'user'
-          ? <div key={i} className="as-msg as-msg--user">
+        {turns.map((turn, i) => {
+          if (turn.role === 'user') return <div key={i} className="as-msg as-msg--user">
               {!!turn.attachments?.length && <span className="as-attachments">{turn.attachments.map((a, j) => <AttachmentChip key={j} item={a} />)}</span>}
               {turn.content}
             </div>
-          : <div key={i} className="as-msg as-msg--assistant">{turn.sources?.map((note, j) => <small className="as-source" key={j}>{note}</small>)}{turn.content ? <Markdown text={turn.content} /> : <span className="as-typing" aria-label="Thinking"><i /><i /><i /></span>}</div>)}
-        {activity.map((note, i) => <small key={i} className="as-source">{note}</small>)}
-        {review && <section className="as-card as-review" aria-label="Canvas review">
-          <strong>{review.title}</strong>
-          {review.preview && <pre>{review.preview}</pre>}
-          <div className="as-actions">
-            {review.options.map((o) => <button type="button" key={o.value} className="lc-btn lc-btn--primary" onClick={() => review.choose(o.value)}>{o.label}</button>)}
-            <button type="button" className="lc-btn" onClick={() => review.choose(null)}>Cancel</button>
+          const pending = busy && i === turns.length - 1
+          return <div key={i} className="as-msg as-msg--assistant">
+            <AgentActivity entries={pending ? activity : turn.sources ?? []} t={t} />
+            {pending && review && <section className="as-card as-review" aria-label="Canvas review">
+              <strong>{review.title}</strong>
+              {review.preview && <pre>{review.preview}</pre>}
+              <div className="as-actions">
+                {review.options.map((o) => <button type="button" key={o.value} className="lc-btn lc-btn--primary" onClick={() => review.choose(o.value)}>{o.label}</button>)}
+                <button type="button" className="lc-btn" onClick={() => review.choose(null)}>Cancel</button>
+              </div>
+            </section>}
+            {turn.content ? <Markdown text={turn.content} />
+              : pending && !review && activity.at(-1)?.status !== 'running' &&
+                <span className="as-typing" role="status" aria-label={t('Thinking', 'Pensando')}><i /><i /><i /></span>}
           </div>
-        </section>}
+        })}
         {error && (
           <div className="as-error" role="alert">
             <p>{error.message}</p>
             {error.kind === 'limit' && <button type="button" className="lc-btn" onClick={() => openTab(USAGE_URL)}>Manage usage</button>}
             {error.kind === 'signin' && <button type="button" className="lc-btn" onClick={() => void signIn()}>Continue with ChatGPT</button>}
-            {(error.kind === 'retry' || error.kind === 'other') && turns[turns.length - 1]?.role === 'user' &&
-              <button type="button" className="lc-btn" onClick={() => void run(turns)}>Retry</button>}
+            {(error.kind === 'retry' || error.kind === 'other') && retryTurns &&
+              <button type="button" className="lc-btn" onClick={() => void run(retryTurns)}>Retry</button>}
           </div>
         )}
       </div>

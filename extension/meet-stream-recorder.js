@@ -155,6 +155,8 @@ var MeetStreamRecorder = (() => {
         const identified = first?.[1] >= 3 && (!second || first[1] >= 3 * second[1]);
         const status = csrcs.length > 1 ? 'multiple-contributors' : identified ? 'inferred' : second ? 'ambiguous' : 'unassigned';
         const participant = status === 'inferred' ? participantIds.get(first[0]) : null;
+        // The tile (Meet's participant id) behind the stream right now, for live labels (speakerOf).
+        state.tile = status === 'inferred' ? first[0] : null;
         const signature = JSON.stringify([csrcs, status, participant]);
         if (signature === state.signature) continue;
         state.signature = signature;
@@ -181,6 +183,10 @@ var MeetStreamRecorder = (() => {
     poll();
     const timer = setInterval(poll, POLL_MS);
     return {
+      /** Meet's participant id (tile) inferred for a stream right now, or null. */
+      speakerOf: (key) => active.get(key)?.tile ?? null,
+      /** Streams loud in the last moment (their keys). */
+      loud: () => [...active.values()].filter(({ heardAt }) => performance.now() - heardAt <= POLL_MS * 1.5).map(({ key }) => key),
       async stop() {
         stopped = true;
         clearInterval(timer);
@@ -191,5 +197,64 @@ var MeetStreamRecorder = (() => {
     };
   }
 
-  return { start };
+  // ---- Meet's voice indicators -------------------------------------------------------------------
+  // Watches the indicator of every tile (selectors from meet-map.js, sent by the UI) and keeps when
+  // each one changed. Learns which participant is this computer's person: the one whose indicator
+  // moves while the microphone is loud and the tab is quiet. Shared by the recorder and the
+  // transcriber (meet-transcriber.js).
+  function watchTiles(selectors, isSelfMoment) {
+    const KEEP_MS = 5000;
+    const moves = new Map();   // participant id -> [times]
+    const selfVotes = new Map();
+    const watched = new WeakSet();
+    const participantOf = (node) => node.closest?.(selectors.participant)?.getAttribute('data-participant-id') || null;
+    const observer = new MutationObserver((records) => {
+      const now = performance.now();
+      for (const record of records) {
+        const id = participantOf(record.target);
+        if (!id) continue;
+        const list = moves.get(id) || [];
+        list.push(now);
+        while (list.length && now - list[0] > KEEP_MS) list.shift();
+        moves.set(id, list);
+      }
+    });
+    function scan() {
+      for (const tile of document.querySelectorAll(selectors.participant)) {
+        const id = tile.getAttribute('data-participant-id');
+        if (id && [...tile.querySelectorAll('i')].some((i) => selectors.selfTileIcons?.includes(i.textContent.trim()))) ownTile = id;
+        for (const indicator of tile.querySelectorAll(selectors.speaking)) {
+          if (watched.has(indicator)) continue;
+          watched.add(indicator);
+          observer.observe(indicator, { attributes: true, attributeFilter: ['class'] });
+        }
+      }
+    }
+    function activeAround(t, windowMs) {
+      const out = new Map();
+      for (const [id, list] of moves) {
+        let n = 0;
+        for (const time of list) if (Math.abs(time - t) <= windowMs) n++;
+        if (n) out.set(id, n);
+      }
+      return out;
+    }
+    // This computer's tile, from its own controls; learned from the microphone if Meet hides them.
+    let ownTile = null, selfId = null;
+    function learn() {
+      if (!isSelfMoment()) return;
+      for (const [id] of activeAround(performance.now() - 150, 250)) selfVotes.set(id, (selfVotes.get(id) || 0) + 1);
+      let top = null, max = 0;
+      for (const [id, n] of selfVotes) if (n > max) { top = id; max = n; }
+      if (top && max >= 5) selfId = top;
+    }
+    scan();
+    const timers = [setInterval(scan, 1000), setInterval(learn, 100)];
+    return {
+      activeAround, self: () => ownTile || selfId,
+      stop() { observer.disconnect(); timers.forEach(clearInterval); },
+    };
+  }
+
+  return { start, watchTiles };
 })();

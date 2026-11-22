@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.37.0
+# Meet Enhancer — versão 0.38.0
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 
@@ -204,3 +204,15 @@ Em **Record → Audio provider**, selecione um provedor antes de iniciar a grava
 O microfone é gravado direto do dispositivo que o Meet está usando, sem a supressão de ruído e o ganho automático do Meet. O cancelamento de eco continua ligado, para o som da chamada nos alto-falantes não entrar no arquivo. Enquanto você está no mudo do Meet, o arquivo recebe silêncio. Se o dispositivo não abrir, a gravação usa a faixa que o Meet envia.
 
 As gravações ficam no OPFS, no navegador. Use **Save to folder…** para exportar ou **Delete** para apagar. A gravação termina ao sair da chamada ou ao interromper o compartilhamento. O codificador local é o [Mediabunny](https://mediabunny.dev/). Os resultados da chamada de teste e a análise do NetEq estão em [Meet Research](../meet-research/architecture/audio-pipeline.md).
+
+### Transcrição ao vivo
+
+Em *Ferramentas da reunião*, **Transcrever** (depois de Perg e Resp) transcreve a chamada enquanto ela acontece, com um modelo de fala. As legendas do Meet não são usadas: o áudio vem da mesma base da gravação em faixas separadas, sem o seletor de abas do Chrome.
+
+- **De onde vem o áudio:** [meet-transcriber.js](meet-transcriber.js) roda na página do Meet (carregado no primeiro uso por `MEET_TRANSCRIBER_LOAD`) e usa os taps de [meet-stream-recorder.js](meet-stream-recorder.js): cada fluxo remoto que o Meet decodifica é uma fonte, e o microfone deste computador é outra (aberto do mesmo dispositivo do Meet, com supressão de ruído; em silêncio enquanto você está no mudo). Tudo vira 16 kHz mono e segue em pedaços de 100 ms. Quem fala em cada fluxo é estimado pelos indicadores de voz dos tiles (o mesmo `watchTiles` do gravador, agora em `MeetStreamRecorder.watchTiles`), e o nome vem do tile.
+- **Motor:** [transcribe/engine.html](transcribe/engine.html) é uma página da extensão num iframe oculto, fora das janelas: fechar ou mover a janela não para a transcrição. O áudio vai da página do Meet direto para o motor por um `MessagePort`; a janela conversa com o motor por outro. O [segmenter.js](transcribe/segmenter.js) corta cada fonte em falas (detecção de voz por energia, com piso de ruído adaptativo; pausa de 0,7 s fecha a fala; falas longas são cortadas no ponto mais baixo antes de 24 s). As falas terminadas entram numa fila; com a fila vazia, a fala em andamento é relida a cada ~1 s para aparecer enquanto a pessoa fala (texto em itálico, trocado pelo final).
+- **Provedores** ([transcribe/providers.js](transcribe/providers.js)): todos têm a mesma interface (`load()`, `transcribe({ audio, language })`, `dispose()`), então a fila e a janela não mudam com o provedor. Hoje: **Whisper local**, com [transformers.js](https://huggingface.co/docs/transformers.js) 4.3.2 e ONNX Runtime Web num Worker ([transcribe/whisper-worker.js](transcribe/whisper-worker.js)), em WebGPU quando o navegador tem (CPU como alternativa, bem mais lenta). Modelos: **Preciso** (large-v3-turbo, 564 MB, padrão), **Equilibrado** (small, 410 MB) e **Rápido** (base, 146 MB). O modelo é baixado do Hugging Face na primeira vez e fica no cache da extensão; depois, nada sai do computador. **OpenAI** e **ElevenLabs** aparecem como "Em breve".
+- **Arquivos do modelo na extensão:** o MV3 não deixa carregar código de fora, então `transformers.min.js` e o `ort-wasm-simd-threaded.asyncify.{mjs,wasm}` (27 MB) ficam em [vendor/transformers/](vendor/transformers/). Só os pesos do modelo vêm da internet.
+- **Transcrição guardada:** cada reunião tem a sua transcrição no IndexedDB da extensão (`meet-enhancer-transcripts`, pelo código da reunião), para recarregar a aba sem perder. O **Assistant** lê dali quando a pergunta é sobre o que foi dito na chamada (ferramenta `read_transcript`, veja [canvas-clone/README.md](../canvas-clone/README.md#transcrição-da-reunião-no-assistente)). Na janela: copiar, baixar `.txt` e limpar. A GPU é liberada 3 min depois de parar.
+- **Filtros:** frases que o Whisper "ouve" em ruído (créditos de legenda como Amara.org, "inscreva-se", "obrigado" curto) e repetições em loop são descartadas.
+

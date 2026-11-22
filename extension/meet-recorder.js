@@ -8,7 +8,7 @@
 (() => {
   'use strict';
   // A newer version (an extension update) replaces an older one, unless the older one is recording.
-  const VERSION = 7;
+  const VERSION = 8;
   const prior = window.__meetEnhancerRecorder;
   if (prior && (prior.version >= VERSION || prior.status().state !== 'idle')) return;
   prior?.dispose?.();
@@ -148,7 +148,7 @@
     };
     // This computer's person is speaking: microphone loud and the tab (everyone else) quiet.
     const selfMoment = () => s.micLevel() > 0.02 && performance.now() - s.remoteLoudAt > 400;
-    if (separateStreams) s.tiles = watchTiles(selectors || { participant: '[data-participant-id]', speaking: '[jsname="QgSmzd"]', selfTileIcons: ['frame_person', 'visual_effects'] }, selfMoment);
+    if (separateStreams) s.tiles = MeetStreamRecorder.watchTiles(selectors || { participant: '[data-participant-id]', speaking: '[jsname="QgSmzd"]', selfTileIcons: ['frame_person', 'visual_effects'] }, selfMoment);
     try {
       const main = hasMain ? await output(s, `Meeting${codecs.mainExt}`, codecs.main()) : null;
       if (videoTrack) {
@@ -288,64 +288,6 @@
       for (let i = 0; i < n; i++) out[i] += plane[i] / channels;
     }
     return out;
-  }
-
-  // ---- Meet's voice indicators -------------------------------------------------------------------
-  // Watches the indicator of every tile (selectors from meet-map.js, sent by the UI) and keeps when
-  // each one changed. Learns which participant is this computer's person: the one whose indicator
-  // moves while the microphone is loud and the tab is quiet.
-  function watchTiles(selectors, isSelfMoment) {
-    const KEEP_MS = 5000;
-    const moves = new Map();   // participant id -> [times]
-    const selfVotes = new Map();
-    const watched = new WeakSet();
-    const participantOf = (node) => node.closest?.(selectors.participant)?.getAttribute('data-participant-id') || null;
-    const observer = new MutationObserver((records) => {
-      const now = performance.now();
-      for (const record of records) {
-        const id = participantOf(record.target);
-        if (!id) continue;
-        const list = moves.get(id) || [];
-        list.push(now);
-        while (list.length && now - list[0] > KEEP_MS) list.shift();
-        moves.set(id, list);
-      }
-    });
-    function scan() {
-      for (const tile of document.querySelectorAll(selectors.participant)) {
-        const id = tile.getAttribute('data-participant-id');
-        if (id && [...tile.querySelectorAll('i')].some((i) => selectors.selfTileIcons?.includes(i.textContent.trim()))) ownTile = id;
-        for (const indicator of tile.querySelectorAll(selectors.speaking)) {
-          if (watched.has(indicator)) continue;
-          watched.add(indicator);
-          observer.observe(indicator, { attributes: true, attributeFilter: ['class'] });
-        }
-      }
-    }
-    function activeAround(t, windowMs) {
-      const out = new Map();
-      for (const [id, list] of moves) {
-        let n = 0;
-        for (const time of list) if (Math.abs(time - t) <= windowMs) n++;
-        if (n) out.set(id, n);
-      }
-      return out;
-    }
-    // This computer's tile, from its own controls; learned from the microphone if Meet hides them.
-    let ownTile = null, selfId = null;
-    function learn() {
-      if (!isSelfMoment()) return;
-      for (const [id] of activeAround(performance.now() - 150, 250)) selfVotes.set(id, (selfVotes.get(id) || 0) + 1);
-      let top = null, max = 0;
-      for (const [id, n] of selfVotes) if (n > max) { top = id; max = n; }
-      if (top && max >= 5) selfId = top;
-    }
-    scan();
-    const timers = [setInterval(scan, 1000), setInterval(learn, 100)];
-    return {
-      activeAround, self: () => ownTile || selfId,
-      stop() { observer.disconnect(); timers.forEach(clearInterval); },
-    };
   }
 
   // ---- Voice files -------------------------------------------------------------------------------

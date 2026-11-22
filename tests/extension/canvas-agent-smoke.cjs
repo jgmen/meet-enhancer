@@ -218,7 +218,10 @@ async function main() {
   assert.match(snap().content, /freedraw/);
   assert.equal(pictures().length, 1);
   assert.equal(pictures()[0].detail, 'high');
-  await chat.locator('.as-source').filter({ hasText: 'whiteboard image included' }).last().waitFor();
+  const activity = chat.locator('.as-activity').last();
+  await activity.locator('summary').click();
+  await activity.getByText('Whiteboard image included', { exact: true }).waitFor();
+  await activity.locator('summary').click();
   assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
 
   await c.get().evaluate(() => {

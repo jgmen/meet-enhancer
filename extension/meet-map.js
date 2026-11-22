@@ -32,6 +32,8 @@
     // Icons only this computer's own tile has (Reframe, Backgrounds and effects): Material icon
     // names, the same in every language.
     selfTileIcons: ['frame_person', 'visual_effects'],
+    // The participant's name inside a tile (the first one with text; measured 2026-11-22).
+    participantName: '.notranslate',
     region: '[role="region"]',
     nav: 'nav,[role="navigation"]',
     aside: 'aside',

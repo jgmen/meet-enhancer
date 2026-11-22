@@ -3,6 +3,8 @@
 // calls the public Responses API directly (the extension's host permission covers api.openai.com).
 // Request rules from OpenAI's docs: `store: false` and `stream: true` on every request, system
 // prompt in `instructions`, success only on `response.completed`.
+import type { ActivityEntry } from './activity'
+
 /**
  * Something sent with a question, dragged from the Canvas: a whiteboard image or a PDF
  * (`dataUrl`), or a text page (`text`, sent apart from the question like ChatGPT's pasted text).
@@ -10,7 +12,7 @@
 export type Attachment =
   | { kind: 'image' | 'file'; name: string; dataUrl: string }
   | { kind: 'text'; name: string; text: string }
-export interface ChatTurn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[]; canvasScope?: string | null; privateContext?: boolean; sources?: string[] }
+export interface ChatTurn { role: 'user' | 'assistant'; content: string; attachments?: Attachment[]; canvasScope?: string | null; privateContext?: boolean; sources?: ActivityEntry[] }
 export interface Model { slug: string; name: string }
 export type AuthStatus = { signedIn: boolean; profile: { name: string; email: string } | null; error: string | null; pending: boolean }
 
