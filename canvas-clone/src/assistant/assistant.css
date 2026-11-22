@@ -54,15 +54,7 @@
 .as-msg { max-width: 100%; overflow-wrap: anywhere; font: 400 14px/22px var(--lc-font); }
 .as-msg--user { align-self: flex-end; max-width: 85%; padding: 10px 16px; border-radius: 18px 18px 4px 18px; background: var(--lc-surface-highest); color: var(--lc-text); white-space: pre-wrap; }
 .as-msg--assistant { align-self: stretch; padding: 2px 4px; color: var(--lc-text); }
-.as-msg--assistant p { margin: 0 0 10px; }
-.as-msg--assistant p:last-child { margin-bottom: 0; }
-.as-msg--assistant ul, .as-msg--assistant ol { margin: 0 0 10px; padding-left: 22px; }
-.as-msg--assistant li { margin: 2px 0; }
-.as-msg--assistant code { padding: 1px 6px; border-radius: 6px; background: var(--lc-surface-highest); font: 13px/20px 'Roboto Mono', ui-monospace, monospace; }
-.as-msg--assistant pre { margin: 0 0 10px; padding: 12px; border-radius: 12px; background: var(--lc-surface); overflow-x: auto; }
-.as-msg--assistant pre code { padding: 0; background: none; }
 .as-msg--assistant a { color: var(--lc-accent); }
-.as-md-heading { font: 500 15px/22px var(--lc-font-display); }
 
 .as-typing { display: inline-flex; gap: 4px; padding: 8px 0; }
 .as-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--lc-text-muted); animation: as-dot 1.2s infinite ease-in-out; }

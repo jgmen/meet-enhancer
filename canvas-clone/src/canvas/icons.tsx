@@ -4,6 +4,8 @@ import addPhoto from '@material-symbols/svg-400/rounded/add_photo_alternate.svg?
 import arrowDropDown from '@material-symbols/svg-400/rounded/arrow_drop_down.svg?raw'
 import check from '@material-symbols/svg-400/rounded/check.svg?raw'
 import close from '@material-symbols/svg-400/rounded/close.svg?raw'
+import code from '@material-symbols/svg-400/rounded/code.svg?raw'
+import dataObject from '@material-symbols/svg-400/rounded/data_object.svg?raw'
 import formatBold from '@material-symbols/svg-400/rounded/format_bold.svg?raw'
 import formatColorText from '@material-symbols/svg-400/rounded/format_color_text.svg?raw'
 import formatItalic from '@material-symbols/svg-400/rounded/format_italic.svg?raw'
@@ -53,6 +55,7 @@ import fitWidth from '@material-symbols/svg-400/rounded/fit_width.svg?raw'
 import fitPage from '@material-symbols/svg-400/rounded/fit_page.svg?raw'
 import inkHighlighter from '@material-symbols/svg-400/rounded/ink_highlighter.svg?raw'
 import addComment from '@material-symbols/svg-400/rounded/add_comment.svg?raw'
+import contentCopy from '@material-symbols/svg-400/rounded/content_copy.svg?raw'
 import download from '@material-symbols/svg-400/rounded/download.svg?raw'
 import deleteIcon from '@material-symbols/svg-400/rounded/delete.svg?raw'
 import zoomIn from '@material-symbols/svg-400/rounded/zoom_in.svg?raw'
@@ -66,11 +69,11 @@ import send from '@material-symbols/svg-400/rounded/send.svg?raw'
 import stop from '@material-symbols/svg-400/rounded/stop.svg?raw'
 
 const ICONS = {
-  add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
+  add, addPhoto, arrowDropDown, check, close, code, dataObject, formatBold, formatColorText, formatItalic, formatListBulleted,
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
   library, lightbulb, replay, moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo, visibility, keyboard,
   arrowSelector, panTool, square, circle, northEast, line, stylus, title, image, eraser, laser, lock, lockOpen,
-  chevronLeft, chevronRight, fitWidth, fitPage, inkHighlighter, addComment, download, delete: deleteIcon, zoomIn, zoomOut, horizontalRule,
+  chevronLeft, chevronRight, fitWidth, fitPage, inkHighlighter, addComment, contentCopy, download, delete: deleteIcon, zoomIn, zoomOut, horizontalRule,
   stars, send, stop, chatgpt,
 }
 export type IconName = keyof typeof ICONS

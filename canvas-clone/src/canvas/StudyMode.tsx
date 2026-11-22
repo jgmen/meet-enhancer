@@ -32,7 +32,7 @@ const names = (list: string[]) => list.length <= 2 ? list.join(' and ') : `${lis
 
 /** Study session for Canvas flashcards and practice questions. */
 export function StudyMode({ title, blocks, state, setState, close, live }: Props) {
-  const { index, answers, ratings, tracking, flipped, finished, hint, helpedBy } = state
+  const { index, answers, submissions, ratings, tracking, flipped, finished, hint, helpedBy } = state
   const watcher = live?.role === 'watcher' ? live : null
   const [hasFlipped, setHasFlipped] = useState(false)
   const [swiping, setSwiping] = useState(false)
@@ -55,6 +55,9 @@ export function StudyMode({ title, blocks, state, setState, close, live }: Props
   const known = new Map(ratings.map(({ index, mark }) => [index, mark]))
   const right = marks.filter((mark) => mark === 'right').length
   const wrong = marks.filter((mark) => mark === 'wrong').length
+  const practiced = submissions.filter(({ tracked }) => !tracked).length
+  const scoredTotal = blocks.length - practiced
+  const skipped = scoredTotal - right - wrong
   const last = index === blocks.length - 1
   const block = blocks[index]
   const isFlashcard = block.type === 'flashcard'
@@ -67,7 +70,11 @@ export function StudyMode({ title, blocks, state, setState, close, live }: Props
     else go(index + 1)
   }
   const answer = (choice: number) => {
-    if (!watcher) setState((s) => s.answers[s.index] !== null ? s : { ...s, answers: s.answers.map((value, item) => item === s.index ? choice : value) })
+    if (!watcher) setState((s) => s.answers[s.index] !== null ? s : {
+      ...s,
+      answers: s.answers.map((value, item) => item === s.index ? choice : value),
+      submissions: [...s.submissions, { index: s.index, tracked: true }],
+    })
   }
   const setHint = (open: boolean) => {
     if (watcher) watcher.help({ hint: open })
@@ -132,10 +139,26 @@ export function StudyMode({ title, blocks, state, setState, close, live }: Props
     if (watcher || !previous || activeSwipe.current) return
     setState((s) => ({ ...s, ratings: s.ratings.slice(0, -1), finished: false, index: previous.index, flipped: previous.flipped, hint: false, helpedBy: null }))
   }
+  const undoAnswer = () => {
+    if (watcher || activeSwipe.current) return
+    setState((s) => {
+      const previous = s.submissions.at(-1)
+      if (!previous) return s
+      return {
+        ...s, index: previous.index, finished: false, flipped: false, hint: false, helpedBy: null,
+        answers: s.answers.map((value, item) => item === previous.index ? null : value),
+        submissions: s.submissions.slice(0, -1),
+      }
+    })
+  }
   const restart = () => { if (!watcher) setState(initialStudyState(blocks)) }
   const back = <button className="lc-pill lc-pill--tonal" type="button" onClick={() => go(index - 1)} disabled={index === 0 || swiping}>Back</button>
   const next = <button className="lc-pill lc-pill--primary" type="button" onClick={forward} disabled={swiping}>{last ? 'Finish' : 'Next'}</button>
-  const showProgress = finished || isFlashcard || Boolean(watcher)
+  const trackingSwitch = <label className="lc-study-tracking">
+    <input type="checkbox" role="switch" checked={tracking} disabled={swiping || Boolean(watcher)}
+      onChange={(event) => { const on = event.currentTarget.checked; setState((s) => ({ ...s, tracking: on })) }} />
+    Track learning
+  </label>
 
   return <section className="lc-study-room" aria-label="Study mode" data-live={live?.role} onKeyDown={(event) => {
     if (event.key === 'Escape') { event.stopPropagation(); close(); return }
@@ -165,29 +188,32 @@ export function StudyMode({ title, blocks, state, setState, close, live }: Props
           onClick={close}><Icon name="close" /></button>
       </div>
     </header>
-    {showProgress && <div className="lc-study-room__progress">
+    <div className="lc-study-room__progress">
       <ol className="lc-study-room__segments" aria-label={`Item ${index + 1} of ${blocks.length}`}>
         {blocks.map((_, item) => <li key={item} data-done={finished || item <= index} data-mark={marks[item]} data-current={!finished && item === index} />)}
       </ol>
       <span className="lc-study-room__count">{finished ? blocks.length : index + 1} / {blocks.length}</span>
       <span className="lc-score lc-score--wrong" aria-label={`${wrong} ${allCards ? 'still learning' : 'incorrect'}`}><Icon name="close" size={18} />{wrong}</span>
       <span className="lc-score lc-score--right" aria-label={`${right} ${allCards ? 'known' : 'correct'}`}><Icon name="check" size={18} />{right}</span>
-    </div>}
+    </div>
     <div ref={stage} className="lc-study-room__stage">
       {finished ? <div className="lc-study-room__slide lc-study-summary" role="status">
         <p className="lc-study-summary__label">{watcher ? `${watcher.name} finished` : blocks.every((b) => b.type === 'exercise') ? 'Quiz complete' : 'Session complete'}</p>
-        <p className="lc-study-summary__score"><strong>{right}</strong> / {blocks.length}</p>
-        {!watcher && <p className="lc-study-summary__text">{right === blocks.length ? 'Perfect score. Great work!'
-          : right >= blocks.length * 0.7 ? 'Great work! Review the ones you missed to lock them in.'
+        {scoredTotal > 0 && <p className="lc-study-summary__score"><strong>{right}</strong> / {scoredTotal}</p>}
+        {!watcher && scoredTotal > 0 && <p className="lc-study-summary__text">{right === scoredTotal ? 'Perfect score. Great work!'
+          : right >= scoredTotal * 0.7 ? 'Great work! Review the ones you missed to lock them in.'
           : 'Keep going. Review the items you missed and try again.'}</p>}
         <div className="lc-study-summary__chips">
-          <span className="lc-score lc-score--right"><Icon name="check" size={18} />{right} {allCards ? 'known' : 'correct'}</span>
-          <span className="lc-score lc-score--wrong"><Icon name="close" size={18} />{wrong} {allCards ? 'still learning' : 'incorrect'}</span>
-          {blocks.length - right - wrong > 0 && <span className="lc-score">{blocks.length - right - wrong} skipped</span>}
+          {scoredTotal > 0 && <>
+            <span className="lc-score lc-score--right"><Icon name="check" size={18} />{right} {allCards ? 'known' : 'correct'}</span>
+            <span className="lc-score lc-score--wrong"><Icon name="close" size={18} />{wrong} {allCards ? 'still learning' : 'incorrect'}</span>
+          </>}
+          {practiced > 0 && <span className="lc-score">{practiced} practiced</span>}
+          {skipped > 0 && <span className="lc-score">{skipped} skipped</span>}
         </div>
       </div> : <div className={`lc-study-room__slide ${isFlashcard ? 'lc-study-room__slide--cards' : 'lc-study-room__slide--quiz'}`} key={index}>
         {block.type === 'exercise'
-          ? <ExerciseView block={block} answer={answers[index]} position={index + 1} total={blocks.length}
+          ? <ExerciseView block={block} answer={answers[index]} position={index + 1}
             readOnly={Boolean(watcher)} hint={hint} onHint={setHint}
             hintNote={helpedBy ? `Opened by ${helpedBy}` : watcher && !hint ? `Open it to help ${watcher.name}` : undefined}
             navigation={watcher
@@ -201,18 +227,14 @@ export function StudyMode({ title, blocks, state, setState, close, live }: Props
                 : watcher ? <p className="lc-flash__hint">{flipped ? `${watcher.name} sees the answer` : `Click the card to show ${watcher.name} the answer`}</p>
                 : !hasFlipped && index === blocks.findIndex((item) => item.type === 'flashcard') &&
                   <p className="lc-flash__hint">Click the card to flip it</p>}
-              <label className="lc-flash__tracking">
-                <input type="checkbox" role="switch" checked={tracking} disabled={swiping || Boolean(watcher)}
-                  onChange={(event) => { const on = event.currentTarget.checked; setState((s) => ({ ...s, tracking: on })) }} />
-                Track learning
-              </label>
+              {trackingSwitch}
               <div className="lc-flash__actions">
                 {tracking ? <>
-                  <button type="button" className="lc-flash__action" title="Undo rating" aria-label="Undo rating"
+                  <button type="button" className="lc-study-action" title="Undo rating" aria-label="Undo rating"
                     disabled={ratings.length === 0 || swiping || Boolean(watcher)} onClick={undoRating}><Icon name="undo" size={20} /></button>
-                  <button type="button" className="lc-flash__action lc-flash__action--wrong" title="Still learning" aria-label="Still learning"
+                  <button type="button" className="lc-study-action lc-flash__action--wrong" title="Still learning" aria-label="Still learning"
                     aria-pressed={known.get(index) === 'wrong'} disabled={swiping || Boolean(watcher)} onClick={() => markCard('wrong')}><Icon name="close" size={20} /></button>
-                  <button type="button" className="lc-flash__action lc-flash__action--right" title="Got it" aria-label="Got it"
+                  <button type="button" className="lc-study-action lc-flash__action--right" title="Got it" aria-label="Got it"
                     aria-pressed={known.get(index) === 'right'} disabled={swiping || Boolean(watcher)} onClick={() => markCard('right')}><Icon name="check" size={20} /></button>
                 </> : !watcher && <>{back}{next}</>}
               </div>
@@ -222,6 +244,7 @@ export function StudyMode({ title, blocks, state, setState, close, live }: Props
     </div>
     {finished && !watcher && <footer className="lc-study-room__nav" aria-label="Study navigation">
       {ratings.length > 0 && <button className="lc-pill lc-pill--tonal" type="button" onClick={undoRating}><Icon name="undo" size={18} />Undo rating</button>}
+      {submissions.length > 0 && <button className="lc-pill lc-pill--tonal" type="button" onClick={undoAnswer}><Icon name="undo" size={18} />Undo answer</button>}
       <button className="lc-pill lc-pill--tonal" type="button" onClick={() => setState((s) => ({ ...s, finished: false, index: 0, flipped: false, hint: false, helpedBy: null }))}>Review</button>
       <button className="lc-pill lc-pill--primary" type="button" onClick={restart}><Icon name="replay" size={18} />Start over</button>
     </footer>}

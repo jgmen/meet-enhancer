@@ -4,6 +4,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
 import { buildExtensions } from './extensions'
 import { isStudyBlock, isStudyProposal, studyBlockText } from './study-blocks'
+import { markdownToNodes, markdownToPlain, toMarkdown } from './markdown'
 import type { StudySession } from './StudyPreview'
 import { whiteboardPng } from './page-drag'
 import { encodePicture, pdfPictures } from './visual-context'
@@ -29,24 +30,21 @@ function capture(collab: CanvasCollab, view: CanvasView | null, page: PageRef): 
     if (text.length > left) truncated = true
     content += text.slice(0, left)
   }
-  function visit(node: JSONContent) {
-    if (truncated || ++visited > 6000) { truncated = true; return }
-    if (node.type === 'text') add(node.text ?? '')
-    else if (node.type === 'inlineMath' || node.type === 'blockMath') add(String(node.attrs?.latex ?? ''))
-    else if (node.type === 'image') limits.add('Embedded images were not read.')
-    else if (node.type === 'media') limits.add('Audio and video were not read.')
-    else if (node.type === 'blockquote' && isStudyBlock(node.attrs?.study)) {
-      add(studyBlockText(node.attrs.study) + '\n')
-      return
-    }
-    else if (node.type === 'hardBreak') add('\n')
-    for (const child of node.content ?? []) { visit(child); if (truncated) break }
-    if (['paragraph', 'heading', 'tableRow', 'codeBlock', 'listItem'].includes(node.type ?? '')) add('\n')
-  }
   if (page.kind === 'pdf') limits.add('PDF contents were not read. Drag the PDF into the chat to attach it.')
   else if (page.kind === 'text') {
-    const json = view?.active === page.id && view.editor ? view.editor.getJSON() : collab.textJSON(page.id)
-    if (json) visit(json)
+    let doc: PMNode | null = null
+    if (view?.active === page.id && view.editor) doc = view.editor.state.doc
+    else {
+      const json = collab.textJSON(page.id)
+      try { doc = json ? schema().nodeFromJSON(json) : null } catch { limits.add('Part of the page could not be read.') }
+    }
+    if (doc) {
+      doc.descendants((node) => {
+        if (node.type.name === 'image') limits.add('Embedded images were not read.')
+        if (node.type.name === 'media') limits.add('Audio and video were not read.')
+      })
+      add(pageMarkdown(doc).text)
+    }
   } else {
     const elements = view?.active === page.id && view.board
       ? view.board.getSceneElements() : collab.board(page.id).elements.values()
@@ -66,32 +64,14 @@ function capture(collab: CanvasCollab, view: CanvasView | null, page: PageRef): 
   return { page, content: content.trimEnd(), truncated, limitations: [...limits] }
 }
 
-/**
- * Plain text of a document with the position of each character, laid out like `capture`
- * (blocks joined by line breaks) so excerpts the model copies from a snapshot can be found.
- * Separators map to -1. Interactive study blocks and inline atoms are opaque to keep them intact.
- */
-function textMap(doc: PMNode) {
-  let text = ''
-  const pos: number[] = []
-  const push = (chars: string, at: number) => { for (let i = 0; i < chars.length; i++) { text += chars[i]; pos.push(at < 0 ? -1 : at + i) } }
-  doc.descendants((node, p) => {
-    if (node.type.name === 'blockquote' && isStudyBlock(node.attrs.study)) { if (text) push('\n', -1); push('￼', -1); return false }
-    if (!node.isTextblock) return true
-    if (text) push('\n', -1)
-    node.forEach((child, offset) => {
-      const at = p + 1 + offset
-      if (child.isText) push(child.text ?? '', at)
-      else push(child.type.name === 'hardBreak' ? '\n' : '￼', at)
-    })
-    return false
-  })
-  return { text, pos }
-}
+let cachedSchema: ReturnType<typeof getSchema> | undefined
+const schema = () => cachedSchema ??= getSchema(buildExtensions({ placeholder: '', onEditMath: () => {} }))
+/** The page as Markdown (what the model sees) with document positions. Study blocks are read-only text. */
+const pageMarkdown = (doc: PMNode) => toMarkdown(doc, (node) => node.type.name === 'blockquote' && isStudyBlock(node.attrs.study) ? studyBlockText(node.attrs.study) : null)
 
 /** The single occurrence of `find`, as a document range. */
 function locate(doc: PMNode, find: string) {
-  const { text, pos } = textMap(doc)
+  const { text, pos } = pageMarkdown(doc)
   const needle = find.replace(/\r\n?/g, '\n')
   const at = text.indexOf(needle)
   if (at < 0) throw new Error('That text is not on the page. Copy the excerpt exactly from the latest page contents.')
@@ -104,8 +84,12 @@ function locate(doc: PMNode, find: string) {
   return { from: pos[first], to: pos[last] + 1 }
 }
 
-const paragraphs = (text: string) => text.replace(/\r\n?/g, '\n').split('\n')
-  .map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] }))
+/** Model Markdown as shared Yjs blocks, for a page with no mounted editor. */
+function yBlocks(text: string) {
+  const scratch = new Y.Doc().getXmlFragment('blocks')
+  prosemirrorJSONToYXmlFragment(schema(), { type: 'doc', content: markdownToNodes(text) }, scratch)
+  return scratch.toArray().map((node) => node.clone() as Y.XmlElement)
+}
 
 export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
   const instance = crypto.randomUUID()
@@ -259,11 +243,10 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           view.openStudy(source.id, study)
           return source
         }
-        const schema = getSchema(buildExtensions({ placeholder: '', onEditMath: () => {} }))
-        let id = ''
+                let id = ''
         collab.doc.transact(() => {
           id = collab.addPage('text')
-          prosemirrorJSONToYXmlFragment(schema, { type: 'doc', content }, collab.text(id))
+          prosemirrorJSONToYXmlFragment(schema(), { type: 'doc', content }, collab.text(id))
         }, 'canvas-agent')
         view.select(id)
         view.openStudy(id, study)
@@ -285,7 +268,7 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           for (const el of live?.getSceneElements() ?? board.elements.values()) {
             if (!el.isDeleted) y = Math.max(y, Number(el.y || 0) + Number(el.height || 0) + 24)
           }
-          const [el] = boardTools.convertToExcalidrawElements([{ type: 'text', text: req.text, x: 32, y }])
+          const [el] = boardTools.convertToExcalidrawElements([{ type: 'text', text: markdownToPlain(req.text), x: 32, y }])
           if (live) {
             live.updateScene({ elements: [...live.getSceneElementsIncludingDeleted(), el], captureUpdate: boardTools.CaptureUpdateAction.IMMEDIATELY })
             live.scrollToContent(el)
@@ -297,35 +280,27 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
         if (!createsPage && !(req.edit === 'append_text' && target.kind === 'text')) {
           throw new Error(`This operation cannot edit ${pageLabel(target)}.`)
         }
-        const lines = req.text.replace(/\r\n?/g, '\n').split('\n')
         if (req.edit === 'append_text' && current.active === target.id && current.editor) {
           const e = current.editor
-          const nodes = lines.map((text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }))
-          if (!e.commands.insertContentAt(e.state.doc.content.size, nodes)) throw new Error('The editor rejected this insertion.')
+          if (!e.commands.insertContentAt(e.state.doc.content.size, markdownToNodes(req.text))) throw new Error('The editor rejected this insertion.')
           return target
         }
-        const schema = studyTitle ? getSchema(buildExtensions({ placeholder: '', onEditMath: () => {} })) : null
         // Inactive/new pages have no mounted editor. Append schema-valid paragraphs to the
         // same shared fragment. Creating the page and its content is one Yjs transaction.
         let id = target.id
         collab.doc.transact(() => {
           if (createsPage) id = collab.addPage('text')
-          if (studyTitle && schema) {
-            prosemirrorJSONToYXmlFragment(schema, {
+          if (studyTitle) {
+            prosemirrorJSONToYXmlFragment(schema(), {
               type: 'doc',
               content: [
                 { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: studyTitle }] },
-                ...lines.map((text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })),
+                ...markdownToNodes(req.text),
               ],
             }, collab.text(id))
             return
           }
-          const paragraphs = lines.map((text) => {
-            const p = new Y.XmlElement('paragraph')
-            if (text) p.insert(0, [new Y.XmlText(text)])
-            return p
-          })
-          collab.text(id).push(paragraphs)
+          collab.text(id).push(yBlocks(req.text))
         }, 'canvas-agent')
         if (createsPage) current.select(id)
         return find(id)
@@ -344,16 +319,20 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           if (mode === 'insert') {
             // New paragraphs go after the top-level block that holds the anchor.
             const at = excerpt.trim() ? e.state.doc.resolve(locate(e.state.doc, excerpt).to).after(1) : 0
-            if (!e.commands.insertContentAt(at, paragraphs(text))) throw new Error('The editor rejected this insertion.')
+            if (!e.commands.insertContentAt(at, markdownToNodes(text))) throw new Error('The editor rejected this insertion.')
           } else {
             const { from, to } = locate(e.state.doc, excerpt)
-            if (text.includes('\n')) {
-              if (!e.commands.insertContentAt({ from, to }, paragraphs(text))) throw new Error('The editor rejected this change.')
-            } else {
-              const tr = e.state.tr
-              if (text) tr.insertText(text, from, to); else tr.delete(from, to)
-              e.view.dispatch(tr.scrollIntoView())
-            }
+            const $from = e.state.doc.resolve(from)
+            // Inside one code block the text stays raw code. Elsewhere it is Markdown:
+            // one paragraph replaces inline (keeping the block), more become new blocks.
+            const inCode = $from.parent.type.name === 'codeBlock' && $from.sameParent(e.state.doc.resolve(to)) && !/^\s*```/m.test(text)
+            const nodes = inCode || !text.trim() ? [] : markdownToNodes(text)
+            const ok = inCode || !text.trim()
+              ? (() => { const tr = e.state.tr; if (text) tr.insertText(text, from, to); else tr.delete(from, to); e.view.dispatch(tr.scrollIntoView()); return true })()
+              : nodes.length === 1 && nodes[0].type === 'paragraph'
+                ? e.commands.insertContentAt({ from, to }, nodes[0].content ?? [])
+                : e.commands.insertContentAt({ from, to }, nodes)
+            if (!ok) throw new Error('The editor rejected this change.')
           }
           return capture(collab, getView(), target)
         }
@@ -381,7 +360,7 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           let x = 32, y = 32
           if (anchor) { x = Number(anchor.x) || 0; y = (Number(anchor.y) || 0) + (Number(anchor.height) || 0) + 16 }
           else for (const el of all) if (!el.isDeleted) y = Math.max(y, Number(el.y || 0) + Number(el.height || 0) + 24)
-          changes.push(make(text.replace(/\r\n?/g, '\n'), x, y))
+          changes.push(make(markdownToPlain(text), x, y))
         } else {
           if (!anchor) throw new Error('Name the board text to change.')
           if (anchor.containerId) throw new Error('Text inside a shape cannot be edited yet. Edit a standalone text instead.')

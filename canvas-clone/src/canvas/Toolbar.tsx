@@ -14,6 +14,18 @@ interface ToolbarProps {
   onInsertFormula: () => void
 }
 
+function canToggleCodeBlock(editor: Editor) {
+  const { doc, selection: { from, to } } = editor.state
+  let textOnly = true
+  doc.nodesBetween(from, to, (node) => {
+    if (!node.isTextblock) return true
+    // Block conversion applies to the whole paragraph and would discard inline objects such as formulas.
+    node.forEach((child) => { if (!child.isText && child.type.name !== 'hardBreak') textOnly = false })
+    return false
+  })
+  return textOnly && editor.can().toggleCodeBlock()
+}
+
 export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps) {
   const s = useEditorState({
     editor,
@@ -24,6 +36,10 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
       italic: e.isActive('italic'),
       underline: e.isActive('underline'),
       strike: e.isActive('strike'),
+      code: e.isActive('code'),
+      codeBlock: e.isActive('codeBlock'),
+      canInlineCode: e.can().toggleCode(),
+      canCodeBlock: canToggleCodeBlock(e),
       ordered: e.isActive('orderedList'),
       bullet: e.isActive('bulletList'),
       fontSize: (e.getAttributes('textStyle').fontSize as string | undefined) ?? null,
@@ -33,10 +49,11 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
   })
 
   const vim = useSyncExternalStore(vimSetting.subscribe, vimSetting.get)
-  const [open, setOpen] = useState<null | 'size' | 'color' | 'highlight'>(null)
+  const [open, setOpen] = useState<null | 'size' | 'color' | 'highlight' | 'code'>(null)
   const sizeRef = useRef<HTMLButtonElement>(null)
   const colorRef = useRef<HTMLButtonElement>(null)
   const highlightRef = useRef<HTMLButtonElement>(null)
+  const codeRef = useRef<HTMLButtonElement>(null)
   const close = () => setOpen(null)
   const sizeLabel = TEXT_SIZES.find((o) => o.value === s.fontSize)?.label ?? 'Normal'
   const chain = () => editor.chain().focus()
@@ -97,20 +114,35 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
         <ToolButton label="Insert table" onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: false }).run()}><Icon name="table" /></ToolButton>
         <ToolButton label="Insert image, video, or audio" onClick={onInsertMedia}><Icon name="image" /></ToolButton>
         <ToolButton label="Insert formula" onClick={onInsertFormula}><Icon name="functions" /></ToolButton>
+        <button ref={codeRef} type="button" className="lc-icon-btn lc-toolbar__code" aria-label="Code formatting" title="Code formatting"
+          aria-haspopup="menu" aria-expanded={open === 'code'} data-active={s.code || s.codeBlock}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(open === 'code' ? null : 'code')}>
+          <Icon name="code" />
+        </button>
+        <Popover anchorRef={codeRef} open={open === 'code'} onClose={close} role="menu" ariaLabel="Code formatting" className="lc-menu">
+          <button type="button" className="lc-menu__item" role="menuitemcheckbox" aria-checked={s.code} aria-disabled={!s.canInlineCode}
+            onClick={() => { if (s.canInlineCode) { chain().toggleCode().run(); close() } }}>
+            <Icon name="code" size={18} />Inline code
+          </button>
+          <button type="button" className="lc-menu__item" role="menuitemcheckbox" aria-checked={s.codeBlock} aria-disabled={!s.canCodeBlock}
+            onClick={() => { if (s.canCodeBlock) { chain().toggleCodeBlock().run(); close() } }}>
+            <Icon name="dataObject" size={18} />Code block
+          </button>
+        </Popover>
       </div>
       <div className="lc-toolbar__divider" />
       <div className="lc-toolbar__group">
         {/* Only for this participant: it is kept in this browser, not in the shared canvas. */}
         <ToolButton label={vim ? 'Vim mode (on)' : 'Vim mode'} active={vim} onClick={() => { vimSetting.set(!vim); editor.commands.focus() }}><Icon name="keyboard" /></ToolButton>
-        {vim && <VimStatus editor={editor} />}
       </div>
+      {vim && <VimStatus editor={editor} />}
     </div>
   )
 }
 
 const VIM_LABELS = { normal: 'NORMAL', insert: 'INSERT', visual: 'VISUAL', 'visual-line': 'V-LINE' } as const
 
-/** Current Vim mode, next to its toggle. */
+/** Current Vim mode at the end of the toolbar. */
 function VimStatus({ editor }: { editor: Editor }) {
   const mode = useEditorState({ editor, selector: ({ editor: e }) => vimMode(e.state) })
   if (!mode) return null

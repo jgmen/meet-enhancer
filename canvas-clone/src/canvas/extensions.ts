@@ -10,6 +10,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { StudyBlockquote } from './StudyBlock'
 import { StudyPreview, type OpenStudy } from './StudyPreview'
 import { TabIndent, Vim } from './vim'
+import { CodeBlock } from './CodeBlock'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -50,7 +51,10 @@ export interface ExtensionOptions {
 
 export function buildExtensions({ placeholder, onEditMath, onOpenStudy, history = true }: ExtensionOptions) {
   return [
-    StarterKit.configure({ link: false, blockquote: false, heading: { levels: [1, 2, 3] }, ...(history ? {} : { undoRedo: false }) }),
+    StarterKit.configure({ link: false, blockquote: false, heading: { levels: [1, 2, 3] },
+      // No browser spell check in code. Code blocks come from CodeBlock (syntax colors).
+      codeBlock: false, code: { HTMLAttributes: { spellcheck: 'false' } }, ...(history ? {} : { undoRedo: false }) }),
+    CodeBlock,
     TextStyle,
     Color,
     FontSize,
