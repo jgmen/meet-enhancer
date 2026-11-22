@@ -6,11 +6,10 @@
   const SVG = 'http://www.w3.org/2000/svg';
   // Material Symbols-style glyphs on a 24px grid.
   const ICONS = {
-    apps: [['path', {d:'M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm6 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', fill:'currentColor', transform:'translate(12 12) scale(.75) translate(-12 -12)'}]],
     minimize: [['path', {d:'M6 17h12', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round'}]],
     maximize: [['rect', {x:5.5, y:5.5, width:13, height:13, rx:1.5, stroke:'currentColor', 'stroke-width':1.8, fill:'none'}]],
     restore: [['rect', {x:4.5, y:8.5, width:11, height:11, rx:1.5, stroke:'currentColor', 'stroke-width':1.8, fill:'none'}], ['path', {d:'M8.5 5.5h8.5a1.5 1.5 0 0 1 1.5 1.5v8.5', stroke:'currentColor', 'stroke-width':1.8, fill:'none'}]],
-    close: [['path', {d:'M6.5 6.5l11 11M17.5 6.5l-11 11', stroke:'currentColor', 'stroke-width':1.8, 'stroke-linecap':'round'}]],
+    close: [['path', {d:'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12Z', fill:'currentColor'}]],
     check: [['path', {d:'M5 12.5l4.5 4.5L19 7.5', stroke:'currentColor', 'stroke-width':1.8, fill:'none', 'stroke-linecap':'round', 'stroke-linejoin':'round'}]],
   };
   function icon(name) {
@@ -36,12 +35,17 @@
     .meet-window button:focus-visible { outline:2px solid var(--mw-focus); outline-offset:2px; }
     .meet-window svg { width:24px; height:24px; pointer-events:none; flex:none; }
     /* Like Meet's panel header: 40 px buttons 12 px from the edges, a 64 px band. */
-    .meet-window-header { position:relative; flex:0 0 auto; display:flex; align-items:center; gap:4px; height:64px; padding:0 12px; box-sizing:border-box; background:var(--me-window-header-bg,transparent); border-bottom:1px solid var(--me-window-divider,transparent); }
+    .meet-window-header { position:relative; flex:0 0 auto; display:flex; align-items:center; gap:4px; height:64px; padding:0 12px; box-sizing:border-box; background:var(--me-window-header-bg,transparent); box-shadow:inset 0 -1px var(--me-window-divider,transparent); }
     .meet-window-icon { display:grid; place-items:center; flex:none; width:var(--me-window-control-size,40px); height:var(--me-window-control-size,40px); border-radius:50%; color:var(--mw-muted); transition:background-color 120ms; }
     .meet-window-icon:hover { background:var(--mw-icon-hover); }
-    .meet-window-icon:active, .meet-window-icon[aria-expanded="true"] { background:var(--mw-icon-pressed); }
+    .meet-window-icon:active { background:var(--mw-icon-pressed); }
+    .meet-window-close-glyph {
+      width:24px; height:24px; pointer-events:none;
+      font:400 24px/1 "Google Material Icons"; font-feature-settings:"liga"; -webkit-font-smoothing:antialiased;
+      letter-spacing:normal; text-transform:none; white-space:nowrap; direction:ltr;
+    }
     .meet-window-drag { flex:1 1 auto; align-self:stretch; min-width:0; display:flex; align-items:center; padding:0 8px; border-radius:8px; font:var(--me-window-title-weight,400) 18px/24px "Google Sans",Roboto,Arial,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:none; user-select:none; }
-    .meet-window[data-mode="floating"] .meet-window-drag { cursor:grab; }
+    .meet-window:not([data-mode="stage"]) .meet-window-drag { cursor:grab; }
     .meet-window[data-gesture="move"] .meet-window-drag { cursor:grabbing; }
     .meet-window-body { position:relative; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 16px 16px; }
     /* Like Meet's menus: 48 px items inset 4 px, 24 px icon, 16 px Roboto label. */
@@ -76,23 +80,38 @@
     };
     const header = document.createElement('div');
     header.className = 'meet-window-header';
-    const menuButton = iconButton('apps', 'Window options');
-    menuButton.setAttribute('aria-haspopup', 'menu'); menuButton.setAttribute('aria-expanded', 'false');
-    // Doubles as the title area: drag to move, double-click to maximize.
+    // The title opens the layout menu and also serves as the drag handle.
     const dragHandle = document.createElement('button');
     dragHandle.type = 'button'; dragHandle.className = 'meet-window-drag';
-    dragHandle.setAttribute('aria-label', 'Move window');
-    dragHandle.title = 'Drag to move. Use the arrow keys.';
+    dragHandle.setAttribute('aria-label', 'Window options');
+    dragHandle.setAttribute('aria-haspopup', 'menu');
+    dragHandle.setAttribute('aria-expanded', 'false');
+    dragHandle.title = 'Window options. Drag to move or use the arrow keys when floating.';
     const heading = document.createElement('span');
     heading.textContent = title; dragHandle.append(heading);
     const minimize = iconButton('minimize', 'Minimize window');
     const maximize = iconButton('maximize', 'Maximize window');
     const close = iconButton('close', 'Close window');
+    function matchNativeCloseIcon() {
+      const loaded = [...document.fonts].some(({ family, status }) =>
+        status === 'loaded' && family.replace(/["']/g, '') === 'Google Material Icons');
+      if (!loaded) return;
+      const glyph = document.createElement('i');
+      glyph.className = 'meet-window-close-glyph';
+      glyph.setAttribute('aria-hidden', 'true');
+      glyph.textContent = 'close';
+      close.replaceChildren(glyph);
+      document.fonts.removeEventListener('loadingdone', matchNativeCloseIcon);
+    }
+    // Meet may finish loading its icon font after the extension creates its windows.
+    document.fonts.addEventListener('loadingdone', matchNativeCloseIcon);
+    matchNativeCloseIcon();
     const menu = document.createElement('div');
     menu.className = 'meet-window-menu'; menu.hidden = true;
     menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Window options');
-    menuButton.setAttribute('aria-controls', `${id}-menu`); menu.id = `${id}-menu`;
-    header.append(menuButton, dragHandle, minimize, maximize, close, menu);
+    menu.id = `${id}-menu`;
+    dragHandle.setAttribute('aria-controls', menu.id);
+    header.append(dragHandle, minimize, maximize, close, menu);
     const body = document.createElement('div');
     body.className = 'meet-window-body';
     const resizeHandle = document.createElement('button');
@@ -113,9 +132,9 @@
     function items() { return [...menu.querySelectorAll('[role^="menuitem"]')]; }
     function setMenuOpen(open, focus = true) {
       if (menu.hidden === !open) return;
-      menu.hidden = !open; menuButton.setAttribute('aria-expanded', String(open));
+      menu.hidden = !open; dragHandle.setAttribute('aria-expanded', String(open));
       if (open && focus) (items().find(i => i.getAttribute('aria-checked') === 'true') || items()[0])?.focus({preventScroll:true});
-      else if (!open && focus) menuButton.focus({preventScroll:true});
+      else if (!open && focus) dragHandle.focus({preventScroll:true});
     }
     /** entries: [{value,label,group?}] radio items, or {value,label,action:true} plain items, or 'separator'. */
     function setMenu(entries, select) {
@@ -135,7 +154,9 @@
     function setChecked(value) {
       for (const item of items()) if (item.getAttribute('role') === 'menuitemradio') item.setAttribute('aria-checked', String(item.dataset.value === value));
     }
-    menuButton.addEventListener('click', () => setMenuOpen(menu.hidden));
+    dragHandle.addEventListener('click', event => {
+      if (!event.defaultPrevented && event.detail <= 1) setMenuOpen(menu.hidden);
+    });
     menu.addEventListener('keydown', event => {
       const list = items(), index = list.indexOf(event.composedPath()[0]);
       const step = {ArrowDown:1, ArrowUp:-1}[event.key];
@@ -144,7 +165,7 @@
       else if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); setMenuOpen(false); }
     });
     // Close the menu when interaction moves elsewhere (events retarget at the shadow host).
-    function onOutside(event) { if (!menu.hidden && !event.composedPath().some(e => e === menu || e === menuButton)) setMenuOpen(false, false); }
+    function onOutside(event) { if (!menu.hidden && !event.composedPath().some(e => e === menu || e === dragHandle)) setMenuOpen(false, false); }
     document.addEventListener('pointerdown', onOutside, true);
     function setMaximized(value) {
       const text = value ? 'Restore window' : 'Maximize window';
@@ -153,10 +174,13 @@
     }
     setMaximized(false);
     return {
-      element, style, header, body, menu, menuButton, dragHandle, minimize, maximize, close, resizeHandle, edgeHandles,
+      element, style, header, body, menu, menuButton: dragHandle, dragHandle, minimize, maximize, close, resizeHandle, edgeHandles,
       setTitle(text) { heading.textContent = text; },
       setMenu, setChecked, setMaximized, closeMenu: () => setMenuOpen(false, false),
-      destroy() { document.removeEventListener('pointerdown', onOutside, true); },
+      destroy() {
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.fonts.removeEventListener('loadingdone', matchNativeCloseIcon);
+      },
     };
   }
   globalThis.MeetWindow = { create };

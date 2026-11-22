@@ -20,7 +20,7 @@
   const SHELL_ID = { right: '1', left: '2' };
   const ids = (prefix, list) => list.length ? list.map((id) => `${prefix}[${ATTR.panelId}="${id}"]`).join(',') : `${prefix}[${ATTR.panelId}]`;
   const SEL = {
-    leave: 'button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]',
+    leave: 'button[jsname="CQylAd"],button[aria-label="Leave call"],button[aria-label="Sair da chamada"],button[aria-label="Sair da ligação"]',
     main: 'main,[role="main"]',
     tile: `[${ATTR.tile}]`,
     tileIdentity: '[data-participant-id],[data-tile-media-id]',
@@ -38,6 +38,10 @@
     heading: '[role="heading"]',
     chatByLabel: 'button[aria-label="Chat with everyone"],button[aria-label="Conversar com todos"]',
     panelClose: 'button[aria-label="Close"],button[aria-label="Fechar"]',
+    callOptionsButton: 'button[jsname="NakZHc"][aria-haspopup="menu"],button[aria-label="More options"],button[aria-label="Mais opções"]',
+    callOptionsMenu: 'ul[role="menu"]',
+    menuItem: '[role^="menuitem"]',
+    disabled: ':disabled,[aria-disabled="true"]',
     // Panel buttons and panel contents, all of them or the given ids: panelButton(2, 10).
     panelButton: (...list) => ids('button', list),
     panelContent: (...list) => ids('div', list),
@@ -60,6 +64,39 @@
   const panelIdOf = (e) => e?.getAttribute(ATTR.panelId) ?? null;
   // Meeting tools' button when Meet allows it (it can be present but disabled).
   const toolsButton = () => { const b = panelButtonOf(PANEL.tools); return b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null; };
+
+  function meetingToolsPlacement(panel) {
+    const heading = panel.querySelector('h1,h2,h3,[role="heading"]');
+    const buttons = [...panel.querySelectorAll('button,[role="button"]')];
+    const close = panel.querySelector(SEL.panelClose) || buttons.find((b) => b.textContent.trim() === 'close');
+    if (!heading || !close) return null;
+
+    const firstTool = panel.querySelector('[role="tablist"],[role="tab"]') ||
+      buttons.find((b) => /^(Tools|Add-ons|Ferramentas|Complementos)$|^(Timer|Cronômetro|Temporizador)\b/i.test(text(b)));
+    const follows = (node, other) => Boolean(other.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    let container = panel;
+    if (firstTool) {
+      // The header and tabs may share a wrapper even when the tab content sits outside it.
+      for (let parent = firstTool.parentElement; parent !== panel; parent = parent.parentElement) {
+        if (parent !== heading && parent !== close && parent.contains(heading) && parent.contains(close)) {
+          container = parent;
+          break;
+        }
+      }
+    } else {
+      // Keep the recorder under the header while the native body is still loading.
+      let header = close;
+      while (header.parentElement !== panel && !header.contains(heading)) header = header.parentElement;
+      if (header.contains(heading)) return { after: header, collapsible: false };
+    }
+
+    let titleBranch = heading, closeBranch = close;
+    while (titleBranch.parentElement !== container) titleBranch = titleBranch.parentElement;
+    while (closeBranch.parentElement !== container) closeBranch = closeBranch.parentElement;
+    const after = follows(closeBranch, titleBranch) ? closeBranch : titleBranch;
+    return { after, collapsible: Boolean(firstTool && !after.contains(firstTool) && follows(firstTool, after)) };
+  }
 
   // Every panel id registered in Meet's code (its side-panel registry), with the panel it belongs to
   // ("group": Back goes there) and where it opens. Titles only where seen in a call.
@@ -97,7 +134,20 @@
     await until(() => SURFACES.tileMenu.opener(), 800);
   }
   const byLabel = (labels, root = document) => [...root.querySelectorAll(labels.map((l) => `button[aria-label="${l}"],[role="button"][aria-label="${l}"]`).join(','))].find(visible) || null;
-  const menuItem = (menu, name) => [...(menu?.querySelectorAll('[role^="menuitem"]') || [])].find((i) => visible(i) && text(i).includes(name)) || null;
+  const callOptionsButton = () => [...document.querySelectorAll(SEL.callOptionsButton)].find(visible) || null;
+  const menuItem = (menu, name) => [...(menu?.querySelectorAll(SEL.menuItem) || [])].find((i) => visible(i) && text(i).includes(name)) || null;
+  function unavailableRecordingOption() {
+    const opener = callOptionsButton();
+    if (opener?.getAttribute('aria-expanded') !== 'true') return null;
+    for (const menu of document.querySelectorAll(SEL.callOptionsMenu)) {
+      if (!visible(menu)) continue;
+      const row = [...menu.querySelectorAll(SEL.menuItem)].find((item) =>
+        item.matches(SEL.disabled) && [...item.querySelectorAll('[aria-hidden="true"]')]
+          .some((icon) => icon.textContent.trim() === 'radio_button_checked'));
+      if (row) return { menu, row, opener };
+    }
+    return null;
+  }
   const openPanel = (id) => [...document.querySelectorAll(SEL.panelContent(id))].find((p) => visible(p) && !p.classList.contains('qdulke')) || null;
   const visibleDialog = (test) => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"]')].find((d) => visible(d) && test(d)) || null;
 
@@ -113,7 +163,7 @@
       tools: ['Timer', 'Record', 'Transcribe', 'Live streaming', 'Breakout rooms', 'Polls', 'Q&A'] },
     effects: { kind: 'panel', panelId: '17', side: 'right', via: { menu: 'Backgrounds and effects' }, title: 'Backgrounds and effects' },
     timer: { kind: 'panel', panelId: '43', side: 'right', via: { tool: 'Timer' }, title: 'Timer' },
-    moreOptions: { kind: 'menu', label: 'Call options', opener: () => byLabel(['More options', 'Mais opções']),
+    moreOptions: { kind: 'menu', label: 'Call options', opener: callOptionsButton,
       items: ['Recording', 'Adjust view', 'Full screen', 'picture-in-picture', 'Backgrounds and effects', 'Report a problem', 'Report abuse', 'Troubleshooting & help', 'Settings'] },
     // A participant's tile menu. Its button only shows while the pointer is over the tile: prepare() hovers it.
     tileMenu: { kind: 'menu', labelPrefix: 'More options for ', optional: true, prepare: hoverTile, opener: () => [...document.querySelectorAll('button[aria-label^="More options for "]')].find(visible) || null },
@@ -157,7 +207,10 @@
       item.click();
     } else if (s.via?.tool) {
       const tools = await open('meetingTools');
-      const item = [...tools.querySelectorAll('button,[role="button"]')].find((b) => visible(b) && text(b).startsWith(s.via.tool));
+      const item = await until(() => {
+        tools.querySelector('#meet-enhancer-record-tool')?.shadowRoot?.querySelector('button[aria-expanded="false"]:not([hidden])')?.click();
+        return [...tools.querySelectorAll('button,[role="button"]')].find((b) => visible(b) && text(b).startsWith(s.via.tool));
+      }, 1500);
       if (!item) throw new Error(`tool "${s.via.tool}" not found`);
       if (item.disabled || item.getAttribute('aria-disabled') === 'true') throw new Error(`tool "${s.via.tool}" is unavailable in this meeting`);
       await press(item);
@@ -229,5 +282,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

@@ -9,97 +9,246 @@
   // Material Symbols "radio_button_checked".
   const ICON = 'M480-280q83 0 141.5-58.5T680-480q0-83-58.5-141.5T480-680q-83 0-141.5 58.5T280-480q0 83 58.5 141.5T480-280Zm0 200q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z';
   const CSS = `
-    :host { all: initial; display: block; height: 100%; color-scheme: var(--me-color-scheme, dark); }
-    .root { box-sizing: border-box; height: 100%; overflow: auto; padding: 8px 16px 16px; display: flex; flex-direction: column;
-      font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; color: var(--me-e3e3e3,#e3e3e3); }
+    :host {
+      all: initial;
+      display: block;
+      height: 100%;
+      color-scheme: var(--me-color-scheme, dark);
+      --text: var(--mw-on-surface, #e3e3e3);
+      --muted: var(--mw-muted, #c4c7c5);
+      --raised: var(--mw-surface-raised, #282a2c);
+      --divider: var(--mw-outline, #444746);
+      --outline: var(--gm3-sys-color-outline, var(--me-8e918f, #8e918f));
+      --accent: var(--mw-accent, #a8c7fa);
+      --on-accent: var(--gm3-sys-color-on-primary, var(--me-062e6f, #062e6f));
+      --tonal: var(--gm3-sys-color-secondary-container, var(--me-004a77, #004a77));
+      --on-tonal: var(--gm3-sys-color-on-secondary-container, var(--me-c2e7ff, #c2e7ff));
+      --error: var(--gm3-sys-color-error, var(--me-f28b82, #f28b82));
+      --on-error: var(--gm3-sys-color-on-error, #601410);
+      --error-container: var(--gm3-sys-color-error-container, #8c1d18);
+      --on-error-container: var(--gm3-sys-color-on-error-container, #f9dedc);
+      --hover: var(--mw-hover, color-mix(in srgb, var(--text) 8%, transparent));
+      --selected: color-mix(in srgb, var(--accent) 10%, transparent);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    .root {
+      height: 100%;
+      overflow: auto;
+      scrollbar-width: none;
+      padding: 0 20px 10px;
+      color: var(--text);
+      font: 400 14px/20px "Google Sans Text", Roboto, Arial, sans-serif;
+    }
+    .root::-webkit-scrollbar { display: none; }
     section { padding: 16px 0; }
-    section + section, .message + section { border-top: 1px solid var(--me-444746,#444746); }
-    h2 { margin: 0 0 6px; font: 400 22px/28px "Google Sans",Roboto,Arial,sans-serif; }
-    h3 { margin: 0; font: 500 16px/24px "Google Sans",Roboto,Arial,sans-serif; }
-    p { margin: 0; color: var(--me-c4c7c5,#c4c7c5); }
-    .lead { margin-bottom: 16px; }
-    .small { font-size: 12px; line-height: 16px; }
+    section + section, .message + section { border-top: 1px solid var(--divider); }
+    .capture { padding-top: 20px; }
+    h2 { margin: 0; font: 400 20px/26px "Google Sans", Roboto, Arial, sans-serif; }
+    h3 { margin: 0; font: 500 15px/22px "Google Sans", Roboto, Arial, sans-serif; }
+    p { margin: 0; color: var(--muted); }
+    .caption { margin-top: 4px; }
+    .small, .sub { color: var(--muted); font-size: 12px; line-height: 17px; }
+    .sub { display: block; margin-top: 2px; }
     svg { flex: none; width: 20px; height: 20px; fill: currentColor; }
-    .row { display: flex; align-items: center; gap: 12px; }
     .grow { flex: 1; min-width: 0; }
-    .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
-    /* "Record the screen too" card with a switch */
-    .option { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 16px; background: var(--me-2d2f31,#ffffff0f); cursor: pointer; }
-    .option:hover { background: #ffffff17; }
-    .option svg { width: 22px; height: 22px; color: var(--me-c4c7c5,#c4c7c5); }
-    .option .label { font: 400 16px/22px "Google Sans",Roboto,Arial,sans-serif; color: var(--me-e3e3e3,#e3e3e3); }
-    .option .sub { color: var(--me-c4c7c5,#c4c7c5); }
-    .providers { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
-    .providers legend { padding: 0 0 8px; font-weight: 500; }
-    .providers input { margin: 0; flex: none; accent-color: var(--me-a8c7fa,#a8c7fa); }
-    .providers .option:has(input:checked) { box-shadow: inset 0 0 0 1px var(--me-a8c7fa,#a8c7fa); }
-    .switch { position: relative; flex: none; width: 52px; height: 32px; }
-    .switch input { all: unset; position: absolute; inset: 0; border-radius: 16px; cursor: pointer; box-sizing: border-box;
-      border: 2px solid var(--me-8e918f,#8e918f); background: var(--me-36343b,#36343b); transition: background 150ms, border-color 150ms; }
-    .switch input:checked { border-color: var(--me-a8c7fa,#a8c7fa); background: var(--me-a8c7fa,#a8c7fa); }
-    .switch input:focus-visible { outline: 2px solid var(--me-a8c7fa,#a8c7fa); outline-offset: 2px; }
-    .switch .knob { position: absolute; top: 8px; left: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--me-8e918f,#8e918f);
-      display: grid; place-items: center; pointer-events: none; transition: all 150ms; }
-    .switch .knob svg { width: 16px; height: 16px; opacity: 0; color: var(--me-a8c7fa,#a8c7fa); }
-    .switch input:checked + .knob { top: 4px; left: 24px; width: 24px; height: 24px; background: var(--me-062e6f,#062e6f); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .label { font-weight: 500; }
+
+    /* Capture setup */
+    .providers { margin: 18px 0 0; padding: 0; border: 0; min-width: 0; }
+    .providers legend { padding: 0 0 8px; color: var(--accent); font-weight: 500; }
+    .provider-group { overflow: hidden; border: 1px solid var(--outline); border-radius: 12px; }
+    .provider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      cursor: pointer;
+    }
+    .provider + .provider { border-top: 1px solid var(--divider); }
+    .provider:has(input:checked) { background: var(--selected); }
+    .provider:hover:not(:has(input:disabled)), .option:hover:not(:has(input:disabled)) { background: var(--hover); }
+    .provider:hover:has(input:checked:enabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+    .provider:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .provider:has(input:disabled), .option:has(input:disabled) { cursor: default; opacity: .64; }
+    .provider input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+    .provider-title { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
+    .experimental { color: var(--accent); font-size: 11px; line-height: 16px; }
+
+    .option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 8px -8px 0;
+      padding: 10px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .option > svg { color: var(--muted); }
+    .switch { position: relative; flex: none; width: 42px; height: 26px; }
+    .switch input {
+      appearance: none;
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      border: 2px solid var(--outline);
+      border-radius: 13px;
+      background: var(--raised);
+      cursor: inherit;
+      transition: background-color 120ms, border-color 120ms;
+    }
+    .switch input:checked { border-color: var(--accent); background: var(--accent); }
+    .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .switch .knob {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 16px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--outline);
+      pointer-events: none;
+      transition: transform 120ms, background-color 120ms;
+    }
+    .switch .knob svg { width: 12px; height: 12px; opacity: 0; color: var(--accent); }
+    .switch input:checked + .knob { transform: translateX(16px); background: var(--on-accent); }
     .switch input:checked + .knob svg { opacity: 1; }
-    .note { display: flex; gap: 8px; margin: 14px 4px 0; color: var(--me-c4c7c5,#c4c7c5); }
-    .note svg { width: 18px; height: 18px; margin-top: 1px; color: var(--me-a8c7fa,#a8c7fa); }
-    button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/20px "Google Sans",Roboto,Arial,sans-serif; color: var(--me-a8c7fa,#a8c7fa); }
-    button:hover { background: #a8c7fa14; }
-    button:focus-visible { outline: 2px solid var(--me-a8c7fa,#a8c7fa); outline-offset: 2px; }
-    button[disabled] { opacity: .5; cursor: default; }
-    button.big { width: 100%; height: 48px; margin-top: 16px; border-radius: 24px; font-size: 16px; }
-    button.big svg { width: 22px; height: 22px; }
-    button.start { background: var(--me-e3e3e3,#e3e3e3); color: var(--me-1f1f1f,#1f1f1f); }
-    button.start:hover { background: #fff; }
-    button.start svg { color: #1f1f1f; }
-    button.stop { background: var(--me-f28b82,#f28b82); color: #601410; }
-    button.stop:hover { background: #f6aea9; }
-    button.primary { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); }
-    button.primary:hover { background: var(--me-b9d3fb,#b9d3fb); }
-    button.icon { width: 36px; padding: 0; color: var(--me-c4c7c5,#c4c7c5); }
-    button.icon:hover { background: #ffffff14; }
-    button.danger { color: var(--me-f28b82,#f28b82); }
-    /* Save location */
-    .location { display: flex; height: auto; justify-content: flex-start; gap: 14px; margin: -8px -8px; padding: 8px; border-radius: 12px;
-      width: calc(100% + 16px); color: var(--me-e3e3e3,#e3e3e3); font: inherit; }
-    .location:hover { background: #ffffff0f; }
-    .location > svg { color: var(--me-c4c7c5,#c4c7c5); }
-    .location .text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-    .location .label { font-weight: 500; }
-    .location .sub { color: var(--me-c4c7c5,#c4c7c5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* Recording */
-    .live { display: flex; align-items: center; gap: 12px; }
-    .live .what { font: 400 22px/28px "Google Sans",Roboto,Arial,sans-serif; }
-    .live .time { margin-left: auto; font: 400 22px/28px "Google Sans",Roboto,Arial,sans-serif; font-variant-numeric: tabular-nums; }
-    .dot { width: 12px; height: 12px; border-radius: 50%; background: #ea4335; animation: blink 1.2s steps(2, start) infinite; }
-    .voices { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
-    .voice { display: grid; grid-template-columns: 1fr 72px; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: var(--me-2d2f31,#ffffff0f); }
-    .voice[data-talking="true"] { box-shadow: inset 0 0 0 2px var(--me-81c995,#81c995); }
-    .voice input { all: unset; box-sizing: border-box; width: 100%; height: 28px; padding: 0 6px; border-radius: 6px; font: inherit; color: inherit; }
-    .voice input:hover { background: #ffffff10; }
-    .voice input:focus { background: #ffffff14; outline: 1px solid var(--me-a8c7fa,#a8c7fa); }
-    .voice .name { padding: 4px 6px; }
-    .meter { height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
-    .meter > i { display: block; height: 100%; width: 0; background: var(--me-81c995,#81c995); transition: width 120ms linear; }
-    /* Recordings list */
-    .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0 4px; color: var(--me-c4c7c5,#c4c7c5); }
-    .empty svg { width: 28px; height: 28px; color: var(--me-8e918f,#8e918f); }
-    .card { padding: 12px 12px 8px 16px; border-radius: 16px; background: var(--me-2d2f31,#ffffff0f); }
+    .note {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--raised);
+    }
+    .note svg { width: 16px; height: 16px; color: var(--accent); }
+
+    /* Actions */
+    button {
+      all: unset;
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 4px 14px;
+      border-radius: 20px;
+      color: var(--accent);
+      font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif;
+      cursor: pointer;
+    }
+    button:enabled:hover { background: var(--hover); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: .48; cursor: default; }
+    button.big { width: 100%; min-height: 40px; margin-top: 14px; }
+    button.big svg, button.primary svg { width: 18px; height: 18px; }
+    button.start { background: var(--accent); color: var(--on-accent); }
+    button.stop { background: var(--error); color: var(--on-error); }
+    button.primary { min-width: 0; max-width: 100%; background: var(--tonal); color: var(--on-tonal); }
+    button.start:enabled:hover { background: color-mix(in srgb, var(--accent) 90%, var(--on-accent)); }
+    button.stop:enabled:hover { background: color-mix(in srgb, var(--error) 90%, var(--on-error)); }
+    button.primary:enabled:hover { background: color-mix(in srgb, var(--tonal) 90%, var(--on-tonal)); }
+    button.icon { width: 36px; padding: 0; color: var(--muted); }
+    button.icon svg { width: 18px; height: 18px; }
+    button.danger { color: var(--error); }
+    button .button-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Save location and recordings */
+    .location-section { padding: 8px 0; }
+    .location {
+      display: flex;
+      justify-content: flex-start;
+      gap: 12px;
+      width: calc(100% + 16px);
+      min-height: 58px;
+      margin: 0 -8px;
+      padding: 8px;
+      border-radius: 8px;
+      color: var(--text);
+      font: inherit;
+    }
+    .location:disabled { opacity: 1; }
+    .location > svg { color: var(--muted); }
+    .location .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-section { padding-top: 10px; }
+    .history-actions, .actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+    .history-actions { flex: none; gap: 0; }
+    .history-toggle svg { transform: rotate(90deg); }
+    .history-toggle[aria-expanded="true"] svg { transform: rotate(-90deg); }
+    .empty {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--raised);
+      color: var(--muted);
+    }
+    .empty svg { color: var(--outline); }
+    .card { padding: 14px 12px 10px; border-radius: 14px; background: var(--raised); }
     .card + .card { margin-top: 8px; }
-    .card .title { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--me-e3e3e3,#e3e3e3); font-weight: 500; word-break: break-word; }
-    .card .title svg { color: var(--me-c4c7c5,#c4c7c5); }
-    .badge { padding: 0 8px; border-radius: 10px; background: var(--me-004a77,#004a77); color: var(--me-c2e7ff,#c2e7ff); font-size: 11px; line-height: 20px; }
-    .files { margin: 6px 0 4px 30px; padding: 0; list-style: none; }
-    .files li { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 18px; color: var(--me-c4c7c5,#c4c7c5); }
-    .files li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-    .message { margin: 4px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--me-004a77,#004a77); color: var(--me-c2e7ff,#c2e7ff); }
-    .message.error { background: #8c1d18; color: #f9dedc; }
+    .card-heading { display: flex; align-items: flex-start; gap: 10px; }
+    .card-heading > svg { margin-top: 1px; color: var(--accent); }
+    .card-title { margin: 0; color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+    .badge { padding: 0 8px; border-radius: 10px; background: var(--tonal); color: var(--on-tonal); font-size: 11px; line-height: 20px; }
+    .files { margin: 8px 0 10px; padding: 0; list-style: none; }
+    .files li {
+      display: grid;
+      grid-template-columns: 18px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 18px;
+    }
+    .files svg { width: 16px; height: 16px; }
+    .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-size { font-variant-numeric: tabular-nums; }
+    .actions { flex-wrap: wrap; }
+    .message { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--tonal); color: var(--on-tonal); overflow-wrap: anywhere; }
+    .message.error { background: var(--error-container); color: var(--on-error-container); }
+
+    /* Active recording */
+    .live { display: flex; align-items: center; gap: 10px; }
+    .live .time {
+      margin-inline-start: auto;
+      padding: 3px 10px;
+      border-radius: 12px;
+      background: var(--raised);
+      font-variant-numeric: tabular-nums;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--error); animation: blink 1.2s steps(2, start) infinite; }
+    .voices { display: grid; gap: 6px; margin: 10px 0 4px; }
+    .voice {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 72px;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--raised);
+    }
+    .voice[data-talking="true"] { box-shadow: inset 0 0 0 2px var(--me-81c995, #81c995); }
+    .voice input { all: unset; box-sizing: border-box; width: 100%; height: 28px; padding: 0 6px; border-radius: 6px; font: inherit; color: inherit; }
+    .voice input:hover { background: var(--hover); }
+    .voice input:focus { background: var(--hover); outline: 1px solid var(--accent); }
+    .voice .name { padding: 4px 6px; }
+    .meter { height: 6px; border-radius: 3px; background: var(--divider); overflow: hidden; }
+    .meter > i { display: block; height: 100%; width: 0; background: var(--me-81c995, #81c995); transition: width 120ms linear; }
     @keyframes blink { to { opacity: .35; } }
-    @media (prefers-reduced-motion: reduce) { .dot { animation: none; } .meter > i, .switch input, .switch .knob { transition: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .dot { animation: none; }
+      .meter > i, .switch input, .switch .knob { transition: none; }
+    }
+    @media (forced-colors: active) {
+      .switch input { appearance: auto; }
+      .switch .knob { display: none; }
+    }
   `;
   // Material Symbols (outlined), 0 -960 960 960.
   const PATHS = {
@@ -110,6 +259,8 @@
     chevron: 'M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z',
     history: 'M480-120q-138 0-240.5-91.5T122-440h82q14 104 92.5 172T480-200q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h110v80H120v-240h80v94q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm112-192L440-464v-216h80v184l128 128-56 56Z',
     video: 'M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h480q33 0 56.5 23.5T720-720v180l160-160v440L720-420v180q0 33-23.5 56.5T640-160H160Zm0-80h480v-480H160v480Zm0 0v-480 480Z',
+    audio: 'M160-360v-240h80v240h-80Zm140 120v-480h80v480h-80Zm140 120v-720h80v720h-80Zm140-120v-480h80v480h-80Zm140-120v-240h80v240h-80Z',
+    file: 'M320-280h320v-80H320v80Zm0-160h320v-80H320v80Zm-80 360q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520Z',
     save: 'M480-320 280-520l56-56 104 104v-328h80v328l104-104 56 56-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z',
     delete: 'M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z',
     stop: 'M240-240v-480h480v480H240Z',
@@ -124,16 +275,46 @@
     @media (prefers-reduced-motion: reduce) { i { animation: none; } }
   `;
   const TOOL_CSS = `
-    :host { all: initial; display: block; margin: 8px 0 0; }
-    button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 20px; width: 100%; min-height: 68px; padding: 12px 24px;
-      border-radius: 34px; background: var(--me-2d2f31,#ffffff0f); cursor: pointer; color: var(--me-e3e3e3,#e3e3e3);
-      font: 400 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; }
-    button:hover { background: #ffffff1a; }
-    button:focus-visible { outline: 2px solid var(--me-a8c7fa,#a8c7fa); outline-offset: 2px; }
-    svg { flex: none; width: 24px; height: 24px; fill: #f28b82; }
-    .text { display: flex; flex-direction: column; min-width: 0; }
-    .title { font: 500 16px/24px "Google Sans",Roboto,Arial,sans-serif; }
-    .sub { color: var(--me-c4c7c5,#c4c7c5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :host {
+      all: initial; display: block; flex: none; box-sizing: border-box; inline-size: 100%; margin: 4px 0 8px; padding: 0 12px;
+      --accent: var(--gm3-sys-color-primary,var(--me-a8c7fa,#a8c7fa));
+      --text: var(--gm3-sys-color-on-surface,var(--me-e3e3e3,#e3e3e3));
+      --muted: var(--gm3-sys-color-on-surface-variant,var(--me-c4c7c5,#c4c7c5));
+    }
+    button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px;
+      padding: 8px 12px; border-radius: 12px; cursor: pointer; color: var(--text);
+      font: 500 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; }
+    button[hidden] { display: none; }
+    .record { min-height: 58px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+    .record:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .toggle { margin-top: 4px; color: var(--muted); }
+    .toggle:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    svg { flex: none; width: 22px; height: 22px; fill: var(--accent); }
+    .tools-icon { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
+    .tools-icon::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor;
+      box-shadow: -6px -6px, 0 -6px, 6px -6px, -6px 0, 6px 0, -6px 6px, 0 6px, 6px 6px; }
+    .chevron { width: 7px; height: 7px; flex: none; margin-inline-start: auto; margin-inline-end: 4px;
+      border-inline-end: 2px solid; border-block-end: 2px solid; transform: translateY(-2px) rotate(45deg); }
+    [aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
+    .text { display: grid; min-width: 0; }
+    .sub { color: var(--muted); font-size: 12px; line-height: 17px; font-weight: 400; }
+  `;
+  const CALL_MENU_CSS = `
+    [data-meet-enhancer-unavailable-recording] { display: none !important; }
+    meet-enhancer-record-option {
+      display: flex; align-items: center; gap: 16px; box-sizing: border-box;
+      min-height: 48px; padding: 8px 12px; border-radius: 4px; cursor: pointer;
+      color: var(--gm3-sys-color-on-surface, var(--me-e3e3e3, #e3e3e3));
+      font: 500 14px/20px "Google Sans Text", Roboto, Arial, sans-serif;
+    }
+    meet-enhancer-record-option:is(:hover, :focus-visible) {
+      background: color-mix(in srgb, currentColor 8%, transparent);
+    }
+    meet-enhancer-record-option svg {
+      flex: none; width: 24px; height: 24px;
+      fill: var(--gm3-sys-color-on-surface-variant, var(--me-c4c7c5, #c4c7c5));
+    }
   `;
   const ERRORS = {
     cancelled: 'Recording not started: the tab was not shared.',
@@ -189,6 +370,11 @@
     });
   }
   const size = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(2)} GB`;
+  function recordingFileIcon(name) {
+    if (/\.(mp4|webm)$/i.test(name)) return 'video';
+    if (/\.(ogg|wav|m4a|mp3)$/i.test(name)) return 'audio';
+    return 'file';
+  }
 
   function start({ ui, meeting = () => '' }) {
     // ---- Talking to meet-recorder.js (Meet's page) ----
@@ -338,6 +524,7 @@
     const root = el('div', { class: 'root' });
     shadow.append(el('style', {}, CSS), root);
     let rows = new Map(), timeNode = null, micMeter = null;
+    let historyExpanded = true;
 
     const win = ui.create({ id: 'meet-enhancer-recorder', label: 'Record', title: 'Record', content: host, mode: 'docked', launcher: false, toolbar: false, iconPath: ICON });
     win.body.style.padding = '0';
@@ -349,44 +536,175 @@
     const badgeTime = el('span', {}, '0:00');
     badgeShadow.append(el('style', {}, BADGE_CSS), el('button', { type: 'button', 'aria-label': 'Recording. Open the Record window', onclick: () => win.open() }, el('i'), 'REC ', badgeTime));
 
-    // Entry inside Meet's "Meeting tools" panel (data-panel-id 10), next to Timer, styled like it.
-    const toolHost = el('div', { id: 'meet-enhancer-record-tool', style: 'display:block' });
+    // Keep Meet's header and native controls in place. The recorder comes before the native body.
+    const portuguese = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
+    const toolCopy = portuguese
+      ? { record: 'Gravar', subtitle: 'Gravar com o Meet Enhancer', recording: 'Gravação no Meet Enhancer', nativeTools: 'Ferramentas do Meet' }
+      : { record: 'Record', subtitle: 'Record with Meet Enhancer', recording: 'Recording with Meet Enhancer', nativeTools: 'Meet tools' };
+    // Meet reuses divs when it rebuilds the drawer. A dedicated tag keeps our shadow root
+    // from becoming the native tools body and hiding that body's light DOM.
+    const toolHost = el('meet-enhancer-tools', { id: 'meet-enhancer-record-tool' });
     const toolShadow = toolHost.attachShadow({ mode: 'open' });
-    const toolSub = el('span', { class: 'sub' }, 'Screen and everyone’s audio, on this computer');
-    const svgNs = 'http://www.w3.org/2000/svg';
-    const toolIcon = document.createElementNS(svgNs, 'svg'); toolIcon.setAttribute('viewBox', '0 -960 960 960'); toolIcon.setAttribute('aria-hidden', 'true');
-    const toolPath = document.createElementNS(svgNs, 'path'); toolPath.setAttribute('d', ICON); toolIcon.append(toolPath);
-    toolShadow.append(el('style', {}, TOOL_CSS), el('button', { type: 'button', onclick: openFromTools }, toolIcon,
-      el('span', { class: 'text' }, el('span', { class: 'title' }, 'Record (Meet Enhancer)'), toolSub)));
+    const toolSub = el('span', { class: 'sub' }, toolCopy.subtitle);
+    const nativeToggle = el('button', { class: 'toggle', type: 'button', hidden: true, 'aria-expanded': 'false', onclick: toggleNativeTools },
+      el('span', { class: 'tools-icon', 'aria-hidden': 'true' }), toolCopy.nativeTools,
+      el('span', { class: 'chevron', 'aria-hidden': 'true' }));
+    toolShadow.append(el('style', {}, TOOL_CSS), el('button', { class: 'record', type: 'button', onclick: openFromTools }, icon(ICON),
+      el('span', { class: 'text' }, el('span', {}, toolCopy.record), toolSub)), nativeToggle);
     const toolsPanel = MeetMap.SEL.panelContent(MeetMap.PANEL.tools);
-    // Meet's open panel would push the docked window back to minimized: close it first.
+    const toolsControl = MeetMap.SEL.panelButton(MeetMap.PANEL.tools);
+    const collapsed = '#meet-enhancer-record-tool[data-native-collapsed]';
+    // Meet can put the tabs and their contents in different wrappers. Hide following siblings
+    // up to the panel itself so both disappear without moving any of Meet's elements.
+    const toolSheet = el('style', {}, `${toolsPanel} :is(${collapsed}, :has(${collapsed})) ~ * { display: none !important; }`, CALL_MENU_CSS);
+    document.head.append(toolSheet);
+    let nativeExpanded = false;
+    function toggleNativeTools() {
+      nativeExpanded = !nativeExpanded;
+      nativeToggle.setAttribute('aria-expanded', String(nativeExpanded));
+      toolHost.toggleAttribute('data-native-collapsed', !nativeExpanded);
+    }
     function openFromTools() {
+      // A right-docked recorder takes over the open drawer. Closing and immediately reopening
+      // it can hit Meet's limit on opening panels.
+      if (win.getMode() === 'docked') {
+        win.open();
+        return;
+      }
       MeetMap.toolsButton()?.click();
       setTimeout(() => win.open(), 300);
     }
     function placeTool() {
+      const panels = [...document.querySelectorAll(toolsPanel)];
+      const panel = panels.find(MeetMap.visible) || panels[0];
+      const placement = panel && MeetMap.meetingToolsPlacement(panel);
+      if (!placement) { toolHost.remove(); return; }
+      const { after, collapsible } = placement;
+      nativeToggle.hidden = !collapsible;
+      toolHost.toggleAttribute('data-native-collapsed', collapsible && !nativeExpanded);
+      if (after.nextElementSibling !== toolHost) after.after(toolHost);
+    }
+
+    const replacedRecording = 'data-meet-enhancer-unavailable-recording';
+    let recordingOption = null;
+    const menuRecord = el('meet-enhancer-record-option', { role: 'menuitem', tabindex: '-1', onclick: openFromCallOptions },
+      icon(ICON), el('span', {}, toolCopy.subtitle));
+    function openFromCallOptions(event) {
+      if (!recordingOption) return;
+      event.preventDefault();
+      event.stopPropagation();
+      recordingOption.opener.click();
+      win.open();
+    }
+    function onCallOptionsKey(event) {
+      const current = event.target.closest(MeetMap.SEL.menuItem);
+      if (current === menuRecord && (event.key === 'Enter' || event.key === ' ')) {
+        openFromCallOptions(event);
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...recordingOption.menu.querySelectorAll(MeetMap.SEL.menuItem)]
+        .filter((item) => !item.matches(MeetMap.SEL.disabled) && MeetMap.visible(item));
+      const index = items.indexOf(current);
+      const last = items.length - 1;
+      const next = items[event.key === 'Home' ? 0 : event.key === 'End' ? last
+        : event.key === 'ArrowDown' ? (index + 1) % items.length : index <= 0 ? last : index - 1];
+      // Let Meet handle navigation between its own items.
+      if (!next || (current !== menuRecord && next !== menuRecord)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      next.focus();
+    }
+    function clearCallOptions() {
+      if (!recordingOption) return;
+      recordingOption.menu.removeEventListener('keydown', onCallOptionsKey, true);
+      recordingOption.row.removeAttribute(replacedRecording);
+      menuRecord.remove();
+      recordingOption = null;
+    }
+    function placeCallOptions() {
+      const option = MeetMap.unavailableRecordingOption();
+      if (option?.row !== recordingOption?.row || option?.menu !== recordingOption?.menu) {
+        clearCallOptions();
+        if (!option) return;
+        option.menu.addEventListener('keydown', onCallOptionsKey, true);
+        option.row.setAttribute(replacedRecording, '');
+      }
+      recordingOption = option;
+      if (option && option.row.previousElementSibling !== menuRecord) option.row.before(menuRecord);
+    }
+
+    const menuTargets = `${toolsPanel},${MeetMap.SEL.callOptionsMenu}`;
+    const menuControls = `${toolsControl},${MeetMap.SEL.callOptionsButton}`;
+    function placeEntries() {
       toolFrame = 0;
-      const panel = [...document.querySelectorAll(toolsPanel)].find(MeetMap.visible);
-      if (!panel) { toolHost.remove(); return; }
-      // Right after Meet's Timer entry; else under the panel's heading.
-      const timer = [...panel.querySelectorAll('button,[role="button"]')].find((b) => /^(timer|cronômetro)/i.test((b.innerText || '').trim()));
-      // The Timer card is the button's closest ancestor with a background; the entry goes after it.
-      let card = timer;
-      while (card && card !== panel && getComputedStyle(card).backgroundColor === 'rgba(0, 0, 0, 0)') card = card.parentElement;
-      if (card && card !== panel) { if (card.nextSibling !== toolHost) card.after(toolHost); return; }
-      if (toolHost.parentElement !== panel) panel.prepend(toolHost);
+      placeTool();
+      placeCallOptions();
     }
     let toolFrame = 0;
     const toolObserver = new MutationObserver((records) => {
-      if (!toolFrame && records.some(({ target, type }) => type === 'childList'
-        ? !toolHost.contains(target)
-        : target.matches(toolsPanel) || target === MeetMap.toolsButton())) toolFrame = setTimeout(placeTool, 200);
+      if (toolFrame) return;
+      const changed = records.some(({ target, type, addedNodes, removedNodes }) => {
+        if (target.closest(menuTargets)) return true;
+        if (type === 'attributes') return target.matches(menuControls);
+        return [...addedNodes, ...removedNodes].some((node) =>
+          node.nodeType === Node.ELEMENT_NODE && (node.matches(menuTargets) || node.querySelector(menuTargets)));
+      });
+      if (changed) toolFrame = requestAnimationFrame(placeEntries);
     });
-    toolObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded'] });
-    placeTool();
+    toolObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-expanded', 'aria-disabled', 'disabled'] });
+    placeEntries();
 
     function meter(level) { const fill = el('i'); fill.style.width = `${Math.min(100, Math.round(Math.sqrt(level) * 220))}%`; return el('div', { class: 'meter' }, fill); }
     function setMeter(node, level) { node.firstChild.style.width = `${Math.min(100, Math.round(Math.sqrt(level || 0) * 220))}%`; }
+
+    function recordingCard(rec) {
+      const count = rec.files.length;
+      const total = rec.files.reduce((bytes, file) => bytes + file.size, 0);
+      const summary = `${count} ${count === 1 ? 'file' : 'files'}${total ? ` · ${size(total)} total` : ''}`;
+      const hasVideo = rec.files.some((file) => recordingFileIcon(file.name) === 'video');
+      const saveLabel = canPick && folder ? `Save to ${folder.name}` : canPick ? 'Save to folder…' : 'Download';
+      const files = rec.files.map((file) => el('li', {}, icon(recordingFileIcon(file.name)),
+        el('span', { class: 'file-name', title: file.name }, file.name),
+        el('span', { class: 'file-size' }, size(file.size))));
+      const deleteButton = confirmDelete === rec.name
+        ? el('button', { type: 'button', class: 'danger', disabled: busy, onclick: () => remove(rec) }, 'Confirm delete')
+        : el('button', { type: 'button', class: 'icon', title: 'Delete', 'aria-label': `Delete ${rec.name}`, disabled: busy, onclick: () => remove(rec) }, icon('delete'));
+      return el('article', { class: 'card' },
+        el('div', { class: 'card-heading' }, icon(hasVideo ? 'video' : ICON),
+          el('div', { class: 'grow' }, el('h4', { class: 'card-title' }, rec.name), el('p', { class: 'sub' }, summary)),
+          rec.name === lastSaved ? el('span', { class: 'badge' }, 'New') : null),
+        count ? el('ul', { class: 'files' }, ...files) : null,
+        el('div', { class: 'actions' }, deleteButton,
+          el('button', { type: 'button', class: 'primary', title: saveLabel, disabled: busy || !count, onclick: () => saveToFolder(rec) },
+            icon('save'), el('span', { class: 'button-label' }, saveLabel))));
+    }
+
+    function recordingHistory() {
+      const done = list.filter((rec) => rec.name !== status.folder);
+      const history = el('div', { id: 'recordings-list', hidden: !historyExpanded },
+        done.length ? null : el('div', { class: 'empty' }, icon('video'), el('span', {}, 'No recordings yet')),
+        ...done.map(recordingCard));
+      const toggleLabel = () => historyExpanded ? 'Hide recordings' : 'Show recordings';
+      const toggle = el('button', {
+        type: 'button', class: 'icon history-toggle', 'aria-controls': history.id,
+        'aria-expanded': String(historyExpanded), 'aria-label': toggleLabel(), title: toggleLabel(),
+        onclick: () => {
+          historyExpanded = !historyExpanded;
+          history.hidden = !historyExpanded;
+          toggle.setAttribute('aria-expanded', String(historyExpanded));
+          toggle.setAttribute('aria-label', toggleLabel());
+          toggle.title = toggleLabel();
+        },
+      }, icon('chevron'));
+      return el('section', { class: 'history-section', 'aria-labelledby': 'recordings-heading' },
+        el('div', { class: 'head' },
+          el('h3', { id: 'recordings-heading' }, 'Recordings in this browser'),
+          el('div', { class: 'history-actions' },
+            el('button', { type: 'button', class: 'icon', title: 'Refresh', 'aria-label': 'Refresh the list', onclick: () => void refresh() }, icon('history')),
+            toggle)),
+        history);
+    }
 
     function render() {
       rows = new Map(); timeNode = null; micMeter = null;
@@ -397,67 +715,68 @@
         const recordingDetail = streams ? (status.video ? 'Separated audio and screen' : 'Separated audio streams')
           : (status.video ? 'Screen and one audio track' : 'Everyone in one audio track');
         timeNode = el('span', { class: 'time' }, clock(status.elapsed || 0));
-        parts.push(el('section', {},
-          el('div', { class: 'live' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'what' }, saving ? 'Finishing…' : 'Recording'), timeNode),
-          el('p', { class: 'small', style: 'margin-top:4px' }, recordingDetail),
+        parts.push(el('section', { class: 'capture' },
+          el('div', { class: 'live' }, el('span', { class: 'dot', 'aria-hidden': 'true' }), el('h2', {}, saving ? 'Finishing…' : 'Recording'), timeNode),
+          el('p', { class: 'caption' }, recordingDetail),
           el('button', { type: 'button', class: 'big stop', disabled: saving || busy, onclick: stopRecording }, icon('stop'), saving ? 'Finishing the files…' : 'Stop recording')));
         if (streams) {
           micMeter = meter(status.mic?.level || 0);
           const voices = el('div', { class: 'voices' }, el('div', { class: 'voice' }, el('span', { class: 'name' }, 'You (microphone)'), micMeter));
           for (const sp of status.speakers || []) voices.append(voiceRow(sp));
           parts.push(el('section', {}, el('h3', {}, 'Audio streams'),
-            el('p', { class: 'small', style: 'margin-top:4px' }, 'Participant matches are estimates in the stream report.'),
+            el('p', { class: 'caption small' }, 'Participant matches are estimates in the stream report.'),
             voices,
             status.video && !status.tabAudio ? el('p', { class: 'small' }, 'The video is silent. Audio is saved in separate files.') : null));
         }
       } else {
-        const video = el('input', { type: 'checkbox', role: 'switch', checked: withVideo, disabled: busy, 'aria-label': 'Record the screen too', onchange: () => { withVideo = video.checked; } });
+        const video = el('input', {
+          type: 'checkbox', role: 'switch', checked: withVideo, disabled: busy,
+          'aria-label': 'Record the screen too', 'aria-describedby': 'record-screen-description',
+          onchange: () => { withVideo = video.checked; },
+        });
         const shareHint = el('span');
         function updateShareHint() {
           shareHint.textContent = audioProvider === 'host'
             ? 'Let everyone know before recording. Choose this Meet tab in Chrome and turn on “Also share tab audio”.'
             : 'Let everyone know before recording. Choose this Meet tab in Chrome.';
         }
-        function providerOption(value, name, description) {
-          const radio = el('input', { type: 'radio', name: 'audio-provider', value, 'aria-label': name, checked: audioProvider === value, disabled: busy, onchange: () => {
-            if (radio.checked) { audioProvider = value; updateShareHint(); }
-          } });
-          return el('label', { class: 'option' }, radio, el('span', {},
-            el('span', { class: 'label' }, name), el('span', { class: 'sub', style: 'display:block' }, description)));
+        function providerOption(value, name, description, experimental = false) {
+          const descriptionId = `audio-provider-${value}-description`;
+          const radio = el('input', {
+            type: 'radio', name: 'audio-provider', value, 'aria-label': experimental ? `${name} (experimental)` : name,
+            'aria-describedby': descriptionId, checked: audioProvider === value, disabled: busy,
+            onchange: () => { if (radio.checked) { audioProvider = value; updateShareHint(); } },
+          });
+          return el('label', { class: 'provider' }, radio, el('span', { class: 'grow' },
+            el('span', { class: 'provider-title' }, el('span', { class: 'label' }, name),
+              experimental ? el('span', { class: 'experimental' }, 'Experimental') : null),
+            el('span', { class: 'sub', id: descriptionId }, description)));
         }
         updateShareHint();
-        parts.push(el('section', {},
+        parts.push(el('section', { class: 'capture' },
           el('h2', {}, 'Record this call'),
+          el('p', { class: 'caption' }, 'Recordings are stored in this browser.'),
           el('fieldset', { class: 'providers' }, el('legend', {}, 'Audio provider'),
-            providerOption('host', 'Host', 'The meeting and your microphone in one local audio track.'),
-            providerOption('streams', 'Separated streams (experimental)', 'One local file per detected stream, plus your microphone and a stream report.')),
+            el('div', { class: 'provider-group' },
+              providerOption('host', 'Host', 'The meeting and your microphone in one local audio track.'),
+              providerOption('streams', 'Separated streams', 'One local file per detected stream, plus your microphone and a stream report.', true))),
           el('label', { class: 'option' }, icon('screen'),
-            el('span', { class: 'grow' }, el('div', { class: 'label' }, 'Record the screen too'), el('div', { class: 'sub' }, 'Include video and presentation')),
+            el('span', { class: 'grow' }, el('span', { class: 'label' }, 'Record the screen too'),
+              el('span', { class: 'sub', id: 'record-screen-description' }, 'Include video and presentation')),
             el('span', { class: 'switch' }, video, el('span', { class: 'knob' }, icon('check')))),
           el('div', { class: 'note small' }, icon('info'), shareHint),
           el('button', { type: 'button', class: 'big start', disabled: busy, onclick: () => startRecording(withVideo) }, icon(ICON), busy ? 'Starting…' : 'Start recording')));
       }
       if (message) parts.push(el('div', { class: `message${message.error ? ' error' : ''}`, role: 'status' }, message.text));
-      parts.push(el('section', {},
-        el('button', { type: 'button', class: 'location', disabled: !canPick, onclick: chooseLocation, 'aria-label': 'Change where recordings are saved' }, icon('folder'),
-          el('span', { class: 'text' }, el('span', { class: 'label' }, 'Save location'),
-            el('span', { class: 'sub' }, !canPick ? 'Downloads' : folder ? `${folder.name} / one folder per recording` : 'Ask each time')),
+      parts.push(el('section', { class: 'location-section' },
+        el('button', {
+          type: 'button', class: 'location', disabled: !canPick, onclick: chooseLocation,
+          'aria-label': 'Change where recordings are saved', 'aria-describedby': 'recording-save-location',
+        }, icon('folder'),
+          el('span', { class: 'grow' }, el('span', { class: 'label' }, 'Save location'),
+            el('span', { class: 'sub', id: 'recording-save-location' }, !canPick ? 'Downloads' : folder ? `${folder.name} / one folder per recording` : 'Ask each time')),
           canPick ? icon('chevron') : null)));
-      const done = list.filter((r) => r.name !== status.folder);
-      parts.push(el('section', {},
-        el('div', { class: 'head' }, el('h3', {}, 'Recordings in this browser'),
-          el('button', { type: 'button', class: 'icon', title: 'Refresh', 'aria-label': 'Refresh the list', onclick: () => void refresh() }, icon('history'))),
-        done.length ? null : el('div', { class: 'empty' }, icon('video'), el('span', {}, 'No recordings yet')),
-        ...done.map((rec) => el('div', { class: 'card' },
-          el('p', { class: 'title' }, icon(rec.files.some((f) => /\.(mp4|webm)$/i.test(f.name)) ? 'video' : ICON), el('span', { class: 'grow' }, rec.name),
-            rec.name === lastSaved ? el('span', { class: 'badge' }, 'New') : null),
-          el('ul', { class: 'files' }, ...rec.files.map((f) => el('li', {}, el('span', {}, f.name), el('span', {}, size(f.size))))),
-          el('div', { class: 'actions' },
-            confirmDelete === rec.name
-              ? el('button', { type: 'button', class: 'danger', disabled: busy, onclick: () => remove(rec) }, 'Confirm delete')
-              : el('button', { type: 'button', class: 'icon', title: 'Delete', 'aria-label': `Delete ${rec.name}`, disabled: busy, onclick: () => remove(rec) }, icon('delete')),
-            el('button', { type: 'button', class: 'primary', disabled: busy || !rec.files.length, onclick: () => saveToFolder(rec) }, icon('save'),
-              canPick && folder ? `Save to ${folder.name}` : canPick ? 'Save to folder…' : 'Download'))))));
+      parts.push(recordingHistory());
       root.replaceChildren(...parts);
       badge();
     }
@@ -493,7 +812,7 @@
     function badge() {
       const on = status.state === 'recording' || status.state === 'saving';
       badgeTime.textContent = clock(status.elapsed || 0);
-      toolSub.textContent = on ? `Recording · ${clock(status.elapsed || 0)}` : 'Screen and everyone’s audio, on this computer';
+      toolSub.textContent = on ? `${toolCopy.recording} · ${clock(status.elapsed || 0)}` : toolCopy.subtitle;
       if (on && !badgeHost.isConnected) (document.body || document.documentElement).append(badgeHost);
       if (!on) badgeHost.remove();
     }
@@ -505,7 +824,18 @@
     let stopped = false;
     return {
       window: win,
-      stop() { if (stopped) return; stopped = true; removeEventListener('message', onMessage); badgeHost.remove(); toolObserver.disconnect(); clearTimeout(toolFrame); toolHost.remove(); win.destroy(); },
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        removeEventListener('message', onMessage);
+        badgeHost.remove();
+        toolObserver.disconnect();
+        cancelAnimationFrame(toolFrame);
+        clearCallOptions();
+        toolHost.remove();
+        toolSheet.remove();
+        win.destroy();
+      },
     };
   }
 

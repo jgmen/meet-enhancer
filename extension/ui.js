@@ -134,6 +134,7 @@
     let sidebarWidth = null;
     let preferred = {...initialRect};
     let gesture = null,gestureFrame=null;
+    let titleDragged = false;
     let pendingSnap = null;
     let layoutInput = null;
     let previousMode = 'docked';
@@ -267,7 +268,14 @@
       reconcile();
     }
     expandButton.addEventListener('click',()=>applyMode(panelMode==='stage'?previousMode:'stage'));
-    moveHandle.addEventListener('dblclick',()=>applyMode(panelMode==='stage'?previousMode:'stage'));
+    moveHandle.addEventListener('click', event => {
+      if (event.detail && titleDragged) event.preventDefault();
+    }, true);
+    moveHandle.addEventListener('dblclick', () => {
+      if (titleDragged) return;
+      meetWindow.closeMenu();
+      applyMode(panelMode === 'stage' ? previousMode : 'stage');
+    });
     panel.dataset.mode = panelMode;
     function endGesture() {
       if(gestureFrame!==null){cancelAnimationFrame(gestureFrame);gestureFrame=null;}
@@ -303,23 +311,26 @@
     function startGesture(event, type, handle) {
       // A new press with the same pointer means the previous drag already ended, even if its release was lost.
       if (gesture && gesture.id === event.pointerId) endGesture();
+      if (type === 'move' && event.button === 0) titleDragged = false;
       if (panelMode === 'stage' || event.button !== 0 || gesture) return;
       event.preventDefault();event.stopPropagation();
       const rect = box(panel);
-      meetWindow.closeMenu();
-      if (type === 'move' && panelMode === 'docked') {
-        // The title bar is large: a plain click or double-click must not undock.
-        // Undock only once the pointer actually travels.
+      if (type === 'move') {
+        // A click on the title opens the menu. Start moving only after the pointer travels.
+        const startMode = panelMode;
         const id=event.pointerId,startX=event.clientX,startY=event.clientY;
         const cleanup=()=>{for(const name of ['pointermove','pointerup','pointercancel'])document.removeEventListener(name,listener,true);};
         const listener=e=>{
           if(e.pointerId!==id)return;
           if(e.type!=='pointermove'){cleanup();return;}
-          if(Math.hypot(e.clientX-startX,e.clientY-startY)<5||gesture||!alive||panelMode!=='docked')return;
+          if(Math.hypot(e.clientX-startX,e.clientY-startY)<5||gesture||!alive||panelMode!==startMode)return;
           cleanup();
-          panelMode = 'floating'; panel.dataset.mode = panelMode; setLayoutValue('floating');
-          // Move the host out of the drawer before capturing the pointer for undocking.
-          releaseDock();releaseLeftDock();
+          titleDragged = true;
+          if (panelMode === 'docked') {
+            panelMode = 'floating'; panel.dataset.mode = panelMode; setLayoutValue('floating');
+            // Move the host out of the drawer before capturing the pointer for undocking.
+            releaseDock();releaseLeftDock();
+          }
           beginGesture(id,handle,type,startX,startY,rect);
         };
         for(const name of ['pointermove','pointerup','pointercancel'])document.addEventListener(name,listener,true);
@@ -328,6 +339,7 @@
       beginGesture(event.pointerId,handle,type,event.clientX,event.clientY,rect);
     }
     function beginGesture(id,handle,type,startX,startY,rect) {
+      meetWindow.closeMenu();
       gesture = {id,handle,type,startX,startY,rect};
       if (panelMode === 'floating') preferred = {...rect};
       handle.setPointerCapture(id);

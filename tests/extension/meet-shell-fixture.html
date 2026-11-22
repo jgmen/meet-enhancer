@@ -26,7 +26,20 @@ button{border:0;border-radius:24px;background:#333537;color:#fff;padding:0 14px;
   <div class="fJsklc Didmac ZmuLbd nulMpf Y7BRKe" style="inset-inline-end:0px;top:52px;bottom:80px"><aside class="R3Gmyc WSJBnb qdulke" data-shell-id="1" aria-label="Side panel">
    <div data-panel-id="2" hidden><h2>In-call messages</h2><button aria-label="Close" id="close-chat">Close</button></div>
    <div data-panel-id="5" hidden><h2>Meeting details</h2><button aria-label="Close">Close</button></div>
-   <div data-panel-id="10" hidden><h2>Meeting tools</h2><button aria-label="Close">Close</button></div>
+   <div data-panel-id="10" hidden>
+    <div><h2>Meeting tools</h2><button aria-label="Close">Close</button></div>
+    <div class="native-tools-body">
+     <div role="tablist" aria-label="Meeting tools">
+      <button role="tab" aria-selected="true" aria-controls="native-tool-list" id="native-tool-tab">Tools</button>
+      <button role="tab" aria-selected="false" aria-controls="native-addon-list" id="native-addon-tab">Add-ons</button>
+     </div>
+     <div role="tabpanel" id="native-tool-list" aria-labelledby="native-tool-tab">
+      <button id="native-timer">Timer</button><button disabled>Record</button>
+     </div>
+     <div role="tabpanel" id="native-addon-list" aria-labelledby="native-addon-tab" hidden>No add-ons</div>
+    </div>
+   </div>
+   <div data-panel-id="43" hidden><h2>Timer</h2><button id="native-timer-back">Back</button></div>
   </aside></div>
   <div class="fJsklc G03iKb ZmuLbd nulMpf aolzEc" style="inset-inline-start:0px;top:52px;bottom:80px"><aside class="R3Gmyc WDqswc qdulke smBa1b" data-shell-id="2" aria-label="Left side panel"><div class="cSA9Re"></div></aside></div>
  </div>
@@ -60,5 +73,13 @@ document.addEventListener('click',e=>{
   if(b){const now=performance.now();window.__presses.push(Math.round(now));if(open===b.dataset.panelId){show(null);return;}if(now-last<500)return;last=now;show(b.dataset.panelId);return;}
   if(e.target.closest?.('aside button[aria-label="Close"]'))show(null);
 });
+document.getElementById('native-timer').onclick=()=>show('43');
+document.getElementById('native-timer-back').onclick=()=>show('10');
+for(const tab of document.querySelectorAll('.native-tools-body [role="tab"]')){
+  tab.onclick=()=>{for(const peer of tab.parentElement.children){
+    peer.setAttribute('aria-selected',String(peer===tab));
+    document.getElementById(peer.getAttribute('aria-controls')).hidden=peer!==tab;
+  }};
+}
 addEventListener('resize',layout);layout();
 </script></html>

@@ -15,12 +15,12 @@
   </header>
 
   <main>
-    <section class="card" id="editor-card" aria-labelledby="editor-title">
-      <h2 id="editor-title" class="card__title">Edit this page</h2>
-      <p id="editor-site" class="meeting">Draw, highlight, edit text, restyle and rearrange any page. Changes stay in this browser.</p>
+    <section class="settings-section" id="editor-card" aria-labelledby="editor-title">
+      <h2 id="editor-title" class="settings-section__title">Edit this page</h2>
+      <p id="editor-site" class="section-description">Draw, highlight, edit text, restyle and rearrange any page. Changes stay in this browser.</p>
       <div class="actions">
         <button type="button" id="editor-open" class="btn btn--filled">Edit this page</button>
-        <span class="shortcut">Alt+Shift+E</span>
+        <kbd class="shortcut">Alt+Shift+E</kbd>
       </div>
       <label class="switch-row">
         <span class="switch-row__text">Open on every page during a call<small>The toolbar appears at the bottom of each page you visit while you are in a Meet call</small></span>
@@ -38,9 +38,9 @@
       <p id="editor-result" class="supporting supporting--error" role="status"></p>
     </section>
 
-    <section class="card" aria-labelledby="meeting-title">
-      <h2 id="meeting-title" class="card__title">This meeting</h2>
-      <p id="meeting" class="meeting">Open a Google Meet meeting in this tab to see its status.</p>
+    <section class="settings-section" aria-labelledby="meeting-title">
+      <h2 id="meeting-title" class="settings-section__title">This meeting</h2>
+      <p id="meeting" class="section-description">Open a Google Meet meeting in this tab to see its status.</p>
       <ul class="list">
         <li id="state" class="list__item" role="status"><span class="status" aria-hidden="true"></span><span id="state-text" class="list__text"></span></li>
         <li id="health" class="list__item" role="status"><span class="status" aria-hidden="true"></span><span id="health-text" class="list__text"></span></li>
@@ -53,8 +53,8 @@
       <p id="result" class="supporting" role="status"></p>
     </section>
 
-    <form id="settings" class="card" novalidate>
-      <h2 class="card__title">Settings</h2>
+    <form id="settings" class="settings-section" novalidate>
+      <h2 class="settings-section__title">Settings</h2>
       <label class="switch-row">
         <span class="switch-row__text">Light theme<small>Use light colors in Google Meet, custom windows, Canvas and Assistant. Applies when you save.</small></span>
         <input id="light-theme" type="checkbox" role="switch" class="switch">
