@@ -4,6 +4,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
 import { buildExtensions } from './extensions'
 import { isStudyBlock, isStudyProposal, studyBlockText } from './study-blocks'
+import type { StudySession } from './StudyPreview'
 import { whiteboardPng } from './page-drag'
 import { encodePicture, pdfPictures } from './visual-context'
 import * as Y from 'yjs'
@@ -16,7 +17,7 @@ export interface CanvasView {
   board: ExcalidrawImperativeAPI | null
   editable: boolean
   select(id: string): void
-  openStudy(id: string): void
+  openStudy(id: string, study: StudySession): void
 }
 
 // Serialize only visible fields. Never include src, files, links, customData or PDF bytes.
@@ -255,7 +256,7 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           const editor = view.editor
           if (source.kind !== 'text' || !editor) throw new Error('Study blocks can be inserted into a text page.')
           if (!editor.commands.insertContentAt(editor.state.doc.content.size, content)) throw new Error('The editor rejected the study blocks.')
-          view.openStudy(source.id)
+          view.openStudy(source.id, study)
           return source
         }
         const schema = getSchema(buildExtensions({ placeholder: '', onEditMath: () => {} }))
@@ -265,7 +266,7 @@ export function canvasTools(collab: CanvasCollab, getView: () => CanvasView) {
           prosemirrorJSONToYXmlFragment(schema, { type: 'doc', content }, collab.text(id))
         }, 'canvas-agent')
         view.select(id)
-        view.openStudy(id)
+        view.openStudy(id, study)
         return find(id)
       }
       case 'apply': {

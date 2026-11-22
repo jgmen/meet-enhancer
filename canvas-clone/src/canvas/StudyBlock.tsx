@@ -1,8 +1,7 @@
 import Blockquote from '@tiptap/extension-blockquote'
-import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useId, type ReactNode, type Ref } from 'react'
 import { Icon } from './icons'
-import { isStudyBlock, type Exercise, type Flashcard, type StudyBlock } from './study-blocks'
+import { isStudyBlock, type Exercise, type Flashcard } from './study-blocks'
 
 const LETTERS = 'ABCDE'
 
@@ -13,88 +12,64 @@ export function RichText({ text }: { text: string }) {
     : <Fragment key={i}>{part}</Fragment>)}</>
 }
 
-/** One multiple-choice question in the Gemini quiz layout. The answer is final once chosen. */
-export function ExerciseView({ block, number, answer, onAnswer, compact = false }: {
-  block: Exercise; number?: number; answer: number | null; onAnswer(index: number): void; compact?: boolean
+/** One multiple-choice question. The answer is final once chosen. */
+export function ExerciseView({ block, answer, position, total, onAnswer, navigation }: {
+  block: Exercise; answer: number | null; position: number; total: number; onAnswer(index: number): void; navigation: ReactNode
 }) {
   const id = useId()
   const answered = answer !== null
-  return <div className={compact ? 'lc-quiz lc-quiz--compact' : 'lc-quiz'}>
-    {number !== undefined && <p className="lc-quiz__label">Question {number}</p>}
-    <p className="lc-quiz__prompt" id={id}><RichText text={block.prompt} /></p>
+  const correct = answer === block.correctIndex
+  return <div className="lc-quiz">
+    <p className="lc-quiz__position">{position} of {total}</p>
+    <h3 className="lc-quiz__prompt" id={id}><RichText text={block.prompt} /></h3>
     <ul className="lc-quiz__options" aria-labelledby={id}>
       {block.choices.map((choice, index) => {
-        const correct = index === block.correctIndex
-        const state = !answered ? 'idle' : correct ? 'correct' : index === answer ? 'wrong' : 'idle'
+        const state = !answered ? 'idle' : index === block.correctIndex ? 'correct' : index === answer ? 'wrong' : 'idle'
+        const result = state !== 'idle' ? `${id}-result-${index}` : undefined
         return <li key={index}>
           <button type="button" className="lc-quiz__option" data-state={state} aria-disabled={answered}
-            aria-pressed={answer === index} onClick={() => { if (!answered) onAnswer(index) }}>
-            <span className="lc-quiz__choice">
-              <span className="lc-quiz__letter">{LETTERS[index]}.</span>
-              <span><RichText text={choice} /></span>
-            </span>
-            {state === 'correct' && <span className="lc-quiz__feedback" role={answer === index ? 'status' : undefined}>
-              <strong><Icon name="check" size={20} />{answer === index ? 'Correct!' : 'Right answer'}</strong>
-              <span><RichText text={block.explanation} /></span>
-            </span>}
-            {state === 'wrong' && <span className="lc-quiz__feedback" role="status">
-              <strong><Icon name="close" size={20} />Not quite</strong>
-            </span>}
+            aria-pressed={answer === index} aria-describedby={result} onClick={() => { if (!answered) onAnswer(index) }}>
+            <span className="lc-quiz__letter">{LETTERS[index]}.</span>
+            <span><RichText text={choice} /></span>
+            {result && <>
+              <Icon name={state === 'correct' ? 'check' : 'close'} size={19} className="lc-quiz__result" />
+              <span id={result} hidden>{state === 'correct' ? 'Right answer' : 'Incorrect answer'}</span>
+            </>}
           </button>
         </li>
       })}
     </ul>
-    {block.hint && <details className="lc-quiz__hint">
-      <summary>Hint<Icon name="keyboardArrowDown" size={20} /></summary>
-      <p><Icon name="lightbulb" size={18} /><span><RichText text={block.hint} /></span></p>
-    </details>}
+    <div role="status">
+      {answered && <div className="lc-quiz__feedback" data-state={correct ? 'correct' : 'wrong'}>
+        <strong>{correct ? 'Correct!' : `Not quite. Answer ${LETTERS[block.correctIndex]} is correct.`}</strong>
+        <p><RichText text={block.explanation} /></p>
+      </div>}
+    </div>
+    <div className="lc-quiz__controls">
+      {block.hint && <details className="lc-quiz__hint">
+        <summary>Hint<Icon name="keyboardArrowDown" size={18} /></summary>
+        <p><RichText text={block.hint} /></p>
+      </details>}
+      <nav className="lc-quiz__nav" aria-label="Study navigation">{navigation}</nav>
+    </div>
   </div>
 }
 
 /** A flashcard that turns over in place, like Gemini's study cards. */
-export function FlashcardView({ block, flipped, onFlip, compact = false }: {
-  block: Flashcard; flipped: boolean; onFlip(): void; compact?: boolean
+export function FlashcardView({ block, flipped, onFlip, disabled = false, buttonRef }: {
+  block: Flashcard; flipped: boolean; onFlip(): void; disabled?: boolean; buttonRef?: Ref<HTMLButtonElement>
 }) {
-  return <button type="button" className={compact ? 'lc-flash lc-flash--compact' : 'lc-flash'} aria-pressed={flipped}
+  return <button ref={buttonRef} type="button" className="lc-flash" aria-pressed={flipped} disabled={disabled}
     aria-label={flipped ? `Answer: ${block.answer}. Show the question` : `${block.prompt}. Reveal the answer`} onClick={onFlip}>
     <span className="lc-flash__inner">
       <span className="lc-flash__face lc-flash__front" aria-hidden={flipped}>
-        <small>Question</small>
         <span className="lc-flash__text"><RichText text={block.prompt} /></span>
-        <small className="lc-flash__cue">Click to reveal the answer</small>
       </span>
       <span className="lc-flash__face lc-flash__back" aria-hidden={!flipped}>
-        <small>Answer</small>
         <span className="lc-flash__text"><RichText text={block.answer} /></span>
-        <small className="lc-flash__cue">Click to see the question</small>
       </span>
     </span>
   </button>
-}
-
-/** The study block as it appears inside a text page. */
-export function StudyCard({ block }: { block: StudyBlock }) {
-  const [answer, setAnswer] = useState<number | null>(null)
-  const [flipped, setFlipped] = useState(false)
-  return <section className="lc-study-card">
-    <small className="lc-study-card__kind">{block.type === 'flashcard' ? 'Flashcard' : 'Practice question'}</small>
-    {block.type === 'flashcard'
-      ? <FlashcardView block={block} flipped={flipped} onFlip={() => setFlipped(!flipped)} compact />
-      : <>
-        <ExerciseView block={block} answer={answer} onAnswer={setAnswer} compact />
-        {answer !== null && answer !== block.correctIndex && <button className="lc-pill lc-pill--tonal" type="button"
-          onClick={() => setAnswer(null)}><Icon name="replay" size={18} />Try again</button>}
-      </>}
-  </section>
-}
-
-function StudyNodeView({ node }: NodeViewProps) {
-  const block: unknown = node.attrs.study
-  if (!isStudyBlock(block)) return <NodeViewWrapper as="blockquote"><NodeViewContent /></NodeViewWrapper>
-  return <NodeViewWrapper className="lc-study-node">
-    <div contentEditable={false}><StudyCard key={JSON.stringify(block)} block={block} /></div>
-    <div hidden><NodeViewContent /></div>
-  </NodeViewWrapper>
 }
 
 /** The underlying blockquote also holds a readable version for older Canvas editors. */
@@ -114,5 +89,4 @@ export const StudyBlockquote = Blockquote.extend({
       },
     }
   },
-  addNodeView() { return ReactNodeViewRenderer(StudyNodeView) },
 })

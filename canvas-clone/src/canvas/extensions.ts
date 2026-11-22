@@ -8,6 +8,7 @@ import Image from '@tiptap/extension-image'
 import Mathematics from '@tiptap/extension-mathematics'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { StudyBlockquote } from './StudyBlock'
+import { StudyPreview, type OpenStudy } from './StudyPreview'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -43,9 +44,10 @@ export interface ExtensionOptions {
   /** ProseMirror's undo history. Off when Collaboration provides its own (Yjs) undo. */
   history?: boolean
   onEditMath: (node: PMNode, pos: number, kind: 'inline' | 'block') => void
+  onOpenStudy?: OpenStudy
 }
 
-export function buildExtensions({ placeholder, onEditMath, history = true }: ExtensionOptions) {
+export function buildExtensions({ placeholder, onEditMath, onOpenStudy, history = true }: ExtensionOptions) {
   return [
     StarterKit.configure({ link: false, blockquote: false, heading: { levels: [1, 2, 3] }, ...(history ? {} : { undoRedo: false }) }),
     TextStyle,
@@ -56,6 +58,7 @@ export function buildExtensions({ placeholder, onEditMath, history = true }: Ext
     Image.configure({ allowBase64: true }),
     Media,
     StudyBlockquote,
+    ...(onOpenStudy ? [StudyPreview.configure({ open: onOpenStudy })] : []),
     Mathematics.configure({
       inlineOptions: { onClick: (node, pos) => onEditMath(node, pos, 'inline') },
       blockOptions: { onClick: (node, pos) => onEditMath(node, pos, 'block') },

@@ -324,33 +324,31 @@ async function main() {
   const localStudy = c.frame.getByRole('region', { name: 'Study mode' });
   const peerStudy = peerCanvas.frame.getByRole('region', { name: 'Study mode' });
   await localStudy.waitFor();
-  await peerCanvas.frame.getByRole('button', { name: 'Open study mode' }).click();
-  const localExercise = localStudy.getByRole('region', { name: exercise.prompt });
-  await localExercise.getByRole('radio', { name: '9', exact: true }).check();
-  await localExercise.getByRole('button', { name: 'Check answer' }).click();
-  assert.match(await localExercise.getByRole('status').textContent(), /Correct answer\. 10/);
-  await localExercise.getByRole('button', { name: 'Try again' }).click();
-  await localExercise.getByRole('radio', { name: '10', exact: true }).check();
-  await localExercise.getByRole('button', { name: 'Check answer' }).click();
-  assert.match(await localExercise.getByRole('status').textContent(), /Correct\. 10/);
-  await localStudy.getByText('1 / 2 completed', { exact: true }).waitFor();
-  await localStudy.getByRole('button', { name: 'Next card' }).click();
-  await peerStudy.getByRole('button', { name: 'Next card' }).click();
-  const localCard = localStudy.getByRole('region', { name: flashcard.prompt });
-  await localCard.getByRole('button', { name: 'Reveal answer' }).click();
-  await localCard.getByText(flashcard.answer, { exact: true }).waitFor({ state: 'visible' });
-  await localStudy.getByRole('button', { name: 'Mark as learned' }).click();
-  await localStudy.getByText('2 / 2 completed', { exact: true }).waitFor();
-  await peerStudy.getByText('0 / 2 completed', { exact: true }).waitFor();
-  await localStudy.getByRole('button', { name: 'Previous card' }).click();
-  assert.match(await localExercise.getByRole('status').textContent(), /Correct\. 10/);
-  const peerCard = peerStudy.getByRole('region', { name: flashcard.prompt });
-  await peerCard.getByText(flashcard.answer, { exact: true }).waitFor({ state: 'hidden' });
+  const peerOpen = peerCanvas.frame.getByRole('button', { name: `Open ${studyTitle}`, exact: true });
+  await peerOpen.waitFor();
+  assert.equal(await peerCanvas.frame.locator('.ProseMirror .lc-study-preview').count(), 1);
+  assert.equal(await peerCanvas.frame.locator('.ProseMirror [data-lc-study]:visible').count(), 0);
+  await peerOpen.click();
+  await localStudy.getByRole('button', { name: /^A\. 9$/ }).click();
+  await localStudy.getByRole('status').filter({ hasText: 'Not quite' }).waitFor();
+  await localStudy.getByText(exercise.explanation, { exact: true }).waitFor();
+  await localStudy.getByRole('button', { name: 'Next', exact: true }).click();
+  await peerStudy.getByRole('button', { name: 'Next', exact: true }).click();
+  const cardName = `${flashcard.prompt}. Reveal the answer`;
+  await localStudy.getByRole('button', { name: cardName, exact: true }).click();
+  await localStudy.getByRole('button', { name: `Answer: ${flashcard.answer}. Show the question`, exact: true }).waitFor();
+  await localStudy.getByRole('button', { name: 'Got it', exact: true }).click();
+  await localStudy.getByText('Session complete', { exact: true }).waitFor();
+  await localStudy.getByText('1 correct', { exact: true }).waitFor();
+  await peerStudy.getByRole('button', { name: cardName, exact: true }).waitFor();
+  assert.equal(await peerStudy.locator('.lc-score--right').textContent(), '0');
+  await localStudy.getByRole('button', { name: 'Review', exact: true }).click();
+  await localStudy.getByRole('status').filter({ hasText: 'Not quite' }).waitFor();
   await submit('Leia os flashcards e exercícios desta página.', text('There are two study blocks.')); await done();
   assert.match(snap().content, /What is 7 \+ 3/);
   assert.ok(snap().content.includes(flashcard.answer));
   await localStudy.getByRole('button', { name: 'Close study mode' }).click();
-  await c.frame.getByRole('button', { name: 'Open study mode' }).waitFor();
+  await c.frame.getByRole('button', { name: `Open ${studyTitle}`, exact: true }).waitFor();
   await peerStudy.getByRole('button', { name: 'Close study mode' }).click();
   console.log('PASS study mode automatic opening, navigation, reveal and independent progress');
 
@@ -365,7 +363,8 @@ async function main() {
   assert.ok(!requests.at(-1).tools[0].tools.some((tool) => tool.name === 'create_text_page' || tool.name === 'create_study_page'));
   await confirm(); await done();
   assert.equal(await c.frame.locator('.lc-thumb').count(), 6);
-  await peerCanvas.frame.getByRole('region', { name: extra.prompt }).waitFor();
+  await localStudy.getByRole('button', { name: `${extra.prompt}. Reveal the answer`, exact: true }).waitFor();
+  await peerCanvas.frame.getByRole('button', { name: 'Open Extra review', exact: true }).waitFor();
   console.log('PASS invalid payload rejection and insertion into the existing text page');
 
   if (process.env.MEET_LEGACY_EXTENSION) {
@@ -388,7 +387,7 @@ async function main() {
   const restored = await openFrame(b.page, 'Canvas', '/canvas/meet.html');
   await select(restored, 4); await restored.get().waitForFunction(sceneHas, 'Board exercise\n7 + 3');
   await select(restored, 6);
-  await restored.frame.getByRole('region', { name: extra.prompt }).waitFor();
+  await restored.frame.getByRole('button', { name: 'Open Extra review', exact: true }).waitFor();
   console.log('PASS truncation, PDF limitation, storage and reload including interactive blocks');
 
   await select(c, 2);
@@ -397,13 +396,16 @@ async function main() {
   }));
   await confirm(); await done();
   const oldDeck = c.frame.getByRole('region', { name: 'Study mode' });
-  await oldDeck.getByRole('button', { name: 'Reveal answer' }).click();
-  await oldDeck.getByText('Região central densa.', { exact: true }).waitFor();
-  await oldDeck.getByRole('button', { name: 'Next card' }).click();
-  await oldDeck.getByText('Onde estamos?', { exact: true }).first().waitFor();
+  const legacyOpen = c.frame.getByRole('button', { name: 'Open Flashcards', exact: true });
+  await legacyOpen.click();
+  await oldDeck.getByRole('button', { name: 'O que é o bojo?. Reveal the answer', exact: true }).click();
+  await oldDeck.getByRole('button', { name: 'Answer: Região central densa.. Show the question', exact: true }).waitFor();
+  await oldDeck.getByRole('button', { name: 'Got it', exact: true }).click();
+  await oldDeck.getByRole('button', { name: 'Onde estamos?. Reveal the answer', exact: true }).waitFor();
   await oldDeck.getByRole('button', { name: 'Close study mode' }).click();
-  await c.frame.locator('.ProseMirror').getByText('1. Frente: O que é o bojo?', { exact: true }).waitFor();
-  console.log('PASS legacy Frente/Verso deck opens automatically and preserves the original text');
+  await legacyOpen.waitFor();
+  await c.frame.locator('.ProseMirror .lc-study-source').filter({ hasText: '1. Frente: O que é o bojo?' }).waitFor({ state: 'attached' });
+  console.log('PASS legacy Frente/Verso deck opens from its preview and preserves the original text');
 
   await add('Text page');
   await c.frame.locator('.lc-thumb[data-active="true"]').last().waitFor();
@@ -418,9 +420,8 @@ async function main() {
   await confirm(); await done();
   const grammarMode = c.frame.getByRole('region', { name: 'Study mode' });
   await grammarMode.getByRole('heading', { name: grammar.title }).waitFor();
-  await grammarMode.getByRole('radio', { name: 'slept', exact: true }).check();
-  await grammarMode.getByRole('button', { name: 'Check answer' }).click();
-  assert.match(await grammarMode.getByRole('region', { name: grammar.blocks[0].prompt }).getByRole('status').textContent(), /Correct\. slept/);
+  await grammarMode.getByRole('button', { name: /^B\. slept$/ }).click();
+  await grammarMode.getByRole('status').filter({ hasText: 'Correct!' }).waitFor();
   console.log('PASS explicit study topic works with a blank Canvas');
 
 
