@@ -31,6 +31,8 @@ export function followPages(channel: RoomChannel, { current, show }: { current: 
   return {
     /** This participant changed page (or page of a PDF): tell the others (followers use it) and stop following. */
     moved(page: string, spot?: number) { leader = null; channel.send(viewMessage({ page, spot })) },
+    /** Stop following without announcing a page (e.g. this participant starts or watches a study session). */
+    unfollow() { leader = null },
     /** The view changed without this participant choosing it (a PDF opening where it was left): followers still follow. */
     announce(page: string, spot?: number) { channel.send(viewMessage({ page, spot })) },
     destroy: off,

@@ -10,7 +10,8 @@ import '@fontsource/roboto/400.css'
 import '@fontsource/roboto/500.css'
 import './canvas.css'
 import { buildExtensions } from './extensions'
-import { StudyMode } from './StudyMode'
+import { LocalStudyMode, StudyMode } from './StudyMode'
+import type { StudyState } from './study-state'
 import type { OpenStudy, StudySession } from './StudyPreview'
 import { ErrorBoundary } from './ErrorBoundary'
 import { Toolbar } from './Toolbar'
@@ -24,6 +25,7 @@ import { serveCanvas } from './agent-protocol'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { startPageDrag } from './page-drag'
 import type { Presence } from '../sync/presence'
+import { useStudyLive, type StudyLive } from '../sync/study-live'
 import type { CanvasPage, CanvasPageKind, CanvasPerson, PdfState, WhiteboardScene } from './types'
 
 const Whiteboard = lazy(() => import('./Whiteboard'))
@@ -64,6 +66,11 @@ export interface LessonCanvasProps {
   presence?: Presence
   /** Carets and selections of other participants on shared text pages (needs `collab`). */
   awareness?: Awareness
+  /**
+   * Live study sessions (needs `collab`): opening flashcards or a quiz shows it to the other
+   * participants, and theirs show here.
+   */
+  live?: StudyLive
   /** Name and color on this participant's caret. */
   caretUser?: { name: string; color: string }
   /**
@@ -83,6 +90,8 @@ export interface LessonCanvasProps {
 }
 
 const uid = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2))
+// A watcher's study screen only shows someone else's progress.
+const ignoreState = (_: StudyState | ((state: StudyState) => StudyState)) => {}
 const readAsDataUrl = (file: File) => new Promise<string>((res, rej) => {
   const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file)
 })
@@ -93,7 +102,7 @@ export function LessonCanvas({
   onHome, joinLessonLabel = 'Join lesson', joinLessonDisabled = true, onJoinLesson,
   onUploadPdf, uploadMedia = readAsDataUrl,
   showRating, onRate,
-  collab, presence, awareness, caretUser, pdfRequest, onPdfPageChange, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
+  collab, presence, awareness, live, caretUser, pdfRequest, onPdfPageChange, placeholder = DEFAULT_PLACEHOLDER, editable = true, className = '',
 }: LessonCanvasProps) {
   // ----- pages (controlled or uncontrolled) -----
   const [innerPages, setInnerPages] = useState<CanvasPage[]>(() => defaultPages?.length ? defaultPages : [{ id: uid(), content: null }])
@@ -123,11 +132,39 @@ export function LessonCanvas({
     studyToggle.current = null
     setSession({ page, study })
   }
+  // A study session opened from its card is live: the others in the meeting watch it.
+  const liveRef = useRef(live); liveRef.current = live
   const openStudyPreview = useCallback<OpenStudy>((study, button) => {
     studyToggle.current = button
-    setSession({ page: currentIdRef.current, study })
+    const shared = liveRef.current
+    if (shared) { setSession(null); shared.start(currentIdRef.current, study) }
+    else setSession({ page: currentIdRef.current, study })
   }, [])
   useEffect(() => { setSession((current) => current?.page === active.id ? current : null) }, [active.id])
+  const { own: ownLive, watching, offers } = useStudyLive(live)
+  // Someone studying on their own is not pulled into another person's session.
+  useEffect(() => { live?.setBusy(Boolean(session)) }, [live, session])
+  // Leaving the page ends the session this participant leads.
+  useEffect(() => {
+    const own = live?.getSnapshot().own
+    if (own && own.page !== active.id) live?.end()
+  }, [live, active.id])
+  // A watcher is taken to the page of the session (once it has synced), and leaves it by
+  // going to another page.
+  const watchedPage = useRef<{ id: string; arrived: boolean } | null>(null)
+  useEffect(() => {
+    if (!watching) { watchedPage.current = null; return }
+    const onPage = active.id === watching.page
+    const current = watchedPage.current
+    if (current?.id === watching.id) {
+      if (onPage) current.arrived = true
+      else if (current.arrived) live?.leave()
+      return
+    }
+    if (!pages.some((p) => p.id === watching.page)) return
+    watchedPage.current = { id: watching.id, arrived: onPage }
+    if (!onPage) setActive(watching.page)
+  }, [live, watching?.id, watching?.page, active.id, pages])
   const [collapsed, setCollapsed] = useState(false)
   const [rateVisible, setRateVisible] = useState(showRating ?? Boolean(onRate))
   const [rateOpen, setRateOpen] = useState(false)
@@ -281,6 +318,26 @@ export function LessonCanvas({
   }
 
   // ----- person -----
+  const restoreStudyFocus = (title: string) => requestAnimationFrame(() => {
+    const original = studyToggle.current
+    const buttons = editor?.view.dom.querySelectorAll<HTMLButtonElement>('.lc-study-preview__open')
+    const button = original?.isConnected ? original : Array.from(buttons ?? []).find((item) => item.dataset.studyTitle === title) ?? buttons?.[0]
+    button?.focus()
+  })
+  const studyView = watching && live ? (
+    <StudyMode key={watching.id} title={watching.title} blocks={watching.blocks} state={watching.state} setState={ignoreState}
+      live={{ role: 'watcher', name: watching.name, watchers: watching.watchers, help: (patch) => live.help(patch) }}
+      close={() => live.leave()} />
+  ) : ownLive && live && ownLive.page === active.id ? (
+    <StudyMode key={ownLive.id} title={ownLive.title} blocks={ownLive.blocks} state={ownLive.state} setState={live.setState}
+      live={{ role: 'leader', watchers: ownLive.watchers }}
+      close={() => { live.end(); restoreStudyFocus(ownLive.title) }} />
+  ) : study ? (
+    <LocalStudyMode key={JSON.stringify([active.id, study.blocks])} title={study.title} blocks={study.blocks}
+      close={() => { setSession(null); restoreStudyFocus(study.title) }} />
+  ) : null
+  const offer = !studyView ? offers[0] : undefined
+
   const person = people.find((p) => p.id === currentPersonId) ?? people[0]
   // The header only appears when the host app wires one of its actions.
   const hasHeader = Boolean(onHome || person || onJoinLesson)
@@ -322,7 +379,7 @@ export function LessonCanvas({
           onSelect={setActive} onAdd={addPage} onDelete={deletePage} onUploadPdf={onUploadPdf} onToggle={() => setCollapsed((v) => !v)} onDragPage={dragPage} />
 
         <section className="lc-card" aria-label={`Page ${pages.indexOf(active) + 1}${whiteboard ? ', whiteboard' : pdfPage ? ', PDF' : ''}`}>
-          {pdfPage ? (
+          {pdfPage && !watching ? (
             <ErrorBoundary key={active.id} label="PDF viewer">
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading PDF…</div>}>
               <PdfBoard key={active.id} pageId={active.id} file={active.pdf}
@@ -334,7 +391,7 @@ export function LessonCanvas({
                 onPageChange={(spot, byUser) => onPdfPageChange?.(active.id, spot, byUser)} />
             </Suspense>
             </ErrorBoundary>
-          ) : whiteboard ? (
+          ) : whiteboard && !watching ? (
             <ErrorBoundary key={active.id} label="whiteboard">
             <Suspense fallback={<div className="lc-whiteboard lc-whiteboard--loading">Loading whiteboard…</div>}>
               {collab
@@ -342,9 +399,9 @@ export function LessonCanvas({
                 : <Whiteboard key={active.id} scene={active.scene} onChange={(scene) => saveScene(active.id, scene)} />}
             </Suspense>
             </ErrorBoundary>
-          ) : (
+          ) : !textPage ? studyView : (
             <>
-              <div className="lc-study-editor" hidden={Boolean(study)}>
+              <div className="lc-study-editor" hidden={Boolean(studyView)}>
                 {editor && editable && (
                   <Toolbar editor={editor} onInsertMedia={() => fileRef.current?.click()} onInsertFormula={() => setFormula({ latex: '', kind: 'inline' })} />
                 )}
@@ -352,16 +409,15 @@ export function LessonCanvas({
                   <EditorContent editor={editor} />
                 </div>
               </div>
-              {study && <StudyMode key={JSON.stringify([active.id, study.blocks])} title={study.title} blocks={study.blocks} close={() => {
-                setSession(null)
-                requestAnimationFrame(() => {
-                  const original = studyToggle.current
-                  const buttons = editor?.view.dom.querySelectorAll<HTMLButtonElement>('.lc-study-preview__open')
-                  const button = original?.isConnected ? original : Array.from(buttons ?? []).find((item) => item.dataset.studyTitle === study.title) ?? buttons?.[0]
-                  button?.focus()
-                })
-              }} />}
+              {studyView}
             </>
+          )}
+          {offer && live && (
+            <div className="lc-live-offer" role="status">
+              <Icon name="visibility" size={18} />
+              <span><strong>{offer.name}</strong> is studying “{offer.title}”</span>
+              <button type="button" className="lc-pill lc-pill--tonal" onClick={() => live.watch(offer.leader!)}>Watch</button>
+            </div>
           )}
           {(notice || importing) && (
             <div className="lc-snackbar" role="status">

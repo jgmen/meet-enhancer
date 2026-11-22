@@ -12,9 +12,13 @@ export function RichText({ text }: { text: string }) {
     : <Fragment key={i}>{part}</Fragment>)}</>
 }
 
-/** One multiple-choice question. The answer is final once chosen. */
-export function ExerciseView({ block, answer, position, total, onAnswer, navigation }: {
+/**
+ * One multiple-choice question. The answer is final once chosen. `readOnly` shows someone else's
+ * question (a live session): the options cannot be chosen, the hint can still be opened.
+ */
+export function ExerciseView({ block, answer, position, total, onAnswer, navigation, hint, onHint, hintNote, readOnly = false }: {
   block: Exercise; answer: number | null; position: number; total: number; onAnswer(index: number): void; navigation: ReactNode
+  hint: boolean; onHint(open: boolean): void; hintNote?: string; readOnly?: boolean
 }) {
   const id = useId()
   const answered = answer !== null
@@ -27,8 +31,8 @@ export function ExerciseView({ block, answer, position, total, onAnswer, navigat
         const state = !answered ? 'idle' : index === block.correctIndex ? 'correct' : index === answer ? 'wrong' : 'idle'
         const result = state !== 'idle' ? `${id}-result-${index}` : undefined
         return <li key={index}>
-          <button type="button" className="lc-quiz__option" data-state={state} aria-disabled={answered}
-            aria-pressed={answer === index} aria-describedby={result} onClick={() => { if (!answered) onAnswer(index) }}>
+          <button type="button" className="lc-quiz__option" data-state={state} aria-disabled={answered || readOnly}
+            aria-pressed={answer === index} aria-describedby={result} onClick={() => { if (!answered && !readOnly) onAnswer(index) }}>
             <span className="lc-quiz__letter">{LETTERS[index]}.</span>
             <span><RichText text={choice} /></span>
             {result && <>
@@ -46,8 +50,11 @@ export function ExerciseView({ block, answer, position, total, onAnswer, navigat
       </div>}
     </div>
     <div className="lc-quiz__controls">
-      {block.hint && <details className="lc-quiz__hint">
-        <summary>Hint<Icon name="keyboardArrowDown" size={18} /></summary>
+      {block.hint && <details className="lc-quiz__hint" open={hint}>
+        <summary onClick={(event) => { event.preventDefault(); onHint(!hint) }}>
+          Hint<Icon name="keyboardArrowDown" size={18} className="lc-quiz__hint-chevron" />
+          {hintNote && <span className="lc-quiz__hint-note">{hintNote}</span>}
+        </summary>
         <p><RichText text={block.hint} /></p>
       </details>}
       <nav className="lc-quiz__nav" aria-label="Study navigation">{navigation}</nav>

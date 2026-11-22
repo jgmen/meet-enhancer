@@ -17,6 +17,7 @@ import { syncDoc } from './sync/provider'
 import { Presence, colorFor } from './sync/presence'
 import { syncAwareness } from './sync/awareness'
 import { followPages } from './sync/follow'
+import { StudyLive } from './sync/study-live'
 import type { Awareness } from 'y-protocols/awareness'
 
 type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> }
@@ -24,6 +25,7 @@ type StorageEvents = { onChanged: { addListener(fn: (changes: Record<string, { n
 const storage = (globalThis as { chrome?: { storage?: { local?: StorageArea } & StorageEvents } }).chrome?.storage
 const area = storage?.local
 const ACCOUNT_KEY = 'meetAccountName' // Google account name, read from Meet's account button (content.js)
+const FOLLOW_KEY = 'meetFollowCanvas' // settings popup: follow what others open in the Canvas (default on)
 
 const meeting = new URLSearchParams(location.search).get('meeting') || 'default'
 const PAGES_KEY = `canvas:${meeting}`    // plain JSON pages: format up to 0.18, kept as a readable backup
@@ -89,6 +91,7 @@ function MeetCanvas() {
   const [collab, setCollab] = useState<CanvasCollab | null>(null)
   const [presence, setPresence] = useState<Presence | undefined>(undefined)
   const [awareness, setAwareness] = useState<Awareness | undefined>(undefined)
+  const [live, setLive] = useState<StudyLive | undefined>(undefined)
   const [me, setMe] = useState<{ id: string | null; name: string }>({ id: null, name: '' })
   // Active page, controlled here so it can follow another participant's (sync/follow.ts).
   const [active, setActive] = useState<string | undefined>(undefined)
@@ -100,7 +103,8 @@ function MeetCanvas() {
   const [pdfRequest, setPdfRequest] = useState<{ page: string; spot: number; seq: number } | null>(null)
   useEffect(() => {
     let alive = true, cleanup = () => {}
-    void load().then((c) => {
+    // The follow setting decides whether study sessions others start are joined at once.
+    void Promise.all([load(), read(FOLLOW_KEY)]).then(([c, followSetting]) => {
       if (!alive) return
       const stopSaving = persist(c)
       const channel = connectRoomChannel('canvas')
@@ -120,19 +124,30 @@ function MeetCanvas() {
       }) : null
       pagesFollow.current = following
       const carets = channel ? syncAwareness(c.doc, channel) : null
+      // Live study sessions; studying or watching one stops following someone's pages.
+      const study = channel ? new StudyLive(channel) : undefined
+      const offStudy = study?.subscribe(() => { const s = study.getSnapshot(); if (s.own || s.watching) following?.unfollow() })
+      const setFollow = (value: unknown) => { if (study) study.autoJoin = value !== false }
+      setFollow(followSetting)
       // This participant's id (room-assigned) sets its color; the name is the Google account's.
       const offSelf = channel?.on((event) => { if (event.type === 'state' && event.self) setMe((m) => (m.id === event.self ? m : { ...m, id: event.self })) })
       const setName = (value: unknown) => {
         const name = typeof value === 'string' ? value.trim() : ''
         if (live) live.name = name
+        study?.setName(name)
         setMe((m) => ({ ...m, name }))
       }
       void read(ACCOUNT_KEY).then(setName)
-      const onStorage = (changes: Record<string, { newValue?: unknown }>, where: string) => { if (where === 'local' && ACCOUNT_KEY in changes) setName(changes[ACCOUNT_KEY].newValue) }
+      const onStorage = (changes: Record<string, { newValue?: unknown }>, where: string) => {
+        if (where !== 'local') return
+        if (ACCOUNT_KEY in changes) setName(changes[ACCOUNT_KEY].newValue)
+        if (FOLLOW_KEY in changes) setFollow(changes[FOLLOW_KEY].newValue)
+      }
       storage?.onChanged.addListener(onStorage)
-      cleanup = () => { storage?.onChanged.removeListener(onStorage); offSelf?.(); following?.destroy(); carets?.destroy(); live?.destroy(); sync?.destroy(); channel?.close(); stopSaving() }
+      cleanup = () => { storage?.onChanged.removeListener(onStorage); offSelf?.(); offStudy?.(); study?.destroy(); following?.destroy(); carets?.destroy(); live?.destroy(); sync?.destroy(); channel?.close(); stopSaving() }
       setPresence(live)
       setAwareness(carets?.awareness)
+      setLive(study)
       ;(window as unknown as { __canvasCollab?: CanvasCollab }).__canvasCollab = c // for tests and debugging
       setCollab(c)
     })
@@ -143,7 +158,7 @@ function MeetCanvas() {
     name: me.name.trim() || (me.id ? `Participant ${me.id.slice(0, 4)}` : 'Participant'),
     color: me.id ? colorFor(me.id).stroke : '#4285f4',
   }
-  return <LessonCanvas collab={collab} presence={presence} awareness={awareness} caretUser={caretUser} placeholder={PLACEHOLDER}
+  return <LessonCanvas collab={collab} presence={presence} awareness={awareness} live={live} caretUser={caretUser} placeholder={PLACEHOLDER}
     activePageId={active} onActivePageChange={(id) => { setActive(id); pagesFollow.current?.moved(id) }}
     pdfRequest={pdfRequest}
     onPdfPageChange={(page, spot, byUser) => {

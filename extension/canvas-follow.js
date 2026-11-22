@@ -5,6 +5,12 @@
 
    Room messages (channel "ui"): { t:'canvas-open' } | { t:'canvas-close' }.
    Only the participant's own clicks are sent ('user' reason), never openings caused by others.
+
+   Study sessions: when someone opens flashcards or a quiz, their Canvas sends { t:'study', s }
+   on the channel "canvas" (canvas-clone/src/sync/study-live.ts). A closed or minimized Canvas
+   opens here so this participant can watch; it is minimized again when that session ends
+   ({ t:'study', s:null }). Each session opens it once, so minimizing it during a session sticks.
+
    Turn it off in the settings popup ("meetFollowCanvas"). */
 (() => {
   'use strict';
@@ -12,6 +18,8 @@
 
   function start({ window: win, bridge, notify }) {
     let connection = null, unsubscribe = [], following = null, enabled = true;
+    let studyOpened = null; // { from, id }: the Canvas was opened here for that person's study session
+    const seenStudy = new Set();
     void chrome.storage.local.get(KEY).then((v) => { enabled = v[KEY] ?? true; }).catch(() => {});
     const onStorage = (changes, area) => { if (area === 'local' && KEY in changes) enabled = changes[KEY].newValue ?? true; };
     chrome.storage.onChanged.addListener(onStorage);
@@ -25,8 +33,8 @@
     const share = (t) => { follow(null); if (enabled) send({ t }); };
     const offWindow = [
       win.on('open', ({ reason }) => { if (reason === 'user') share('canvas-open'); }),
-      win.on('minimize', ({ reason }) => { if (reason === 'user') share('canvas-close'); }),
-      win.on('close', ({ reason }) => { if (reason === 'user') share('canvas-close'); }),
+      win.on('minimize', ({ reason }) => { if (reason === 'user') { studyOpened = null; share('canvas-close'); } }),
+      win.on('close', ({ reason }) => { if (reason === 'user') { studyOpened = null; share('canvas-close'); } }),
     ];
 
     function receive(from, m) {
@@ -42,14 +50,37 @@
       }
     }
 
+    function receiveStudy(from, m) {
+      if (m?.t !== 'study') return;
+      if (m.s === null) {
+        if (studyOpened?.from !== from) return;
+        studyOpened = null;
+        if (win.getState() === 'open') win.minimize();
+        return;
+      }
+      const id = typeof m.s?.id === 'string' && m.s.id.length <= 64 ? m.s.id : null;
+      if (!id || seenStudy.has(id)) return;
+      seenStudy.add(id);
+      if (!enabled || win.getState() === 'open') return;
+      studyOpened = { from, id };
+      win.open();
+      notify?.('A participant is studying in the Canvas. You see their progress and can help.');
+    }
+
     function attach(next) {
       for (const off of unsubscribe) off();
       unsubscribe = [];
       connection = next;
       if (!next) return;
       unsubscribe = [
-        next.on('message', ({ from, data }) => { if (data && data.ch === 'ui') receive(from, data.body); }),
-        next.on('peer-left', (peer) => { if (peer.participantId === following) follow(null); }),
+        next.on('message', ({ from, data }) => {
+          if (data?.ch === 'ui') receive(from, data.body);
+          else if (data?.ch === 'canvas') receiveStudy(from, data.body);
+        }),
+        next.on('peer-left', (peer) => {
+          if (peer.participantId === following) follow(null);
+          if (peer.participantId === studyOpened?.from) studyOpened = null;
+        }),
       ];
     }
     const offConnection = MeetRoom.onConnection(attach);
