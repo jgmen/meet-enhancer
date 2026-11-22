@@ -10,11 +10,9 @@
 (() => {
   'use strict';
   // Meet's own elements come from meet-map.js (MeetMap), the one place that names them.
-  const PEOPLE = MeetMap.SEL.panelContent(MeetMap.PANEL.people), DETAILS = MeetMap.SEL.panelContent(MeetMap.PANEL.details);
   const MAX_NAME = 40;
   const COLORS = ['#e8710a', '#1e8e3e', '#a142f4', '#d93025', '#12b5cb', '#f538a0', '#f9ab00', '#4285f4'];
   const colorFor = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
-  const visible = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
 
   const CSS = `
     :host { all: initial; display: block; }
@@ -376,12 +374,14 @@
 
     // ----- placement -----
     // Under the panel's heading row (a direct child of the panel), else at its top.
+    // Inserted once per panel: a host already in the panel stays put, so it never trades places
+    // with something else inserted there (an older copy of this script did that 4× a second).
     function place(host, panel) {
+      if (host.parentElement === panel) return;
       const heading = panel.querySelector(MeetMap.SEL.heading);
       let row = heading;
       while (row && row.parentElement !== panel) row = row.parentElement;
-      const target = row ? row.nextSibling : panel.firstChild;
-      if (host.parentElement !== panel || host.previousSibling !== (row || null)) panel.insertBefore(host, target);
+      panel.insertBefore(host, row ? row.nextSibling : panel.firstChild);
     }
 
     // Replace a section only when what it shows changed, so buttons aren't swapped mid-click.
@@ -389,10 +389,15 @@
       const next = el('div', { class: className }, ...parts);
       if (target.body.firstElementChild?.outerHTML !== next.outerHTML) target.body.replaceChildren(next);
     }
+    // After an unpacked reload Chrome can leave this script running with a dead extension context:
+    // that copy takes its sections out and stops instead of drawing next to the new one.
+    const alive = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
     function render() {
       frame = 0;
-      const people = [...document.querySelectorAll(PEOPLE)].find(visible);
-      const details = [...document.querySelectorAll(DETAILS)].find(visible);
+      if (!alive()) { stop(); return; }
+      // Open panels only (MeetMap skips the copy Meet keeps while a panel closes).
+      const people = MeetMap.find('people');
+      const details = MeetMap.find('meetingDetails');
       if (people) { update(hosts.people, renderPeople()); place(hosts.people.host, people); }
       else hosts.people.host.remove();
       if (details) { update(hosts.details, renderDetails(), 'section details'); place(hosts.details.host, details); }
@@ -419,13 +424,12 @@
     const offState = MeetRoom.onState(schedule);
     attach(rooms?.room?.connection ?? null);
 
-    return {
-      stop() {
-        offConnection(); offState(); attach(null); observer.disconnect(); clearTimeout(frame);
-        try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
-        hosts.people.host.remove(); hosts.details.host.remove();
-      },
-    };
+    function stop() {
+      offConnection(); offState(); attach(null); observer.disconnect(); clearTimeout(frame); frame = -1;
+      try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
+      hosts.people.host.remove(); hosts.details.host.remove();
+    }
+    return { stop };
   }
 
   globalThis.MeetPanels = { start };
