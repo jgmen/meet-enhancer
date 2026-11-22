@@ -1,6 +1,6 @@
 // Protocol tests against a real Worker: a local `wrangler dev` (default) or ROOMS_URL.
 //   npm test                                   # starts wrangler dev on a free port
-//   ROOMS_URL=https://<worker>.workers.dev npm test
+//   ROOMS_URL=https://<worker>.workers.dev ROOMS_KEY=<access key> npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let BASE = process.env.ROOMS_URL, dev, state;
+// Access key: the local wrangler dev gets this one; against a deployed Worker, pass ROOMS_KEY.
+const KEY = process.env.ROOMS_URL ? process.env.ROOMS_KEY : 'test-access-key';
 const code = () => { const l = () => String.fromCharCode(97 + Math.floor(Math.random() * 26)); const s = (n) => Array.from({ length: n }, l).join(''); return `${s(3)}-${s(4)}-${s(3)}`; };
 const api = async (path, { body, token, origin } = {}) => {
   const res = await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(origin ? { Origin: origin } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -52,7 +54,7 @@ before(async () => {
   if (BASE) return;
   const port = 18787 + Math.floor(Math.random() * 1000);
   state = mkdtempSync(join(tmpdir(), 'rooms-state-'));
-  dev = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--persist-to', state, '--show-interactive-dev-session=false'], { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  dev = spawn('npx', ['wrangler', 'dev', '--port', String(port), '--persist-to', state, '--var', `ACCESS_KEYS:${KEY}`, '--show-interactive-dev-session=false'], { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   let log = ''; dev.stdout.on('data', (d) => { log += d; }); dev.stderr.on('data', (d) => { log += d; });
   BASE = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 120; i++) {
@@ -298,4 +300,28 @@ test('knock: deny, cancel, late members and the pending limit', async () => {
   for (const k of many) k.ws.close();
   g.ws.close();
   void owner;
+});
+
+test('access key: everyone enters directly, as equals, with no approval', { skip: !KEY && 'ROOMS_KEY not set' }, async () => {
+  const meeting = code();
+  assert.equal((await api(`/rooms/${meeting}/enter`, { body: { key: 'wrong' } })).status, 403);
+  assert.equal((await api(`/rooms/${meeting}/enter`, { body: {} })).status, 403);
+  const a = await api(`/rooms/${meeting}/enter`, { body: { key: KEY } });
+  const b = await api(`/rooms/${meeting}/enter`, { body: { key: KEY } });
+  assert.equal(a.status, 201); assert.equal(b.status, 201);
+  assert.equal(a.body.role, 'member'); assert.equal(b.body.role, 'member');
+  assert.notEqual(a.body.participantId, b.body.participantId);
+  // The room now exists for the older clients too.
+  assert.equal((await api(`/rooms/${meeting}`)).status, 409);
+  const ca = connect(meeting, a.body.token);
+  await ca.welcome;
+  const cb = connect(meeting, b.body.token);
+  const welcome = await cb.welcome;
+  assert.deepEqual(welcome.peers.map((p) => p.participantId), [a.body.participantId]);
+  await ca.next((m) => m.type === 'peer-joined' && m.peer.participantId === b.body.participantId);
+  // Anyone can still make an invite in a room opened with the key, and it works.
+  const invite = await api(`/rooms/${meeting}/invite`, { token: b.body.token });
+  assert.equal(invite.status, 200);
+  assert.equal((await api(`/rooms/${meeting}/join`, { body: { invite: invite.body.invite } })).status, 201);
+  ca.ws.close(); cb.ws.close();
 });

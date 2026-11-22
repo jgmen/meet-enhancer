@@ -208,6 +208,17 @@
       this.emit('closed', { code, reason });
     }
 
+    /** Drops the current socket (even one that looks open) and dials again right away. */
+    redial() {
+      if (this.stopped) return;
+      const ws = this.ws;
+      this.attempt = 0;
+      if (!ws) { clearTimeout(this.retryTimer); this.dial(); return; } // waiting out a backoff
+      this.ws = null;
+      try { ws.close(4000, 'redial'); } catch {}
+      this.dropped(1006, 'redial'); // retries after a short delay (attempt 0)
+    }
+
     close() {
       if (this.stopped) return;
       const ws = this.ws; this.ws = null;

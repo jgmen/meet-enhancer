@@ -6,8 +6,10 @@ already minified by Vite and is copied as is.
 
   python3 scripts/build-store.py [--server https://<worker>.workers.dev | --server off]
 
-The rooms server comes from extension/room-config.js (the published Worker). --server replaces it
-in the build only (the source is not changed); --server off builds without realtime.
+The rooms server comes from extension/room-config.js; when that is a local server (the dev
+build), the package gets the published Worker instead, so a 127.0.0.1 address never ships.
+--server replaces it in the build only (the source is not changed); --server off builds without
+realtime.
 """
 from pathlib import Path
 import argparse, hashlib, json, re, shutil, subprocess, tempfile, zipfile
@@ -15,6 +17,7 @@ import argparse, hashlib, json, re, shutil, subprocess, tempfile, zipfile
 root = Path(__file__).resolve().parents[1]
 source = root / 'extension'
 esbuild = root / 'server' / 'node_modules' / '.bin' / 'esbuild'
+PUBLISHED_SERVER = 'https://meet-enhancer-rooms.joaogmendess19.workers.dev'
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--server', default=None, help='rooms server for the build (default: the one in room-config.js; "off" disables)')
@@ -41,8 +44,9 @@ match = re.search(r"server:\s*'([^']*)',", text)
 if not match:
     raise SystemExit('room-config.js: server not found')
 server = match.group(1)
-if args.server is not None:
-    server = '' if args.server == 'off' else args.server.rstrip('/')
+local = re.match(r'http://(localhost|127\.0\.0\.1)[:/]', server + '/')
+if args.server is not None or local:
+    server = PUBLISHED_SERVER if args.server is None else '' if args.server == 'off' else args.server.rstrip('/')
     config.write_text(text[:match.start()] + f"server: '{server}'," + text[match.end():])
 
 def minify(path):

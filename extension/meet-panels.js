@@ -1,8 +1,7 @@
 /* Meet Enhancer inside Meet's own panels, styled like them:
    - People (div[data-panel-id="1"]): who in the call uses Meet Enhancer, and requests to join
      the shared Canvas (Allow / Deny).
-   - Meeting details (div[data-panel-id="5"]): shared Canvas status, connection test, Meet compatibility
-     and a connection test.
+   - Meeting details (div[data-panel-id="5"]): shared Canvas status, Meet compatibility and connection controls.
    Sections are inserted under the panel's heading, in Shadow DOM, built without HTML parsing
    (Meet enforces Trusted Types), and put back if Meet re-renders its panel.
 
@@ -36,12 +35,49 @@
     button.primary { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); }
     button.outlined { border: 1px solid var(--me-8e918f,#8e918f); }
     button:disabled { opacity: .5; cursor: default; }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 4px 0 12px; }
-    dt { color: var(--me-c4c7c5,#c4c7c5); }
-    dd { margin: 0; overflow-wrap: anywhere; }
-    .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--me-9aa0a6,#9aa0a6); vertical-align: 1px; }
-    .ok .dot { background: var(--me-81c995,#81c995); } .warn .dot { background: var(--me-fdd663,#fdd663); } .bad .dot { background: var(--me-f28b82,#f28b82); }
-    .result { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; color: var(--me-e3e3e3,#e3e3e3); font-size: 12px; vertical-align: middle; }
+    .details {
+      --details-text: var(--gm3-sys-color-on-surface,var(--me-e3e3e3,#e3e3e3));
+      --details-muted: var(--gm3-sys-color-on-surface-variant,var(--me-c4c7c5,#c4c7c5));
+      --details-accent: var(--gm3-sys-color-primary,var(--me-a8c7fa,#a8c7fa));
+      --details-outline: var(--gm3-sys-color-outline-variant,var(--me-444746,#444746));
+      padding-block: 16px;
+      border-color: var(--details-outline);
+      color: var(--details-text);
+      letter-spacing: normal;
+    }
+    .details-heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
+    .details-heading h3 { margin: 0; font: 500 18px/24px "Google Sans", Roboto, Arial, sans-serif; }
+    .details-caption { margin: 2px 0 0; color: var(--details-muted); font-size: 13px; line-height: 18px; }
+    .details-icon { display: block; flex: none; width: 18px; height: 18px; }
+    .details-heading .details-icon { width: 24px; height: 24px; color: var(--details-accent); }
+    .details-status {
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      gap: 8px 16px;
+      margin: 0 0 16px;
+      font-size: 13px;
+    }
+    .details-status dt { font-weight: 500; }
+    .details-status dd { margin: 0; }
+    .status-line { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
+    .dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--me-9aa0a6,#9aa0a6); }
+    .ok .dot { background: var(--me-81c995,#81c995); }
+    .warn .dot { background: var(--me-fdd663,#fdd663); }
+    .bad .dot { background: var(--me-f28b82,#f28b82); }
+    .details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .details-actions button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: auto; min-height: 36px; padding: 6px 12px; border-radius: 20px;
+      border: 1px solid var(--details-outline); color: var(--details-text); line-height: 20px;
+    }
+    .details-actions button:enabled:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+    .details-actions button:disabled:hover { background: transparent; }
+    .details-actions .test {
+      color: var(--details-accent);
+      border-color: color-mix(in srgb, var(--details-accent) 55%, var(--details-outline));
+    }
+    .details-actions .reconnect:disabled { color: var(--details-muted); opacity: .72; }
+    .result { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: var(--details-muted); font-size: 12px; overflow-wrap: anywhere; }
     .result-icon { flex: none; width: 20px; height: 20px; overflow: visible; }
     .result-icon--testing { animation: spin 900ms linear infinite; }
     .result-icon--testing circle { fill: none; stroke: var(--me-a8c7fa,#a8c7fa); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 30 100; }
@@ -60,6 +96,18 @@
   // Connection test icon: spinner, green check drawing itself, or red X with a shake.
   const SVG = 'http://www.w3.org/2000/svg';
   function svg(tag, attrs) { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; }
+  const DETAIL_ICONS = {
+    brand: 'm11 1 2.6 6.4L20 10l-6.4 2.6L11 19l-2.6-6.4L2 10l6.4-2.6L11 1Zm8 13 1.2 3.8L24 19l-3.8 1.2L19 24l-1.2-3.8L14 19l3.8-1.2L19 14Z',
+    test: 'm7 4 13 8-13 8V4Z',
+    reconnect: 'M20 8a8 8 0 1 0 0 8M20 3v5h-5',
+  };
+  function detailsIcon(name) {
+    const icon = svg('svg', { class: 'details-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    icon.append(svg('path', name === 'brand'
+      ? { d: DETAIL_ICONS[name], fill: 'currentColor' }
+      : { d: DETAIL_ICONS[name], fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return icon;
+  }
   function resultIcon(kind) {
     const icon = svg('svg', { viewBox: '0 0 24 24', class: `result-icon result-icon--${kind}`, 'aria-hidden': 'true' });
     if (kind === 'testing') icon.append(svg('circle', { cx: 12, cy: 12, r: 9 }));
@@ -86,8 +134,68 @@
   function start({ rooms }) {
     const names = new Map(); // participantId -> name they announced
     let accountName = '';    // this person's Google account name (content.js stores it)
-    let connection = null, unsubscribe = [], frame = 0, testResult = null, testing = false; // testResult: { kind, text }
+    let connection = null, unsubscribe = [], frame = 0, testResult = null, testing = false, reconnecting = false; // testResult: { kind, text }
     const hosts = { people: makeHost('meet-enhancer-people'), details: makeHost('meet-enhancer-details') };
+    const portuguese = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
+    const detailsText = portuguese ? {
+      caption: 'Ferramentas avançadas para sua reunião',
+      test: 'Testar conexão',
+      reconnect: 'Reconectar',
+      connected: (count) => count === 0 ? 'Nenhum participante conectado'
+        : count === 1 ? '1 participante conectado' : `${count} participantes conectados`,
+      waiting: 'Aguardando aprovação',
+      connecting: 'Conectando…',
+      declined: 'Solicitação recusada',
+      unreachable: 'Não foi possível acessar o servidor',
+      off: 'Desativado',
+      disconnected: 'Sem conexão',
+      checked: 'Verificado durante a chamada',
+      changed: 'O Meet mudou',
+      allFound: 'Todas as partes encontradas',
+      testing: 'Testando…',
+      reachable: (ms) => `Servidor acessível · ${ms} ms`,
+      outsideRoom: '(fora da sala — use Reconectar)',
+      unavailable: 'O Shared Canvas está desativado nesta versão.',
+      serverError: (status) => `O servidor retornou um erro (HTTP ${status}).`,
+      timedOut: 'O servidor demorou demais para responder.',
+      staleSocket: 'O servidor está no ar, mas a conexão desta aba parou de responder. Use Reconectar.',
+      reconnecting: 'Reconectando ao Shared Canvas…',
+      reconnectingShort: 'Reconectando…',
+      reconnected: (count) => `Reconectado · ${count === 0 ? 'nenhum outro participante' : count === 1 ? '1 participante' : `${count} participantes`}`,
+      reknocked: 'Pedido de entrada enviado · aguardando aprovação',
+      needsInvite: 'Esta reunião precisa de um link de convite.',
+      reconnectFailed: 'Não foi possível reconectar. Tente de novo em instantes.',
+      stillTrying: 'O servidor ainda não respondeu; continuo tentando em segundo plano.',
+    } : {
+      caption: 'Advanced tools for your meeting',
+      test: 'Test connection',
+      reconnect: 'Reconnect',
+      connected: (count) => count === 0 ? 'No participants connected'
+        : count === 1 ? '1 participant connected' : `${count} participants connected`,
+      waiting: 'Waiting for approval',
+      connecting: 'Connecting…',
+      declined: 'Request declined',
+      unreachable: 'Can’t reach the server',
+      off: 'Off',
+      disconnected: 'Not connected',
+      checked: 'Checked during the call',
+      changed: 'Changed',
+      allFound: 'All parts found',
+      testing: 'Testing…',
+      reachable: (ms) => `Server reachable · ${ms} ms`,
+      outsideRoom: '(not in the room — use Reconnect)',
+      unavailable: 'Shared Canvas is off in this version.',
+      serverError: (status) => `Server answered with an error (HTTP ${status}).`,
+      timedOut: 'No answer from the server (timed out).',
+      staleSocket: 'The server is up, but this tab’s connection stopped answering. Use Reconnect.',
+      reconnecting: 'Reconnecting to the Shared Canvas…',
+      reconnectingShort: 'Reconnecting…',
+      reconnected: (count) => `Reconnected · ${count === 0 ? 'no other participants' : count === 1 ? '1 participant' : `${count} participants`}`,
+      reknocked: 'Asked to join again · waiting for approval',
+      needsInvite: 'This meeting needs an invite link.',
+      reconnectFailed: 'Couldn’t reconnect. Try again in a moment.',
+      stillTrying: 'No answer from the server yet; still trying in the background.',
+    };
 
     function makeHost(id) {
       const host = document.createElement('div');
@@ -169,26 +277,69 @@
     }
 
     // ----- Meeting details -----
-    function statusLine(tone, text) { return el('span', { class: tone }, el('span', { class: 'dot', 'aria-hidden': 'true' }), text); }
+    function statusLine(tone, text) {
+      return el('span', { class: `status-line ${tone}`.trim() },
+        el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', {}, text));
+    }
+
+    // The server over HTTP, from Meet's page (the same path the room uses).
+    async function probeServer() {
+      const { server } = await MeetRoom.settings();
+      if (!server) return { kind: 'fail', text: detailsText.unavailable };
+      const t0 = performance.now();
+      try {
+        const res = await fetch(`${server}/health`, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
+        return res.ok ? { kind: 'ok', ms: Math.round(performance.now() - t0) } : { kind: 'fail', text: detailsText.serverError(res.status) };
+      } catch (error) {
+        return { kind: 'fail', text: error?.name === 'TimeoutError' ? detailsText.timedOut : `${detailsText.unreachable}.` };
+      }
+    }
 
     async function testConnection() {
-      testing = true; testResult = { kind: 'testing', text: 'Testing…' }; schedule();
+      if (busy()) return;
+      testing = true; testResult = { kind: 'testing', text: detailsText.testing }; schedule();
       try {
-        if (connection?.status === 'open') testResult = { kind: 'ok', text: `Server reachable · ${Math.round(await connection.measure())} ms` };
-        else {
-          const { server } = await MeetRoom.settings();
-          if (!server) testResult = { kind: 'fail', text: 'Shared Canvas is off in this version.' };
-          else {
-            const t0 = performance.now();
-            const res = await fetch(`${server}/health`, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
-            testResult = res.ok ? { kind: 'ok', text: `Server reachable · ${Math.round(performance.now() - t0)} ms (not in the room yet)` }
-              : { kind: 'fail', text: `Server answered with an error (HTTP ${res.status}).` };
-          }
+        // In the room: a round trip on the room's own socket is the real test.
+        if (connection?.status === 'open') {
+          try { testResult = { kind: 'ok', text: detailsText.reachable(Math.round(await connection.measure())) }; return; }
+          catch { /* the socket did not answer: is it the server or only this connection? */ }
+          const probe = await probeServer();
+          testResult = probe.kind === 'ok' ? { kind: 'fail', text: detailsText.staleSocket } : probe;
+          return;
         }
-      } catch (error) {
-        testResult = { kind: 'fail', text: error?.name === 'TimeoutError' || error?.code === 'timeout' ? 'No answer from the server (timed out).' : 'Can’t reach the server.' };
+        const probe = await probeServer();
+        testResult = probe.kind === 'ok' ? { kind: 'ok', text: `${detailsText.reachable(probe.ms)} ${detailsText.outsideRoom}` } : probe;
       } finally { testing = false; schedule(); }
     }
+
+    // Drops this tab's room connection and connects again (room.js reconnect), then reports how it went.
+    async function reconnect() {
+      if (busy() || typeof rooms?.reconnect !== 'function') return;
+      reconnecting = true; testResult = { kind: 'testing', text: detailsText.reconnecting }; schedule();
+      try {
+        const next = await rooms.reconnect();
+        if (next?.connection) {
+          let timer = 0;
+          const timeout = new Promise((resolve) => { timer = setTimeout(resolve, 15000, 'timeout'); });
+          const outcome = await Promise.race([next.connection.ready.then(() => 'open', () => 'closed'), timeout]);
+          clearTimeout(timer);
+          if (outcome === 'open') {
+            testResult = { kind: 'ok', text: detailsText.reconnected(next.connection.peers.size) };
+            return;
+          }
+        }
+        const state = next?.state;
+        testResult = !next ? { kind: 'fail', text: detailsText.unavailable }
+          : state === 'waiting-approval' ? { kind: 'ok', text: detailsText.reknocked }
+          : state === 'needs-invite' ? { kind: 'fail', text: detailsText.needsInvite }
+          : state === 'error' ? { kind: 'fail', text: `${detailsText.unreachable}${next.lastError ? ` (${next.lastError})` : ''}.` }
+          : state === 'connecting' ? { kind: 'fail', text: detailsText.stillTrying }
+          : { kind: 'fail', text: detailsText.reconnectFailed };
+      } catch {
+        testResult = { kind: 'fail', text: detailsText.reconnectFailed };
+      } finally { reconnecting = false; schedule(); }
+    }
+    const busy = () => testing || reconnecting;
 
     // Whether the build has a rooms server; its address is never shown.
     let hasServer = false;
@@ -196,26 +347,30 @@
       const r = room(), c = connection;
       // Same wording as the settings popup: the other people in the room.
       const others = c?.status === 'open' ? c.peers.size : 0;
-      const canvas = c?.status === 'open' ? statusLine('ok', others === 0 ? 'No participants connected' : others === 1 ? '1 participant connected' : `${others} participants connected`)
-        : r?.state === 'waiting-approval' ? statusLine('warn', 'Waiting for approval')
-        : r?.state === 'connecting' ? statusLine('warn', 'Connecting…')
-        : r?.state === 'denied' ? statusLine('bad', 'Request declined')
-        : r?.state === 'error' ? statusLine('bad', `Can’t reach the server${r.lastError ? ` (${r.lastError})` : ''}`)
-        : !hasServer ? statusLine('', 'Off')
-        : statusLine('warn', 'Not connected');
+      const canvas = c?.status === 'open' ? statusLine('ok', detailsText.connected(others))
+        : r?.state === 'waiting-approval' ? statusLine('warn', detailsText.waiting)
+        : r?.state === 'connecting' ? statusLine('warn', detailsText.connecting)
+        : r?.state === 'denied' ? statusLine('bad', detailsText.declined)
+        : r?.state === 'error' ? statusLine('bad', `${detailsText.unreachable}${r.lastError ? ` (${r.lastError})` : ''}`)
+        : !hasServer ? statusLine('', detailsText.off)
+        : statusLine('warn', detailsText.disconnected);
       const health = globalThis.MeetHealth?.check();
       const missing = health?.inCall ? health.results.filter((x) => x.status === 'fail') : [];
-      const meet = !health?.inCall ? statusLine('', 'Checked during the call')
-        : missing.length ? statusLine('bad', `Changed: ${missing.map((x) => x.label).join(', ')}`)
-        : statusLine('ok', 'All parts found');
+      const meet = !health?.inCall ? statusLine('', detailsText.checked)
+        : missing.length ? statusLine('bad', `${detailsText.changed}: ${missing.map((x) => x.label).join(', ')}`)
+        : statusLine('ok', detailsText.allFound);
       return [
-        el('p', { class: 'title' }, 'Meet Enhancer'),
-        el('dl', {},
+        el('header', { class: 'details-heading' }, detailsIcon('brand'),
+          el('div', {}, el('h3', {}, 'Meet Enhancer'), el('p', { class: 'details-caption' }, detailsText.caption))),
+        el('dl', { class: 'details-status' },
           el('dt', {}, 'Shared Canvas'), el('dd', {}, canvas),
           el('dt', {}, 'Meet'), el('dd', {}, meet)),
-        el('div', {},
-          el('button', { type: 'button', class: 'outlined', disabled: testing || !hasServer, onclick: () => void testConnection() }, 'Test connection'),
-          testResult ? el('span', { class: 'result', role: 'status' }, resultIcon(testResult.kind), testResult.text) : null),
+        el('div', { class: 'details-actions' },
+          el('button', { type: 'button', class: 'test', disabled: busy() || !hasServer, onclick: () => void testConnection() },
+            detailsIcon('test'), detailsText.test),
+          el('button', { type: 'button', id: 'reconnect', class: 'reconnect', disabled: busy() || !hasServer || !MeetRoom.meetingFromUrl(), onclick: () => void reconnect() },
+            detailsIcon('reconnect'), reconnecting ? detailsText.reconnectingShort : detailsText.reconnect)),
+        testResult ? el('div', { class: 'result', role: 'status' }, resultIcon(testResult.kind), testResult.text) : null,
       ];
     }
 
@@ -230,8 +385,8 @@
     }
 
     // Replace a section only when what it shows changed, so buttons aren't swapped mid-click.
-    function update(target, parts) {
-      const next = el('div', { class: 'section' }, ...parts);
+    function update(target, parts, className = 'section') {
+      const next = el('div', { class: className }, ...parts);
       if (target.body.firstElementChild?.outerHTML !== next.outerHTML) target.body.replaceChildren(next);
     }
     function render() {
@@ -240,7 +395,7 @@
       const details = [...document.querySelectorAll(DETAILS)].find(visible);
       if (people) { update(hosts.people, renderPeople()); place(hosts.people.host, people); }
       else hosts.people.host.remove();
-      if (details) { update(hosts.details, renderDetails()); place(hosts.details.host, details); }
+      if (details) { update(hosts.details, renderDetails(), 'section details'); place(hosts.details.host, details); }
       else hosts.details.host.remove();
     }
     // Meet changes its page constantly (speaking indicators, tiles): at most 4 renders a second.

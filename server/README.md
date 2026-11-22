@@ -4,13 +4,30 @@ Backend mínimo que permite a duas ou mais instâncias da extensão, na mesma re
 
 ```
 extensão (content script)                          Cloudflare
-  room.js       ── POST /rooms/:code[/join|/invite] ─▶ Worker ─▶ Durable Object "Room" (um por código)
+  room.js       ── POST /rooms/:code[/enter|/join|/invite] ─▶ Worker ─▶ Durable Object "Room" (um por código)
   room-transport.js ── WSS /rooms/:code/ws ─────────▶           SQLite: meta (convite), participants (tokens)
 ```
 
 ## Autorização
 
-O código da reunião **só nomeia a sala**. Entrar exige um token de participante emitido pelo servidor:
+O código da reunião **só nomeia a sala**. Entrar exige um token de participante emitido pelo servidor.
+
+### Chave de acesso (como funciona hoje)
+
+A extensão é usada por um grupo fechado (alunos e professores de uma escola) e é distribuída de forma privada. Por isso, a forma padrão de entrar é uma **chave de acesso do grupo**, que vem dentro do build:
+
+- A chave fica em `key` no [room-config.js](../extension/room-config.js). O Worker guarda a mesma chave no segredo `ACCESS_KEYS`.
+- Ao abrir uma reunião, a extensão chama `POST /rooms/:code/enter` com `{ key }`. Com a chave certa, o servidor cria a sala se ela ainda não existir e devolve um token `member` na hora. **Não há dono, pedido de entrada, aprovação, código de 4 dígitos nem convite.** Todos na sala são iguais.
+- Quem chega antes ou depois de qualquer outra pessoa entra do mesmo jeito. A ordem de chegada não importa, e a sala não depende de ninguém continuar conectado. Antes, quem chegava com a sala vazia mas ainda existente (até 30 min depois de todos saírem) pedia para entrar e ficava esperando uma aprovação que ninguém podia dar.
+- Se o token deixa de valer (a sala foi apagada depois de 30 min vazia), a extensão apaga a credencial e entra de novo com a chave, sem mostrar nada.
+- Chave errada: `403 invalid_key`. Servidor sem chaves configuradas: `404 keys_disabled`. Nesses casos, e com um servidor antigo que não tem `/enter`, a extensão usa o fluxo antigo (criar, pedir para entrar, convite) descrito abaixo. Versões antigas da extensão também continuam funcionando, porque esse fluxo segue no servidor.
+- `ACCESS_KEYS` aceita várias chaves separadas por vírgula. Para trocar a chave sem derrubar ninguém: adicione a nova ao segredo, publique a extensão com a nova chave e, quando todos tiverem atualizado, remova a antiga.
+
+**O que a chave protege, e o que não protege:** ela vai dentro do pacote da extensão, então qualquer pessoa com o pacote consegue lê-la. Ela impede que alguém sem o build da escola entre nas salas. Não impede que alguém que tenha o pacote e saiba o código de uma reunião entre na sala dela. Para um grupo fechado com distribuição privada, isso basta. O repositório também precisa continuar privado, porque a chave está no código.
+
+**Antes de lançar para o público:** uma chave embutida no build não serve para uso público. A chave passará a ser **configurável**: cada grupo (escola, turma) recebe a própria chave e a digita nas configurações da extensão. O `room.js` já lê `chrome.storage.local.meetRoomKey` antes do valor do build, então falta só o campo na tela de configurações e tirar a chave do `room-config.js`. Para outro nível de segurança, a alternativa é exigir login com a conta Google do domínio da escola, verificado no servidor.
+
+### Fluxo sem chave (versões antigas ou servidor sem `ACCESS_KEYS`)
 
 1. **Criar** (`POST /rooms/:code`): a primeira instância cria a sala e vira `owner`. Recebe um token próprio e um **convite** (segredo de 256 bits). Se a sala já existe, responde `409 room_exists`.
 2. **Pedir para entrar (padrão):** quem chega a uma sala que já existe abre um WebSocket com o subprotocolo `knock`, sem credencial. O servidor sorteia um código de 4 dígitos, mostrado a quem pede e a todos os participantes conectados, inclusive os que se conectarem depois. Na extensão, aparece um aviso no canto inferior esquerdo com **Permitir** e **Recusar**. Qualquer participante decide, e vale a primeira decisão. Ao permitir, o servidor cria um token `guest` e o entrega por esse mesmo socket, então só quem pediu o recebe. O socket fecha com `4002`. Ao recusar, fecha com `4003`. Se quem pediu sair antes, o pedido desaparece para todos. O código serve para conferir na chamada quem está pedindo ("seu código é 4821?"): quem só sabe o código da reunião também consegue pedir, mas aparece com outro número. Ficam no máximo 10 pedidos pendentes por sala; o 11º fecha com `4429`.
@@ -37,7 +54,7 @@ Cliente → servidor (texto JSON; `"ping"` puro é respondido com `"pong"` pelo 
 
 Participantes também enviam `{ "type": "approve" | "deny", "id": "<requestId>" }`.
 
-Servidor → cliente: `welcome { self, peers, requests, meeting }`, `knock { request }`, `knock-resolved { requestId, approved, cancelled? }`, `peer-joined { peer }`, `peer-left { peer }`, `msg { id, from, data, ack, ts }`, `ack { id, from }`, `error { code, id? }`. Fechamentos: `4401` (não autorizado, não reconectar) e `4001` (substituída por outra aba com a mesma credencial). Quem pede para entrar recebe `knock-pending { request }` e depois `approved { participantId, token, role, expiresAt }` ou `denied`.
+Servidor → cliente: `welcome { self, peers, requests, meeting }`, `knock { request }`, `knock-resolved { requestId, approved, cancelled? }`, `peer-joined { peer }`, `peer-left { peer }`, `msg { id, from, data, ack, ts }`, `ack { id, from }`, `error { code, id? }`. Fechamentos: `4401` (não autorizado: com a chave, a extensão entra de novo; sem ela, pede para entrar) e `4001` (substituída por outra aba com a mesma credencial). Quem pede para entrar recebe `knock-pending { request }` e depois `approved { participantId, token, role, expiresAt }` ou `denied`.
 
 ## Configurar a Cloudflare
 
@@ -49,7 +66,13 @@ npm install            # npm 12 pede aprovação dos scripts de esbuild/workerd,
 npx wrangler login     # ou: export CLOUDFLARE_API_TOKEN=... (permissão "Workers Scripts: Edit") e CLOUDFLARE_ACCOUNT_ID=...
 ```
 
-Não há segredos a configurar: o Worker não usa chaves, e o endereço dele na extensão é público. Se quiser aceitar outras origens, edite `ALLOWED_ORIGINS` em [wrangler.jsonc](wrangler.jsonc).
+O único segredo é a chave de acesso do grupo (veja **Chave de acesso**). Ele é configurado uma vez e vale para os próximos deploys:
+
+```sh
+npx wrangler secret put ACCESS_KEYS   # cole o valor de `key` do extension/room-config.js
+```
+
+Para o servidor local (`npm run dev`), a chave fica em `server/.dev.vars` (ignorado no git), na linha `ACCESS_KEYS=<chave>`. O endereço do Worker na extensão é público. Se quiser aceitar outras origens, edite `ALLOWED_ORIGINS` em [wrangler.jsonc](wrangler.jsonc).
 
 ## Executar localmente
 
@@ -63,7 +86,7 @@ npm run dev            # http://127.0.0.1:8787, estado em server/.wrangler/ (ign
 npm test               # sobe um wrangler dev temporário e roda os testes de protocolo
 ```
 
-O endereço do servidor não aparece na interface (nem no popup, nem no Meet). O padrão é o Worker publicado, definido em [room-config.js](../extension/room-config.js): a extensão descompactada (testes) já conecta sem configurar nada. O build ([scripts/build-store.py](../scripts/build-store.py)) mantém esse valor; `--server <url>` troca só no pacote e `--server off` gera sem tempo real. Para apontar a extensão para o servidor local durante o desenvolvimento:
+O endereço do servidor não aparece na interface (nem no popup, nem no Meet). No build de desenvolvimento, [room-config.js](../extension/room-config.js) aponta para o **servidor local** (`http://127.0.0.1:8787`): com `npm run dev` rodando, a extensão descompactada conecta sozinha, com a chave de `server/.dev.vars`, sem mexer no Worker publicado que outras pessoas usam. Só este computador alcança o servidor local, então teste com vários perfis do Chrome. O build da loja ([scripts/build-store.py](../scripts/build-store.py)) troca o endereço local pelo Worker publicado; `--server <url>` escolhe outro e `--server off` gera sem tempo real. Para apontar a extensão para o servidor local durante o desenvolvimento:
 
 1. Abra `chrome://extensions`, ative o **Modo do desenvolvedor** e clique em **service worker** na Meet Enhancer.
 2. No console que abrir, rode `chrome.storage.local.set({ meetRoomServer: 'http://127.0.0.1:8787' })`.
@@ -77,7 +100,7 @@ As abas do Meet reconectam na hora. O botão **Test connection** do popup testa 
 ```sh
 cd server
 npx wrangler deploy    # imprime https://meet-enhancer-rooms.<subdomínio>.workers.dev
-ROOMS_URL=https://meet-enhancer-rooms.<subdomínio>.workers.dev npm test   # mesmos testes contra a produção
+ROOMS_URL=https://meet-enhancer-rooms.<subdomínio>.workers.dev ROOMS_KEY=<chave> npm test   # mesmos testes contra a produção
 ```
 
 Se o endereço mudar, troque `server` em [extension/room-config.js](../extension/room-config.js) (ou só no pacote, com `--server`) e recarregue a extensão em `chrome://extensions`. A migração `v1` cria a classe `Room` como Durable Object SQLite. Mudanças futuras de classe exigem uma nova migração. Logs: `npx wrangler tail`.
@@ -87,8 +110,8 @@ Se o endereço mudar, troque `server` em [extension/room-config.js](../extension
 Use dois perfis do Chrome, ou Chrome e Chromium, porque cada perfil é uma instância com credencial própria.
 
 1. Nos dois, carregue [extension/](../extension/) em `chrome://extensions` (modo do desenvolvedor → **Carregar sem compactação**) e configure o servidor pelo ícone da extensão, como acima.
-2. **Navegador A:** entre na reunião. A extensão cria a sala e conecta como `owner`.
-3. **Navegador B:** entre na mesma reunião. Aparece **"Asking to edit the shared Canvas"**, com um código de 4 dígitos. Em A, aparece **"Someone wants to edit the shared Canvas"** com o mesmo código: confira e clique em **Allow**. B conecta, e o Canvas passa a sincronizar.
+2. **Navegador A:** entre na reunião. Com a chave de acesso, a extensão cria a sala e conecta como `member`.
+3. **Navegador B:** entre na mesma reunião. Com a chave, B conecta direto, sem aviso nem aprovação, e o Canvas passa a sincronizar. Os passos abaixo valem para o fluxo sem chave (apague `key` em `room-config.js`). Aparece **"Asking to edit the shared Canvas"**, com um código de 4 dígitos. Em A, aparece **"Someone wants to edit the shared Canvas"** com o mesmo código: confira e clique em **Allow**. B conecta, e o Canvas passa a sincronizar.
    Pelo convite, sem aprovação: no DevTools de A, contexto **Meet Enhancer**, rode `await MeetRoom.current().inviteLink()` e abra o link em B (ou `await MeetRoom.current().join('<link>')` na aba de B).
 4. Troque mensagens. Em B (contexto Meet Enhancer):
    ```js

@@ -50,7 +50,11 @@ async function refresh() {
   const meetTabs = await chrome.tabs.query({ url: 'https://meet.google.com/*', currentWindow: true });
   meetTab = tab?.url?.startsWith('https://meet.google.com/') ? tab : meetTabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] ?? null;
   const status = await ask({ type: 'MEET_ROOM_STATUS' });
-  $('meeting-actions').hidden = !status || status.unreachable || !status.meeting;
+  // The server can be tested from here too, so the test works without a Meet tab.
+  const hasServer = !!(await serverAddress());
+  $('meeting-actions').hidden = !hasServer;
+  $('test').disabled = testing;
+  $('invite').hidden = status?.state !== 'connected';
   if (!meetTab) { $('meeting').textContent = 'Open a Google Meet meeting in this tab to see its status.'; showState(''); showHealth(null); return; }
   if (!status || status.unreachable) { $('meeting').textContent = 'The extension is not running in this tab yet.'; showState('warn', 'Reload the Meet tab (F5).'); showHealth(null); return; }
   showHealth(await ask({ type: 'MEET_HEALTH' }));
@@ -70,8 +74,6 @@ async function refresh() {
   } else {
     showState(tone, text);
   }
-  $('invite').hidden = status.state !== 'connected';
-  $('test').disabled = !status.hasServer;
 }
 
 // Meet compatibility (meet-health.js): whether the parts of Meet the extension relies on are
@@ -111,16 +113,59 @@ function showResult(kind, text, detail = '') {
   result.replaceChildren(...(kind === 'info' ? [] : [resultIcon(kind)]), message);
 }
 
+// Same rules as room.js settings(): the build's server, or a developer's override in storage.
+async function serverAddress() {
+  const { meetRoomServer } = await chrome.storage.local.get('meetRoomServer');
+  const server = String(meetRoomServer ?? defaults.server ?? '').trim().replace(/\/+$/, '');
+  try { const u = new URL(server); if (u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) return server; } catch {}
+  return '';
+}
+
+// Whether the server answers at all, tested from this page. The server only serves Meet's origin,
+// so the answer is opaque (no-cors): it proves the server is up, not that it accepts us.
+async function probeServer(server) {
+  const started = performance.now();
+  try {
+    await fetch(`${server}/health`, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) });
+    return { ok: true, ms: Math.round(performance.now() - started) };
+  } catch (error) { return { ok: false, timeout: error?.name === 'TimeoutError' }; }
+}
+
+let testing = false;
+async function testConnection() {
+  const server = await serverAddress();
+  if (!server) { showResult('fail', 'Shared Canvas is off in this version.'); return; }
+  // The real path is from the Meet tab (Meet's origin, Chrome's local network rules); without a
+  // Meet tab that answers, test from here and say what is missing.
+  const inMeet = meetTab ? await ask({ type: 'MEET_ROOM_TEST' }) : null;
+  if (inMeet?.ok) { showResult('ok', 'The Meet tab reaches the server.', Number.isFinite(inMeet.ms) ? `${inMeet.ms} ms` : ''); return; }
+  if (inMeet?.status) { showResult('fail', `The server answered with an error (HTTP ${inMeet.status}). Try again later.`); return; }
+  const direct = await probeServer(server);
+  const ms = direct.ok ? `${direct.ms} ms` : '';
+  if (!inMeet) {
+    if (direct.ok) showResult('ok', 'The server is up.', `${ms} · open a Meet call to connect the Canvas`);
+    else showResult('fail', direct.timeout ? 'The server took too long to answer. Try again in a moment.' : 'Can’t reach the server. Check your internet connection and try again.');
+  } else if (inMeet.unreachable) {
+    // The Meet tab did not answer (not loaded yet, discarded by Chrome, or the extension was updated).
+    if (direct.ok) showResult('ok', 'The server is up.', `${ms} · the Meet tab isn’t responding: reload it (F5)`);
+    else showResult('fail', 'Can’t reach the server. Check your internet connection and try again.');
+  } else if (direct.ok) {
+    if (inMeet.local) showResult('fail', 'The server is up, but Chrome blocked the Meet tab from reaching this computer. Click the icon at the left of the address bar on the Meet tab, allow “Local network access” (or answer Allow on its prompt), then reload the tab.');
+    else showResult('fail', 'The server is up, but the Meet tab can’t reach it. Reload the Meet tab (F5), then use Reconnect in Meeting details.', ms);
+  } else if (inMeet.local) {
+    showResult('fail', 'Can’t reach the local server. Check that “npm run dev” is running.');
+  } else {
+    showResult('fail', direct.timeout || inMeet.error === 'timeout' ? 'The server took too long to answer. Try again in a moment.' : 'Can’t reach the server. Check your internet connection and try again.');
+  }
+}
+
 $('test').addEventListener('click', async () => {
-  $('test').disabled = true;
-  showResult('testing', 'Testing from the Meet tab…');
-  const r = await ask({ type: 'MEET_ROOM_TEST' });
-  $('test').disabled = false;
-  if (r?.ok) showResult('ok', 'The Meet tab reaches the server.', Number.isFinite(r.ms) ? `${r.ms} ms` : '');
-  else if (r?.error === 'no_server') showResult('fail', 'Shared Canvas is off in this version.');
-  else if (r?.status) showResult('fail', `The server answered with an error (HTTP ${r.status}). Try again later.`);
-  else if (r?.local) showResult('fail', 'Chrome blocked the Meet tab from reaching this computer. Click the icon at the left of the address bar on the Meet tab, allow “Local network access” (or answer Allow on its prompt), then reload the tab. Also check that “npm run dev” is running.');
-  else showResult('fail', 'The Meet tab can’t reach the server. Check your internet connection and try again.');
+  if (testing) return;
+  testing = true; $('test').disabled = true;
+  showResult('testing', meetTab ? 'Testing from the Meet tab…' : 'Testing…');
+  try { await testConnection(); }
+  catch { showResult('fail', 'The test didn’t finish. Try again.'); }
+  finally { testing = false; $('test').disabled = false; }
 });
 
 $('invite').addEventListener('click', async () => {

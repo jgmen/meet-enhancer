@@ -1,6 +1,7 @@
 // Meet Enhancer rooms: one Durable Object per Google Meet code relays messages between the
 // extension instances authorized for that meeting. The meeting code only names the room;
-// access needs a participant token, obtained by creating the room, redeeming its invite, or
+// access needs a participant token, obtained with the group's access key ("enter": creates the
+// room if needed, no approval), or the older ways: creating the room, redeeming its invite, or
 // asking to join ("knock") and being approved by a participant already in the room.
 import { DurableObject } from 'cloudflare:workers';
 import { PRIVACY_HTML } from './privacy.js';
@@ -32,7 +33,7 @@ export default {
     if (url.pathname === '/privacy') return new Response(PRIVACY_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
     if (url.pathname === '/health') return json(200, { ok: true }, cors);
 
-    const match = url.pathname.match(/^\/rooms\/([^/]+)(?:\/(join|invite|ws))?$/);
+    const match = url.pathname.match(/^\/rooms\/([^/]+)(?:\/(join|invite|enter|ws))?$/);
     if (!match) return json(404, { error: 'not_found' }, cors);
     const [, code, action = 'create'] = match;
     if (!MEETING_CODE.test(code)) return json(400, { error: 'invalid_meeting_code' }, cors);
@@ -45,6 +46,14 @@ export default {
     if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, cors);
     const body = await readBody(request);
     if (body === null) return json(400, { error: 'invalid_body' }, cors);
+    if (action === 'enter') {
+      // Access key of the group (ACCESS_KEYS, a Worker secret): straight in, no host, no approval.
+      const keys = (env.ACCESS_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean);
+      if (!keys.length) return json(404, { error: 'keys_disabled' }, cors);
+      if (typeof body.key !== 'string' || !(await matchesAny(body.key, keys))) return json(403, { error: 'invalid_key' }, cors);
+      const result = await room.enter(code);
+      return json(result.status, result.body, cors);
+    }
     const token = bearer(request);
     const result = action === 'create' ? await room.create(code)
       : action === 'join' ? await room.join(typeof body.invite === 'string' ? body.invite : '')
@@ -80,6 +89,19 @@ export class Room extends DurableObject {
     return { status: 201, body: { ...member.public, invite } };
   }
 
+  /** Anyone with the group's key: creates the room on first use, then adds an equal member. */
+  async enter(code) {
+    const member = await this.newMember('member');
+    // No await between the check and the writes: two people entering at once create it once.
+    if (!this.meta('code')) {
+      this.sql.exec('INSERT INTO meta (key, value) VALUES (?, ?), (?, ?)', 'code', code, 'created_at', String(Date.now()));
+    }
+    this.insertMember(member);
+    // Nobody connected yet: the room still expires if nobody ever connects.
+    if (!this.members().length) await this.ctx.storage.setAlarm(Date.now() + EMPTY_ROOM_TTL_MS);
+    return { status: 201, body: member.public };
+  }
+
   async join(invite) {
     const hash = await sha256(invite);
     const expected = this.meta('invite_hash');
@@ -96,7 +118,8 @@ export class Room extends DurableObject {
     const member = await this.authenticate(token);
     if (!member) return { status: 401, body: { error: 'unauthorized' } };
     const invite = randomToken();
-    this.sql.exec('UPDATE meta SET value = ? WHERE key = ?', await sha256(invite), 'invite_hash');
+    // A room opened with the access key has no invite until someone asks for one.
+    this.sql.exec('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'invite_hash', await sha256(invite));
     return { status: 200, body: { invite } };
   }
 
@@ -313,6 +336,20 @@ async function readBody(request) {
 function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Compares digests, so the time taken does not tell how much of a key was right.
+async function matchesAny(key, keys) {
+  if (!key || key.length > 256) return false;
+  const given = await sha256(key);
+  let found = false;
+  for (const k of keys) {
+    const expected = await sha256(k);
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+    found ||= diff === 0;
+  }
+  return found;
 }
 
 async function sha256(text) {
