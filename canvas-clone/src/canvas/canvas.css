@@ -746,6 +746,20 @@
 }
 .lc-study-preview__open:hover { background: color-mix(in srgb, var(--lc-accent-container), var(--lc-on-accent-container) 9%); }
 
+/* Vim mode (vim.ts): block cursor outside insert mode, and the mode next to its toggle. */
+.lc-editor-scroll .ProseMirror { tab-size: 4; }
+.lc-editor-scroll .ProseMirror.lc-vim:not(.lc-vim--insert) { caret-color: transparent; }
+.lc-vim-cursor { border-radius: 2px; background: color-mix(in srgb, var(--lc-accent) 55%, transparent); box-shadow: 0 0 0 1px var(--lc-accent); }
+.lc-vim-cursor--empty { display: inline-block; width: .55em; height: 1.15em; vertical-align: text-bottom; }
+.ProseMirror:not(:focus) .lc-vim-cursor { background: transparent; }
+.lc-vim-status {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 8px; margin-left: 2px; border-radius: 6px;
+  background: var(--lc-surface-highest); color: var(--lc-text-muted);
+  font: 500 11px/1 var(--lc-font); letter-spacing: .6px; font-variant-numeric: tabular-nums;
+}
+.lc-vim-status[data-mode="insert"] { background: var(--lc-accent-container); color: var(--lc-on-accent-container); }
+.lc-vim-status:is([data-mode="visual"], [data-mode="visual-line"]) { background: var(--lc-accent); color: var(--lc-on-accent); }
+
 .lc-study-editor { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .lc-study-editor[hidden] { display: none; }
 

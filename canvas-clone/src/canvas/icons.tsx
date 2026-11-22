@@ -31,6 +31,7 @@ import strikethrough from '@material-symbols/svg-400/rounded/strikethrough_s.svg
 import table from '@material-symbols/svg-400/rounded/table.svg?raw'
 import undo from '@material-symbols/svg-400/rounded/undo.svg?raw'
 import visibility from '@material-symbols/svg-400/rounded/visibility.svg?raw'
+import keyboard from '@material-symbols/svg-400/rounded/keyboard.svg?raw'
 // Whiteboard tools
 import arrowSelector from '@material-symbols/svg-400/rounded/arrow_selector_tool.svg?raw'
 import panTool from '@material-symbols/svg-400/rounded/pan_tool.svg?raw'
@@ -67,7 +68,7 @@ import stop from '@material-symbols/svg-400/rounded/stop.svg?raw'
 const ICONS = {
   add, addPhoto, arrowDropDown, check, close, formatBold, formatColorText, formatItalic, formatListBulleted,
   formatListNumbered, formatUnderlined, functions, highlighter, home, keyboardArrowDown, collapseLeft, expandRight,
-  library, lightbulb, replay, moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo, visibility,
+  library, lightbulb, replay, moreHoriz, rateReview, draw, notes, pdf, redo, star, starFill, strikethrough, table, undo, visibility, keyboard,
   arrowSelector, panTool, square, circle, northEast, line, stylus, title, image, eraser, laser, lock, lockOpen,
   chevronLeft, chevronRight, fitWidth, fitPage, inkHighlighter, addComment, download, delete: deleteIcon, zoomIn, zoomOut, horizontalRule,
   stars, send, stop, chatgpt,

@@ -9,6 +9,7 @@ import Mathematics from '@tiptap/extension-mathematics'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { StudyBlockquote } from './StudyBlock'
 import { StudyPreview, type OpenStudy } from './StudyPreview'
+import { TabIndent, Vim } from './vim'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -65,5 +66,7 @@ export function buildExtensions({ placeholder, onEditMath, onOpenStudy, history 
       katexOptions: { throwOnError: false },
     }),
     Placeholder.configure({ placeholder }),
+    Vim,
+    TabIndent,
   ]
 }

@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { ToolButton, HistoryTools } from './CanvasToolbar'
 export { ToolButton } from './CanvasToolbar'
 import { Icon } from './icons'
 import { Popover } from './Popover'
 import { ColorPicker } from './ColorPicker'
+import { vimMode, vimSetting } from './vim'
 import { DEFAULT_TEXT_COLOR, HIGHLIGHT_COLORS, TEXT_COLORS, TEXT_SIZES } from './constants'
 
 interface ToolbarProps {
@@ -31,6 +32,7 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
     }),
   })
 
+  const vim = useSyncExternalStore(vimSetting.subscribe, vimSetting.get)
   const [open, setOpen] = useState<null | 'size' | 'color' | 'highlight'>(null)
   const sizeRef = useRef<HTMLButtonElement>(null)
   const colorRef = useRef<HTMLButtonElement>(null)
@@ -96,6 +98,21 @@ export function Toolbar({ editor, onInsertMedia, onInsertFormula }: ToolbarProps
         <ToolButton label="Insert image, video, or audio" onClick={onInsertMedia}><Icon name="image" /></ToolButton>
         <ToolButton label="Insert formula" onClick={onInsertFormula}><Icon name="functions" /></ToolButton>
       </div>
+      <div className="lc-toolbar__divider" />
+      <div className="lc-toolbar__group">
+        {/* Only for this participant: it is kept in this browser, not in the shared canvas. */}
+        <ToolButton label={vim ? 'Vim mode (on)' : 'Vim mode'} active={vim} onClick={() => { vimSetting.set(!vim); editor.commands.focus() }}><Icon name="keyboard" /></ToolButton>
+        {vim && <VimStatus editor={editor} />}
+      </div>
     </div>
   )
+}
+
+const VIM_LABELS = { normal: 'NORMAL', insert: 'INSERT', visual: 'VISUAL', 'visual-line': 'V-LINE' } as const
+
+/** Current Vim mode, next to its toggle. */
+function VimStatus({ editor }: { editor: Editor }) {
+  const mode = useEditorState({ editor, selector: ({ editor: e }) => vimMode(e.state) })
+  if (!mode) return null
+  return <span className="lc-vim-status" data-mode={mode} role="status" aria-label={`Vim: ${VIM_LABELS[mode].toLowerCase()} mode`}>{VIM_LABELS[mode]}</span>
 }

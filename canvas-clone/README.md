@@ -42,6 +42,8 @@ O componente ocupa 100% do contêiner pai: dê altura a ele.
 - Quadros: carregados sob demanda (só quando um quadro é aberto). A cena (`page.scene`) guarda os elementos, os arquivos de imagem e a cor de fundo. Na extensão, as fontes do Excalidraw vêm de `extension/canvas/fonts/`; só a Xiaolai (CJK, 13 MB) fica de fora e, se usada, vem do CDN do Excalidraw.
 - Abaixo de 600px de largura (lateral do Meet), o layout fica compacto: páginas viram fichas numeradas, a toolbar quebra em linhas e o texto diminui.
 - Cada página tem o próprio editor e o próprio histórico de desfazer.
+- **Tab:** no editor de texto, Tab indenta o item da lista, passa para a próxima célula da tabela ou insere uma tabulação; Shift+Tab desfaz. O foco fica no editor.
+- **Modo Vim ([src/canvas/vim.ts](src/canvas/vim.ts)):** o botão de teclado no fim da toolbar liga e desliga, só para você (fica salvo neste navegador, não no Canvas compartilhado). Ao lado aparece o modo: NORMAL, INSERT, VISUAL ou V-LINE. Mínimo, para movimentação e edição: `h j k l`, `w b e` (`W B E`), `0 ^ $`, `gg G`, contagens (`3j`); `x X`, `d`/`c`/`y` com movimento ou dobrado (`dw`, `cw`, `dd`, `yy`), `D C Y s S`, `p P`, `u` e Ctrl+R; `i a I A o O` entram no modo de inserção; `v` e `V` selecionam, depois `d x c s y`, e `o` troca a ponta. Esc (ou Ctrl+[) volta ao modo normal. Uma "linha" é um bloco de texto (parágrafo, título, item de lista, célula). Sem comandos `:`, registradores nomeados, marcas ou repetição (`.`). Copiar, colar e selecionar tudo com Ctrl continuam funcionando.
 - Cabeçalho (Home, seletor de pessoa, "Join lesson") e pílula "Rate Canvas" são opcionais: aparecem só quando o app passa `onHome`, `people`, `onJoinLesson` ou `onRate`.
 
 ## No Google Meet
