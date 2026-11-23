@@ -274,7 +274,7 @@
   `;
   const TOOL_CSS = `
     :host {
-      all: initial; display: block; flex: none; box-sizing: border-box; inline-size: 100%; margin: 4px 0 8px; padding: 0 16px;
+      all: initial; display: flex; flex-direction: column; gap: 8px; flex: none; box-sizing: border-box; inline-size: 100%; margin: 4px 0 8px; padding: 0 16px;
       --accent: var(--gm3-sys-color-primary,var(--me-a8c7fa,#a8c7fa));
       --raised: var(--gm3-sys-color-surface-container-high,var(--me-282a2c,#282a2c));
       --text: var(--gm3-sys-color-on-surface,var(--me-e3e3e3,#e3e3e3));
@@ -289,17 +289,19 @@
     .record, .tool { min-height: 64px; gap: 16px; padding: 8px 12px 8px 20px; border-radius: 32px; background: var(--raised); }
     .record:hover, .tool:hover { background: color-mix(in srgb, var(--text) 8%, var(--raised)); }
     .record:active, .tool:active { background: color-mix(in srgb, var(--text) 12%, var(--raised)); }
-    .tool { margin-top: 8px; }
+    .native-tools { display: contents; }
+    .native-icon { flex: none; width: 24px; height: 24px; }
+    img.native-icon { object-fit: contain; }
     .record .text, .tool .text { flex: 1; }
     .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     svg.next, .glyph.next { fill: var(--text); color: var(--text); }
     :host(:dir(rtl)) .next { transform: scaleX(-1); }
-    .toggle { margin-top: 4px; color: var(--muted); }
+    .toggle { margin-top: -4px; color: var(--muted); }
     .toggle:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     svg { flex: none; width: 22px; height: 22px; fill: var(--accent); }
     /* Meet's own icon font, as in its tools list (e.g. "poll"), when the page has loaded it. */
-    .glyph { flex: none; width: 24px; height: 24px; color: var(--accent); font: 400 24px/1 "Google Symbols"; font-feature-settings: "liga";
+    .glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--accent); font: 400 24px/1 "Google Symbols"; font-feature-settings: "liga";
       -webkit-font-smoothing: antialiased; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; overflow: hidden; }
     .tools-icon { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
     .tools-icon::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor;
@@ -575,36 +577,89 @@
     const toolHost = el('meet-enhancer-tools', { id: 'meet-enhancer-record-tool' });
     const toolShadow = toolHost.attachShadow({ mode: 'open' });
     const toolSub = el('span', { class: 'sub' }, toolCopy.subtitle);
+    // Meet's own tools that are enabled in this call (e.g. Timer), listed with ours: being outside
+    // the collapsed "Meet tools" list is what says they are available.
+    const nativeList = el('div', { class: 'native-tools' });
     const nativeToggle = el('button', { class: 'toggle', type: 'button', hidden: true, 'aria-expanded': 'false', onclick: toggleNativeTools },
       el('span', { class: 'tools-icon', 'aria-hidden': 'true' }), toolCopy.nativeTools,
       el('span', { class: 'chevron', 'aria-hidden': 'true' }));
-    toolShadow.append(el('style', {}, TOOL_CSS), el('button', { class: 'record', type: 'button', onclick: () => openFromTools(win) }, meetIcon('radio_button_checked', ICON),
-      el('span', { class: 'text' }, el('span', {}, toolCopy.record), toolSub), nextIcon()), nativeToggle);
-    // Other tools of ours listed next to Record (addTool). A tool that `replaces` one Meet lists as
-    // unavailable hides Meet's row: ours takes its place.
-    const extraTools = new Set();
+    const recordButton = el('button', { class: 'record', type: 'button', onclick: () => openFromTools(win) }, meetIcon('radio_button_checked', ICON),
+      el('span', { class: 'text' }, el('span', {}, toolCopy.record), toolSub), nextIcon());
+    toolShadow.append(el('style', {}, TOOL_CSS), nativeList, recordButton, nativeToggle);
+    // Our tools, Record first, then the others (addTool). `native` names Meet's own version of the
+    // tool (MeetMap.nativeTool): ours shows its icon, as Meet draws it. Meet's row stays in its list
+    // (premium or unavailable), so the user picks which one to use.
+    const ourTools = new Set([{ button: recordButton, native: 'record', iconKey: '' }]);
     const replacedTool = 'data-meet-enhancer-replaced-tool';
-    function addTool({ iconPath, glyph = null, title, subtitle, window: target, replaces = null }) {
+    function addTool({ iconPath, glyph = null, title, subtitle, window: target, native = null }) {
       const sub = el('span', { class: 'sub' }, subtitle);
       const button = el('button', { class: 'tool', type: 'button', onclick: () => openFromTools(target) }, glyph ? meetIcon(glyph, iconPath) : icon(iconPath),
         el('span', { class: 'text' }, el('span', {}, title), sub), nextIcon());
-      const entry = { button, replaces, hidden: null };
-      extraTools.add(entry);
+      const entry = { button, native, iconKey: '' };
+      ourTools.add(entry);
       nativeToggle.before(button);
       placeTool();
       return {
         setSubtitle(text) { sub.textContent = text; },
-        remove() { extraTools.delete(entry); button.remove(); entry.hidden?.removeAttribute(replacedTool); },
+        remove() { ourTools.delete(entry); button.remove(); },
       };
     }
-    function hideReplacedTools(panel) {
-      for (const entry of extraTools) {
-        if (!entry.replaces) continue;
-        const row = panel && MeetMap.unavailableTool(panel, entry.replaces);
-        if (row === entry.hidden) continue;
-        entry.hidden?.removeAttribute(replacedTool);
-        row?.setAttribute(replacedTool, '');
-        entry.hidden = row;
+    // Each enabled native row gets a row of ours that clicks it; the native row is hidden.
+    const nativeRows = new Map();
+    function nativeIcon({ glyph, svg, img }) {
+      const source = glyph || svg || img;
+      if (!source) return meetIcon('apps', 'M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z');
+      if (glyph) {
+        const copy = meetIcon(glyph.textContent.trim(), '');
+        if (copy.tagName !== 'I') return null;
+        const style = getComputedStyle(glyph);
+        Object.assign(copy.style, { color: style.color, fontSize: style.fontSize, fontVariationSettings: style.fontVariationSettings });
+        return copy;
+      }
+      // Meet's classes don't reach our shadow root: carry the icon's colors over inline.
+      const copy = source.cloneNode(true);
+      copy.removeAttribute('class'); copy.removeAttribute('width'); copy.removeAttribute('height');
+      copy.classList.add('native-icon');
+      const from = [source, ...source.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+      from.forEach((node, i) => {
+        const style = getComputedStyle(node);
+        to[i].style.color = style.color;
+        if (svg) { to[i].style.fill = style.fill; to[i].style.stroke = style.stroke; }
+      });
+      return copy;
+    }
+    function mirrorNativeTools(panel) {
+      const rows = MeetMap.availableTools(panel);
+      for (const [native, mirror] of nativeRows) {
+        if (rows.some((row) => row.button === native)) continue;
+        mirror.button.remove(); native.removeAttribute(replacedTool); nativeRows.delete(native);
+      }
+      rows.forEach((row, i) => {
+        let mirror = nativeRows.get(row.button);
+        if (!mirror) {
+          const title = el('span', {}, row.title), sub = el('span', { class: 'sub' }, row.subtitle);
+          mirror = { title, sub, button: el('button', { class: 'tool', type: 'button', onclick: () => row.button.click() },
+            nativeIcon(row) || meetIcon('apps', ''), el('span', { class: 'text' }, title, sub), nextIcon()) };
+          nativeRows.set(row.button, mirror);
+        }
+        if (mirror.title.textContent !== row.title) mirror.title.textContent = row.title;
+        if (mirror.sub.textContent !== row.subtitle) mirror.sub.textContent = row.subtitle;
+        row.button.setAttribute(replacedTool, '');
+        if (nativeList.children[i] !== mirror.button) nativeList.insertBefore(mirror.button, nativeList.children[i] || null);
+      });
+    }
+    // Our tools take the icon of Meet's own version, when Meet lists one.
+    function matchNativeIcons(panel) {
+      for (const entry of ourTools) {
+        const glyph = entry.native && MeetMap.nativeTool(panel, entry.native)?.glyph;
+        if (!glyph) continue;
+        const style = getComputedStyle(glyph);
+        const key = `${glyph.textContent}|${style.color}|${style.fontSize}`;
+        if (key === entry.iconKey) continue;
+        const copy = nativeIcon({ glyph });
+        if (!copy) continue;
+        entry.button.firstElementChild.replaceWith(copy);
+        entry.iconKey = key;
       }
     }
     const toolsPanel = MeetMap.SEL.panelContent(MeetMap.PANEL.tools);
@@ -633,7 +688,8 @@
     function placeTool() {
       const panels = [...document.querySelectorAll(toolsPanel)];
       const panel = panels.find(MeetMap.visible) || panels[0];
-      hideReplacedTools(panel);
+      mirrorNativeTools(panel);
+      if (panel) matchNativeIcons(panel);
       const placement = panel && MeetMap.meetingToolsPlacement(panel);
       if (!placement) { toolHost.remove(); return; }
       const { after, collapsible } = placement;
@@ -891,8 +947,9 @@
         toolObserver.disconnect();
         cancelAnimationFrame(toolFrame);
         clearCallOptions();
-        for (const entry of [...extraTools]) entry.hidden?.removeAttribute(replacedTool);
-        extraTools.clear();
+        ourTools.clear();
+        for (const native of nativeRows.keys()) native.removeAttribute(replacedTool);
+        nativeRows.clear();
         toolHost.remove();
         toolSheet.remove();
         win.destroy();

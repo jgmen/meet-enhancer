@@ -391,7 +391,7 @@
     // The engine loads with the window: it brings the providers and the meeting's saved transcript.
     win.on('open', () => { void ensureEngine(); });
     const toolSubtitle = tr('Transcribe with Meet Enhancer', 'Transcrever com o Meet Enhancer');
-    const entry = recorder.addTool({ iconPath: ICON, glyph: 'speech_to_text', title: tr('Transcribe', 'Transcrever'), subtitle: toolSubtitle, window: win });
+    const entry = recorder.addTool({ iconPath: ICON, glyph: 'speech_to_text', title: tr('Transcribe', 'Transcrever'), subtitle: toolSubtitle, window: win, native: 'transcribe' });
 
     const providerInfo = () => providers?.find((p) => p.id === settings.provider) || providers?.find((p) => p.available) || null;
     const modelInfo = (provider = providerInfo()) => provider?.models.find((m) => m.id === settings.model) || provider?.models.find((m) => m.id === provider.defaultModel) || provider?.models[0] || null;

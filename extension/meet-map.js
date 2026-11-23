@@ -178,13 +178,39 @@
   // A tool Meet lists as unavailable in Meeting tools (2026-11-10: a disabled button whose text is
   // the tool's name, then its description, e.g. "Polls Send polls to the audience"). A leading
   // Material icon name is allowed for tools that render one as text.
+  // Titles of Meet's tools rows (the row's title line, without the icon ligature or description).
   const TOOL_NAMES = {
-    polls: /^(?:[a-z_]+ )?(?:Polls|Enquetes|Encuestas|Sondages|Umfragen)\b/i,
-    qa: /^(?:[a-z_]+ )?(?:Q&A|Perg e Resp|Perguntas e respostas|Preguntas y respuestas|Questions-réponses)(?=\s|$)/i,
+    record: /^(?:Record|Gravar|Grabar|Enregistrer|Aufzeichnen)$/i,
+    transcribe: /^(?:Transcribe|Transcrever|Transcribir|Transcrire|Transkribieren)$/i,
+    polls: /^(?:Polls|Enquetes|Encuestas|Sondages|Umfragen)$/i,
+    qa: /^(?:Q&A|Perg e Resp|Perguntas e respostas|Preguntas y respuestas|Questions-réponses)$/i,
   };
-  function unavailableTool(panel, tool) {
-    return [...(panel?.querySelectorAll('button,[role="button"]') || [])].find((b) => b.matches(SEL.disabled) && TOOL_NAMES[tool].test(text(b))) || null;
+  // The rows of Meet's Tools tab, in order, enabled or not (premium/unavailable ones are disabled).
+  // A row is a button with a title and a description, so tabs, Close and links are left out. Read
+  // with textContent: the rows may sit in a hidden subtree, where innerText has no line structure.
+  // Measured 2026-11-23: <div role="button"> > <i class="google-symbols">timer</i>, title, description,
+  // <i>chevron_right</i>.
+  function toolRows(panel) {
+    if (!panel) return [];
+    const tab = panel.querySelector('[role="tab"]');
+    const tabPanel = tab?.getAttribute('aria-controls');
+    const scope = (tabPanel && panel.querySelector(`#${CSS.escape(tabPanel)}`)) || panel;
+    const rows = [];
+    for (const button of scope.querySelectorAll('button,[role="button"]')) {
+      if (button.matches(`[role="tab"],${SEL.panelClose}`) || button.closest('[role="tablist"]')) continue;
+      const leaves = [...button.querySelectorAll('*')].filter((e) => !e.children.length && !e.closest('svg') && e.textContent.trim());
+      // Meet's icon font writes the icon as a ligature word ("timer") before the title.
+      const glyph = leaves.length > 2 && /^[a-z0-9_]+$/.test(leaves[0].textContent.trim()) ? leaves.shift() : null;
+      if (leaves.length < 2) continue;
+      rows.push({ button, title: leaves[0].textContent.trim(), subtitle: leaves[1].textContent.trim(), disabled: button.matches(SEL.disabled),
+        glyph, svg: button.querySelector('svg'), img: button.querySelector('img') });
+    }
+    return rows;
   }
+  // Tools Meet offers in this call (e.g. Timer).
+  const availableTools = (panel) => toolRows(panel).filter((row) => !row.disabled);
+  // Meet's own row for one of TOOL_NAMES, enabled or not.
+  const nativeTool = (panel, tool) => toolRows(panel).find((row) => TOOL_NAMES[tool].test(row.title)) || null;
   const openPanel = (id) => [...document.querySelectorAll(SEL.panelContent(id))].find((p) => visible(p) && !p.classList.contains('qdulke')) || null;
   const visibleDialog = (test) => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"]')].find((d) => visible(d) && test(d)) || null;
 
@@ -324,5 +350,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, unavailableTool, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();
