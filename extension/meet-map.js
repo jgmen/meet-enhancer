@@ -58,6 +58,8 @@
     captionsButton: 'button[aria-label="Captions and translation"],button[aria-label="Legendas e tradução"],button:is([aria-label^="Turn on captions"],[aria-label^="Turn off captions"],[aria-label^="Ativar legendas"],[aria-label^="Desativar legendas"]):not([role="dialog"] *)',
     captionsTray: '[role="dialog"][aria-label="Captions and translation"],[role="dialog"][aria-label="Legendas e tradução"]',
     captionsRegion: '[role="region"][jscontroller="KPn5nb"],[role="region"][aria-label="Captions"],[role="region"][aria-label="Legendas"]',
+    // Menus, trays and dialogs Meet opens over the call (its side panels are left out by popups()).
+    popup: '[role="dialog"],[role="menu"],[role="listbox"]',
   };
   // Meet's two side-panel shells inside #ME4pNd. Closed: class "qdulke" (a transform off-screen).
   const SHELLS = { right: SEL.shell('right'), left: SEL.shell('left') };
@@ -133,6 +135,10 @@
     rightShell: () => document.querySelector(SHELLS.right),
     leftShell: () => document.querySelector(SHELLS.left),
   };
+
+  // Meet's menus, trays and dialogs open now over the call: what the extension's own layers (windows,
+  // captions) must not cover. Side panels are not popups.
+  const popups = () => [...document.querySelectorAll(SEL.popup)].filter((e) => visible(e) && !e.closest(`${SEL.aside},${SEL.panelContent()}`) && e.getBoundingClientRect().height < innerHeight * 0.8);
 
   // Meet's captions: on or off, the region and its speaker blocks, the tray.
   const captions = {
@@ -318,5 +324,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, captions, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, unavailableTool, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, unavailableTool, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

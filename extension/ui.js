@@ -428,6 +428,7 @@
       if(main) return {element:main,root:main,rect:box(main),neighbors:[],source:'native-main'};
       return {element:null,rect:null,source:'available-space-fallback'};
     }
+    let panelClip = '';
     function reconcile() {
       if (!alive||stageTransitionFrame!==null) return;
       if (isValid && !isValid()) { destroy(); return; }
@@ -497,6 +498,11 @@
       panel.style.maxHeight = `${dock.height}px`;
       panel.style.height = `${dock.height}px`;
       if(controlled)shared.presentation.syncSurface(panel,panelBefore,dock);
+      // Meet's menus and trays (captions, More options…) open over the call: they show through this
+      // window where they overlap it instead of staying hidden under it (clip-path lets clicks through too).
+      const holes = !sidebar && !panel.hidden ? MeetMap.popups().filter(e => !e.contains(host)).map(box).filter(r => MeetSupportLayout.overlap(r, dock, 0)) : [];
+      const clip = holes.length ? `path(evenodd,"M0 0H${dock.width}V${dock.height}H0Z${holes.map(r => `M${r.x - dock.x} ${r.y - dock.y}h${r.width}v${r.height}h${-r.width}Z`).join('')}")` : '';
+      if (clip !== panelClip) { panelClip = clip; panel.style.clipPath = clip; }
       snapPreview.hidden = !pendingSnap || !panelOpen;
       if (!snapPreview.hidden) {
         const preview = MeetSupportLayout.placePanel({...layoutInput,side:pendingSnap,dockWidth:dock.width});

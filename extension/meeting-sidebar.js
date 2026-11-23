@@ -14,12 +14,13 @@
     for(const stale of document.querySelectorAll('#meet-support-sidebar-entry'))stale.remove();
     const entry=document.createElement('span');entry.id='meet-support-sidebar-entry';
     const shadow=entry.attachShadow({mode:'open'}),style=document.createElement('style');
-    style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--me-e8eaed,#e8eaed);cursor:pointer}button:hover{background:color-mix(in srgb,var(--me-e8eaed,#e8eaed) 8%,transparent)}button[data-open="true"]{background:#c2e7ff;color:#17344b}button:focus-visible{outline:3px solid var(--me-a8c7fa,#a8c7fa);outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
+    style.textContent=':host{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;align-self:center}button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--me-e3e3e3,#e3e3e3);cursor:pointer;transition:background-color 120ms,color 120ms}button:hover{background:color-mix(in srgb,currentColor 8%,transparent)}button:is([data-open="true"],[aria-expanded="true"]){background:var(--me-a8c7fa,#a8c7fa);color:var(--me-062e6f,#062e6f)}button:is([data-open="true"],[aria-expanded="true"]):hover{background:color-mix(in srgb,var(--me-a8c7fa,#a8c7fa) 92%,var(--me-062e6f,#062e6f))}button:focus-visible{outline:3px solid var(--me-a8c7fa,#a8c7fa);outline-offset:1px}svg{width:24px;height:24px;pointer-events:none}';
     const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-expanded','false');button.append(icon.cloneNode(true));shadow.append(style,button);
     for(const stale of document.querySelectorAll('#meet-support-left-nav'))stale.remove();
     const leftNav=document.createElement('nav');leftNav.id='meet-support-left-nav';leftNav.dataset.meetEnhancerOwned='left-nav';leftNav.setAttribute('aria-label',`${label}: left shortcuts`);
     const leftShadow=leftNav.attachShadow({mode:'open'}),leftStyle=document.createElement('style');
-    leftStyle.textContent=style.textContent.replace(':host{',':host{position:fixed;z-index:2147483000;box-sizing:border-box;')+':host([hidden]){display:none!important}';
+    // The shortcut floats on its own: a pill in the theme's colors (the --me-* variables follow theme.js).
+    leftStyle.textContent=style.textContent.replace(':host{',':host{position:fixed;z-index:2147483000;box-sizing:border-box;border-radius:28px;background:var(--me-2d2e31,#2d2e31);box-shadow:var(--me-panel-shadow,0 1px 3px #0000004d,0 4px 8px 3px #00000026);')+':host([hidden]){display:none!important}';
     const leftButton=button.cloneNode(true);leftButton.setAttribute('aria-label',`${label} (left)`);leftButton.title=`${label} (left)`;leftShadow.append(leftStyle,leftButton);
     const resizeSheet=document.createElement('style');let preview=null,resizeFrame=null;
     const sheet=document.createElement('style');
@@ -64,7 +65,7 @@
         const r=rect(nav),appearance=getComputedStyle(nav),height=r.height||56,width=48+(parseFloat(appearance.paddingLeft)||4)+(parseFloat(appearance.paddingRight)||4);
         const x=Math.max(8,innerWidth-r.x-r.width);let y=r.y;
         const controls=leave.closest(SEL.region);if(controls){const c=rect(controls);if(c.x<x+width+8&&c.x+c.width>x&&c.y<y+height&&c.y+c.height>y)y=c.y-height-8;}
-        const values={left:`${x}px`,top:`${Math.max(8,y)}px`,width:`${width}px`,height:`${height}px`,background:appearance.backgroundColor,borderRadius:appearance.borderRadius,padding:'4px'};
+        const values={left:`${x}px`,top:`${Math.max(8,y)}px`,width:`${width}px`,height:`${height}px`,padding:'4px'};
         for(const [name,value] of Object.entries(values))if(leftNav.style[name]!==value)leftNav.style[name]=value;
         if(leftNav.parentElement!==(document.fullscreenElement||document.body))(document.fullscreenElement||document.body).append(leftNav);
         leftNav.hidden=false;

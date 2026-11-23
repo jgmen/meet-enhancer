@@ -1,19 +1,19 @@
-/* Captions from Meet Enhancer's live transcription, drawn where Meet shows its own.
+/* Captions from Meet Enhancer's live transcription.
 
    Meet's captions stay the master switch: its CC button, the C key and its tray turn them on and
-   off, Meet reserves the area under the stage for them, and the size and color chosen in Meet apply.
-   What changes is who writes them, a preference kept in chrome.storage.local (meetCaptions.provider):
+   off, and the size and color chosen in Meet apply. What changes is who writes them, a preference
+   kept in chrome.storage.local (meetCaptions.provider):
    - 'meet': Meet's own captions, untouched;
-   - 'enhancer': Meet's text is hidden and the transcript of meet-transcript-ui.js (local Whisper) is
-     drawn in the same area with the same look. It needs the transcription running: it can only be
-     chosen then, and while the transcription is stopped Meet's own captions show again.
-   The choice is offered under the buttons of Meet's captions tray and in the settings popup
-   (content.js answers MEET_CAPTIONS_*).
+   - 'enhancer': the transcript of meet-transcript-ui.js (local Whisper). It needs the transcription
+     running; while it is stopped Meet's own captions show. Starting the transcription chooses it.
+   Ours do not use the tall area Meet reserves under the stage: that area is folded away and the
+   captions float, compact, over the bottom of the stage, on a plate, like video subtitles. They step
+   aside while one of Meet's menus or trays is open over them.
+   The choice is made only in the extension's settings popup (content.js answers MEET_CAPTIONS_*);
+   Meet's captions tray is left as Meet made it.
 
    Measured in a real call on 2026-11-22: Meet's caption sizes are 20, 22, 24 (default), 28, 32 and
-   48 px with the name at 0.67 of that; colors are plain white, black, blue, green, red, yellow, cyan
-   and magenta. Meet's light theme (theme.js) puts the area on a light background, so a plate is
-   added when the chosen color would not read on it. */
+   48 px; colors are plain white, black, blue, green, red, yellow, cyan and magenta. */
 (() => {
   'use strict';
   const STORE = 'meetCaptions';
@@ -21,9 +21,13 @@
   // A caption stays this long after its last words, like Meet's.
   const HOLD_MS = 8000;
   const MAX_BLOCKS = 2;
-  const NAME_SCALE = 0.67;
+  const MAX_LINES = 2;
+  const NAME_SCALE = 0.6;
   const HIDE_ATTR = 'data-meet-enhancer-captions';
+  const AREA_ATTR = 'data-meet-enhancer-captions-area';
   const DEFAULT_STYLE = { fontSize: 24, color: 'rgb(255, 255, 255)', fontFamily: 'Roboto, Arial, sans-serif' };
+  // The plates the captions sit on: dark, or light for text that would not read on dark.
+  const PLATE_DARK = 'rgb(32, 33, 36)';
 
   // ---- Pure parts (tests/extension/captions.test.cjs) --------------------------------------------
   /** Which captions show: Meet Enhancer's only while the transcription runs. */
@@ -75,65 +79,35 @@
     if (contrast(t, b) >= 3) return null;
     return luminance(t) > 0.4 ? 'dark' : 'light';
   }
+  /** The plate under captions floating over video: dark, unless the text would not read on it. */
+  const plateOf = (text) => (plateFor(text, PLATE_DARK) === 'light' ? 'light' : 'dark');
 
-  const api = { effective, blocks, parseColor, contrast, plateFor, HOLD_MS, MAX_BLOCKS, NAME_SCALE };
+  const api = { effective, blocks, parseColor, contrast, plateFor, plateOf, HOLD_MS, MAX_BLOCKS, NAME_SCALE };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   // ---- In Meet ------------------------------------------------------------------------------------
   const PT = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
   const tr = (en, pt) => (PT ? pt : en);
   const CSS = `
-    :host { all: initial; position: fixed; z-index: 1; display: block; pointer-events: none; }
+    :host { all: initial; position: fixed; z-index: 2147483646; display: block; pointer-events: none; transition: opacity 120ms; }
     :host([hidden]) { display: none; }
+    :host([data-covered]) { opacity: 0; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    .area { position: absolute; inset: 0; padding: 0 16px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
-      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20px); mask-image: linear-gradient(to bottom, transparent 0, #000 20px); }
-    .block { position: relative; flex: none; width: min(100%, 1680px); margin: 0 auto; padding: 0 8px 8px 52px;
-      color: var(--color); font-family: var(--family); font-size: var(--size); line-height: 1.25; }
-    .plate-dark .block, .plate-light .block { margin-bottom: 6px; padding: 8px 14px 10px 60px; border-radius: 12px; }
-    .plate-dark .block { background: rgba(32, 33, 36, .92); }
-    .plate-light .block { background: rgba(255, 255, 255, .94); }
-    .avatar { position: absolute; left: 0; top: 0; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
-      background: #5f6368; color: #fff; font: 500 18px/1 "Google Sans", Roboto, Arial, sans-serif; }
-    .plate-dark .avatar, .plate-light .avatar { left: 10px; top: 8px; }
-    .name { font-size: calc(var(--size) * ${NAME_SCALE}); font-weight: 500; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    /* The last lines that fit (--lines, up to three); older ones leave at the top, as in Meet. */
-    .text { max-height: calc(var(--size) * 1.25 * var(--lines, 3)); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; overflow-wrap: anywhere; }
-    .chip { position: absolute; top: 0; right: 16px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 32px); padding: 4px 6px 4px 12px;
-      border-radius: 16px; background: var(--gm3-sys-color-surface-container-high, #282a2c); color: var(--gm3-sys-color-on-surface, #e3e3e3);
-      font: 400 13px/20px "Google Sans Text", Roboto, Arial, sans-serif; pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+    /* One plate for everyone speaking, as wide as the longest line. */
+    .area { width: fit-content; max-width: min(100%, 38em); margin: 0 auto; display: flex; flex-direction: column; gap: .3em; padding: .3em .65em .4em; border-radius: .5em;
+      font-size: var(--size); }
+    .area:empty { display: none; }
+    .area.plate-dark { background: rgba(32, 33, 36, .82); }
+    .area.plate-light { background: rgba(255, 255, 255, .9); }
+    .block { color: var(--color); font-family: var(--family); line-height: 1.3; }
+    .name { font-size: ${NAME_SCALE}em; font-weight: 500; line-height: 1.4; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* The last lines only; older ones leave at the top. */
+    .text { max-height: calc(1.3em * ${MAX_LINES}); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; overflow-wrap: anywhere; }
+    .chip { display: flex; align-items: center; width: fit-content; max-width: 100%; margin: 0 auto; padding: 6px 14px; border-radius: 16px;
+      background: rgba(32, 33, 36, .88); color: #e3e3e3; font: 400 13px/20px "Google Sans Text", Roboto, Arial, sans-serif; }
     .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .chip:not(:has(button)) { padding-right: 12px; }
-    button { all: unset; flex: none; padding: 2px 10px; border-radius: 12px; color: var(--gm3-sys-color-primary, #a8c7fa); font-weight: 500; cursor: pointer; }
-    button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
-    button:focus-visible { outline: 2px solid currentColor; }
-    button:disabled { opacity: .5; cursor: default; }
   `;
-  // Like the pills of Meet's tray above it (measured: 32 px high, 8 px apart, the selected one with
-  // radius 12 and the others 16; then 40 px of settings button at the right).
-  const TRAY_CSS = `
-    :host { all: initial; display: block; font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
-    * { box-sizing: border-box; }
-    .row { display: flex; gap: 8px; padding: 4px 60px 4px 12px; }
-    .row button { all: unset; flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 32px; padding: 0 12px;
-      border-radius: 16px; background: var(--gm3-sys-color-surface-container-highest, #333537); color: var(--gm3-sys-color-on-surface, #e3e3e3);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: border-radius 120ms; }
-    .row button[aria-checked="true"] { border-radius: 12px; background: var(--gm3-sys-color-secondary-container, #004a77); color: var(--gm3-sys-color-on-secondary-container, #c2e7ff); }
-    .row button:hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent), color-mix(in srgb, currentColor 8%, transparent)); }
-    .row button:focus-visible { outline: 2px solid var(--gm3-sys-color-primary, #a8c7fa); outline-offset: 2px; }
-    .row svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
-    .row button[aria-checked="false"] svg { display: none; }
-    .hint { display: flex; align-items: center; gap: 12px; margin: 4px 12px 8px; padding: 8px 8px 8px 14px; border-radius: 12px;
-      background: var(--gm3-sys-color-surface-container-highest, #333537); color: var(--gm3-sys-color-on-surface, #e3e3e3); font: 400 13px/18px "Google Sans Text", Roboto, Arial, sans-serif; }
-    .hint span { flex: 1; }
-    .hint button { all: unset; flex: none; padding: 6px 14px; border-radius: 16px; background: var(--gm3-sys-color-primary, #a8c7fa); color: var(--gm3-sys-color-on-primary, #062e6f);
-      font: 500 13px/20px "Google Sans", Roboto, Arial, sans-serif; cursor: pointer; }
-    .hint button:disabled { opacity: .5; cursor: default; }
-    .hint button:focus-visible { outline: 2px solid var(--gm3-sys-color-primary, #a8c7fa); outline-offset: 2px; }
-  `;
-  const CHECK = 'M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z';
-
   function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(props)) {
@@ -145,47 +119,45 @@
     node.append(...children.filter((c) => c != null && c !== false));
     return node;
   }
-  function check() {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 -960 960 960'); svg.setAttribute('aria-hidden', 'true');
-    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', CHECK); svg.append(p);
-    return svg;
-  }
   const nameOf = (block) => block.name || (block.self ? tr('You', 'Você') : tr('Participant', 'Participante'));
-  const initial = (name) => (String(name).trim().match(/\p{L}|\p{N}/u)?.[0] || '?').toUpperCase();
+  const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
   function start({ transcriber }) {
-    let provider = 'meet', style = { ...DEFAULT_STYLE };
-    // 'start': the person picked Meet Enhancer with the transcription stopped; 'starting': starting it.
+    let provider = 'enhancer', style = { ...DEFAULT_STYLE };
+    // 'starting': starting the transcription from the settings popup.
     let pending = null;
+    let wasRunning = transcriber.running();
     const seenAt = new Map();
     void chrome.storage.local.get([STORE, STYLE_STORE]).then((stored) => {
-      if (stored?.[STORE]?.provider === 'enhancer') provider = 'enhancer';
+      if (stored?.[STORE]?.provider === 'meet') provider = 'meet';
       if (stored?.[STYLE_STORE] && typeof stored[STYLE_STORE] === 'object') style = { ...style, ...stored[STYLE_STORE] };
       schedule(true);
     }).catch(() => {});
     function onStorage(changes, area) {
       if (area !== 'local' || !changes[STORE]) return;
-      provider = changes[STORE].newValue?.provider === 'enhancer' ? 'enhancer' : 'meet';
-      if (provider === 'enhancer') pending = null;
+      provider = changes[STORE].newValue?.provider === 'meet' ? 'meet' : 'enhancer';
       schedule(true);
     }
     chrome.storage.onChanged.addListener(onStorage);
 
+    function save(next) {
+      provider = next; schedule(true);
+      return chrome.storage.local.set({ [STORE]: { provider } }).catch(() => {});
+    }
     /** Sets the source. Meet Enhancer needs the transcription running. */
     async function choose(next) {
       next = next === 'enhancer' ? 'enhancer' : 'meet';
-      if (next === 'enhancer' && !transcriber.running()) { pending = 'start'; schedule(true); return { ok: false, error: 'needs-transcription' }; }
-      provider = next; pending = null; schedule(true);
-      await chrome.storage.local.set({ [STORE]: { provider } }).catch(() => {});
+      if (next === 'enhancer' && !transcriber.running()) return { ok: false, error: 'needs-transcription' };
+      pending = null;
+      await save(next);
       return { ok: true };
     }
     /** Starts the transcription (with the Transcribe window's settings), then uses its captions. */
     async function startAndChoose() {
       if (pending === 'starting') return { ok: false, error: 'busy' };
-      pending = 'starting'; schedule(true);
+      pending = 'starting';
       const ok = await transcriber.start().catch(() => false);
-      if (!ok) { pending = 'start'; schedule(true); return { ok: false, error: 'start-failed' }; }
+      if (!ok) { pending = null; return { ok: false, error: 'start-failed' }; }
       return choose('enhancer');
     }
 
@@ -194,14 +166,42 @@
       const now = Date.now();
       if (change.t === 'entry') seenAt.set(change.entry.id, now);
       else if (change.t === 'remove') seenAt.delete(change.id);
-      else if (change.t === 'status' && change.was?.state !== transcriber.status().state) { if (transcriber.running() && pending === 'starting') pending = null; schedule(true); return; }
-      else if (change.t !== 'snapshot') return;
+      else if (change.t === 'status') {
+        const running = transcriber.running();
+        // Starting the transcription, from anywhere, makes its captions the ones shown.
+        if (running && !wasRunning) { pending = null; if (provider !== 'enhancer') void save('enhancer'); }
+        wasRunning = running;
+        schedule(true);
+        return;
+      } else if (change.t !== 'snapshot') return;
       schedule();
     });
 
-    // ---- Meet's captions: hidden while ours show ----
-    const sheet = el('style', {}, `html[${HIDE_ATTR}] :is(${MeetMap.SEL.captionsRegion}) > div:has(img) { visibility: hidden !important; }`);
+    // ---- Meet's captions area: folded away while ours show ----
+    const sheet = el('style', {}, `html[${HIDE_ATTR}] [${AREA_ATTR}] { display: none !important; }`);
     document.head.append(sheet);
+    // The box Meet reserves for its captions: the outermost one around the captions region that holds
+    // neither the stage, a tile nor the call controls, and is not most of the window's height.
+    let areaNode = null;
+    function meetArea(region) {
+      if (!region) return null;
+      // Found once while it shows: folded, its ancestors measure differently.
+      if (areaNode?.isConnected && areaNode.contains(region)) return areaNode;
+      const stage = MeetMap.stage(), leave = MeetMap.leave();
+      let found = region.parentElement || region;
+      for (let p = found.parentElement; p && p !== document.body; p = p.parentElement) {
+        if ((stage && p.contains(stage)) || (leave && p.contains(leave)) || p.querySelector(MeetMap.SEL.tile)) break;
+        if (p.getBoundingClientRect().height > innerHeight * 0.5) break;
+        found = p;
+      }
+      return found;
+    }
+    function markArea(node) {
+      if (node === areaNode) return;
+      areaNode?.removeAttribute(AREA_ATTR);
+      areaNode = node;
+      areaNode?.setAttribute(AREA_ATTR, '');
+    }
 
     // Meet's size, color and font, from its own caption blocks (also while hidden), kept for when
     // no one has spoken yet.
@@ -216,139 +216,88 @@
       clearTimeout(saveStyle);
       saveStyle = setTimeout(() => { void chrome.storage.local.set({ [STYLE_STORE]: style }).catch(() => {}); }, 1000);
     }
-    // The color behind the captions area (the first ancestor with a background).
-    function behind(node) {
-      for (let e = node; e && e.nodeType === 1; e = e.parentElement) {
-        const c = parseColor(getComputedStyle(e).backgroundColor);
-        if (c && c[3] > 0.5) return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
-      }
-      return 'rgb(19, 19, 20)';
-    }
 
-    // ---- Our captions, over the area Meet reserves ----
+    // ---- Our captions, floating over the bottom of the stage ----
     const host = el('meet-enhancer-captions', { hidden: true });
     const shadow = host.attachShadow({ mode: 'open' });
     const area = el('div', { class: 'area', role: 'region', 'aria-label': tr('Captions by Meet Enhancer', 'Legendas do Meet Enhancer'), 'aria-live': 'polite' });
     const chip = el('div', { class: 'chip', hidden: true, role: 'status' });
-    shadow.append(el('style', {}, CSS), area, chip);
+    shadow.append(el('style', {}, CSS), area);
+    area.after(chip);
     document.body.append(host);
 
-    function chipContent() {
-      const status = transcriber.status();
-      if (provider === 'enhancer' && !transcriber.running()) {
-        return [el('span', {}, tr('Transcription stopped: showing Google Meet captions', 'Transcrição parada: mostrando as legendas do Google Meet')),
-          el('button', { type: 'button', disabled: pending === 'starting', onclick: () => void startAndChoose() }, pending === 'starting' ? tr('Starting…', 'Iniciando…') : tr('Resume', 'Retomar'))];
-      }
-      const m = status.model || {};
+    function chipText() {
+      const m = transcriber.status().model || {};
       if (m.state === 'loading') {
-        const text = m.total ? tr(`Captions: downloading the speech model · ${Math.floor(m.progress || 0)}%`, `Legendas: baixando o modelo de fala · ${Math.floor(m.progress || 0)}%`)
+        return m.total ? tr(`Captions: downloading the speech model · ${Math.floor(m.progress || 0)}%`, `Legendas: baixando o modelo de fala · ${Math.floor(m.progress || 0)}%`)
           : tr('Captions: preparing the speech model…', 'Legendas: preparando o modelo de fala…');
-        return [el('span', {}, text)];
       }
-      if (m.state === 'error') return [el('span', {}, tr('Captions: the speech model could not load. See Transcribe.', 'Legendas: o modelo de fala não carregou. Veja em Transcrever.'))];
-      return null;
+      if (m.state === 'error') return tr('Captions: the speech model could not load. See Transcribe.', 'Legendas: o modelo de fala não carregou. Veja em Transcrever.');
+      return '';
     }
 
-    let drawn = '', anchor = null;
-    function draw(shown, now) {
+    let drawn = '';
+    function draw(now) {
       const list = blocks(transcriber.entries().map((e) => ({ ...e, seenAt: seenAt.get(e.id) ?? 0 })), { now });
-      const plate = plateFor(style.color, behind(anchor));
-      const signature = JSON.stringify([shown, plate, style, list.map((b) => [b.key, b.text])]);
+      const plate = plateOf(style.color);
+      const signature = JSON.stringify([plate, style, list.map((b) => [b.key, b.text])]);
       if (signature === drawn) return;
       drawn = signature;
-      area.className = `area${plate ? ` plate-${plate}` : ''}`;
+      area.className = `area plate-${plate}`;
       host.style.setProperty('--size', `${style.fontSize}px`);
       host.style.setProperty('--color', style.color);
       host.style.setProperty('--family', style.fontFamily);
-      // As many lines as the area holds under a name, so the newest block always shows whole.
-      const height = host.getBoundingClientRect().height, size = style.fontSize;
-      const room = height - size * NAME_SCALE * 1.2 - (plate ? 24 : 8);
-      host.style.setProperty('--lines', String(Math.max(1, Math.min(3, Math.floor(room / (size * 1.25))))));
-      area.replaceChildren(...(shown ? list : []).map((b) => el('div', { class: 'block', 'data-self': b.self ? 'true' : null },
-        el('span', { class: 'avatar', 'aria-hidden': 'true' }, initial(nameOf(b))),
+      area.replaceChildren(...list.map((b) => el('div', { class: 'block', 'data-self': b.self ? 'true' : null },
         el('div', { class: 'name' }, nameOf(b)),
         el('div', { class: 'text' }, el('span', {}, b.text)))));
-      // Older blocks that would be cut at the top leave (Meet scrolls them away).
-      while (area.childElementCount > 1 && area.firstElementChild.offsetTop < 0) area.firstElementChild.remove();
     }
-
-    // ---- The source picker, in Meet's captions tray ----
-    const trayHost = el('meet-enhancer-captions-source');
-    const trayShadow = trayHost.attachShadow({ mode: 'open' });
-    const trayBody = el('div');
-    trayShadow.append(el('style', {}, TRAY_CSS), trayBody);
-    let trayDrawn = '';
-    function drawTray() {
-      const running = transcriber.running();
-      const signature = JSON.stringify([provider, running, pending]);
-      if (signature === trayDrawn) return;
-      trayDrawn = signature;
-      const option = (value, label) => el('button', {
-        type: 'button', role: 'radio', 'aria-checked': String(provider === value),
-        onclick: () => void choose(value),
-      }, check(), label);
-      let hint = null;
-      if (pending === 'start' || pending === 'starting') {
-        hint = el('p', { class: 'hint' }, el('span', {}, tr('Meet Enhancer captions come from the live transcription on this computer. Start it to use them.', 'As legendas do Meet Enhancer vêm da transcrição ao vivo deste computador. Inicie-a para usá-las.')),
-          el('button', { type: 'button', disabled: pending === 'starting', onclick: () => void startAndChoose() }, pending === 'starting' ? tr('Starting…', 'Iniciando…') : tr('Start transcription', 'Iniciar transcrição')));
-      } else if (provider === 'enhancer' && !running) {
-        hint = el('p', { class: 'hint' }, el('span', {}, tr('Transcription stopped: Google Meet captions show until it runs again.', 'Transcrição parada: as legendas do Google Meet aparecem até ela voltar.')),
-          el('button', { type: 'button', onclick: () => void startAndChoose() }, tr('Resume', 'Retomar')));
-      }
-      trayBody.replaceChildren(...[
-        el('div', { class: 'row', role: 'radiogroup', 'aria-label': tr('Captions by', 'Legendas do') }, option('meet', tr('Google Meet captions', 'Legendas do Google Meet')), option('enhancer', tr('Meet Enhancer captions', 'Legendas do Meet Enhancer'))),
-        hint].filter(Boolean));
+    // Centered on the stage, its bottom just above Meet's call controls.
+    function place() {
+      const stage = MeetMap.stage()?.getBoundingClientRect();
+      const controls = MeetMap.REGIONS.controls()?.getBoundingClientRect();
+      const left = stage?.width > 200 ? stage.left : 0, width = stage?.width > 200 ? stage.width : innerWidth;
+      const bottom = Math.max(0, innerHeight - (controls?.height ? controls.top : innerHeight - 88)) + 12;
+      const pad = Math.min(48, width * 0.05);
+      Object.assign(host.style, { left: `${left + pad}px`, width: `${Math.max(120, width - 2 * pad)}px`, bottom: `${bottom}px`, top: 'auto' });
     }
-    function placeTray() {
-      const tray = MeetMap.captions.tray();
-      if (!tray) { trayHost.remove(); if (pending === 'start') pending = null; return; }
-      drawTray();
-      if (trayHost.parentElement === tray) return;
-      // Before the tray's closing focus guard, so Tab reaches our buttons inside the tray.
-      const guard = tray.lastElementChild;
-      if (guard?.matches('[tabindex][aria-hidden="true"]')) guard.before(trayHost); else tray.append(trayHost);
+    // Meet's menus and trays open over the call: the captions step aside under them.
+    function covered() {
+      const r = host.getBoundingClientRect();
+      if (!r.height) return false;
+      return MeetMap.popups().some((p) => overlap(p.getBoundingClientRect(), r));
     }
 
     // ---- Update ----
-    let frame = 0;
+    let frame = 0, chipSaid = '';
     function update() {
       frame = 0;
-      placeTray();
       const on = MeetMap.captions.on();
       const region = MeetMap.captions.region();
-      const mode = effective({ provider, running: transcriber.running() });
-      document.documentElement.toggleAttribute(HIDE_ATTR, on && mode === 'enhancer');
+      const ours = on && effective({ provider, running: transcriber.running() }) === 'enhancer';
       readMeetStyle(region);
-      anchor = on ? region?.parentElement : null;
-      const rect = anchor?.getBoundingClientRect();
-      if (!rect || rect.width < 40 || provider !== 'enhancer') { host.hidden = true; return; }
-      host.hidden = false;
-      Object.assign(host.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${Math.max(rect.height, 60)}px` });
-      const now = Date.now();
-      draw(mode === 'enhancer', now);
-      const content = chipContent();
-      chip.hidden = !content;
-      const said = content ? content.map((n) => `${n.textContent}${n.disabled ? '/off' : ''}`).join('|') : '';
-      if (content && said !== chipSaid) chip.replaceChildren(...content);
+      markArea(ours ? meetArea(region) : null);
+      document.documentElement.toggleAttribute(HIDE_ATTR, ours && !!areaNode);
+      if (!ours) { host.hidden = true; return; }
+      place();
+      draw(Date.now());
+      const said = chipText();
+      chip.hidden = !said || area.childElementCount > 0;
+      if (said !== chipSaid) chip.replaceChildren(el('span', {}, said));
       chipSaid = said;
+      host.hidden = !area.childElementCount && chip.hidden;
+      host.toggleAttribute('data-covered', !host.hidden && covered());
     }
-    let chipSaid = '';
     function schedule(force = false) {
-      if (force) { drawn = ''; trayDrawn = ''; }
+      if (force) drawn = '';
       if (!frame) frame = requestAnimationFrame(update);
     }
-    // Captions expire and the area moves with Meet's layout: a light check twice a second.
+    // Captions expire and the stage moves with Meet's layout: a light check twice a second.
     const timer = setInterval(() => schedule(), 500);
     addEventListener('resize', onResize);
     function onResize() { schedule(); }
-    // The tray opens and the captions button changes state between checks: follow them at once.
-    const watched = `${MeetMap.SEL.captionsTray},${MeetMap.SEL.captionsButton}`;
-    // The picker goes into the tray right away, not on the next frame (Chrome can delay frames).
-    const observer = new MutationObserver((records) => {
-      if (records.some(({ target, type, addedNodes }) => (type === 'attributes' ? target.matches?.(watched)
-        : [...addedNodes].some((n) => n.nodeType === 1 && (n.matches(watched) || n.querySelector(MeetMap.SEL.captionsTray)))))) { placeTray(); setTimeout(placeTray, 150); schedule(); }
-    });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-expanded'] });
+    // Meet's captions button and its menus change state between checks: follow them at once.
+    const observer = new MutationObserver(() => schedule());
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-expanded'] });
     schedule();
 
     return {
@@ -369,7 +318,8 @@
         chrome.storage.onChanged.removeListener(onStorage);
         unsubscribe();
         document.documentElement.removeAttribute(HIDE_ATTR);
-        sheet.remove(); host.remove(); trayHost.remove();
+        markArea(null);
+        sheet.remove(); host.remove();
       },
     };
   }
