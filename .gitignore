@@ -27,3 +27,6 @@ __pycache__/
 # Unpacked store builds (scripts/build-store.py); the zip next to them is what gets uploaded
 /dist/meet-enhancer-*/
 .perf-switched
+
+# Speech recordings downloaded by tests/extension/meet-virtual-speaker.mjs
+/tests/extension/.cache/

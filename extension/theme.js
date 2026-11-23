@@ -79,6 +79,10 @@
       box-shadow:var(--me-panel-shadow)!important;
     }
     ${light} .SSPGKf { background-color:#f6f7f9!important; }
+    /* Meet's captions keep its dark-theme colors (white by default): on the light stage they get a
+       dark plate, like Meet Enhancer's captions (meet-captions.js). */
+    ${light} :is(.vNKgIf,[role="region"][jscontroller="KPn5nb"]) > div:has(img) { background-color:#202124!important; border-radius:12px; padding-top:8px!important; margin-bottom:6px; }
+    ${light} :is(.vNKgIf,[role="region"][jscontroller="KPn5nb"]) > div:has(img) > :first-child :is(div,span) { background-color:#202124!important; }
     ${light} [data-panel-id="1"] {
       --gm3-card-outlined-container-color:#fff;
       --gm3-card-outlined-outline-color:#e5e7eb;

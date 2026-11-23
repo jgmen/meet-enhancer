@@ -32,8 +32,10 @@
     // Icons only this computer's own tile has (Reframe, Backgrounds and effects): Material icon
     // names, the same in every language.
     selfTileIcons: ['frame_person', 'visual_effects'],
-    // The participant's name inside a tile (the first one with text; measured 2026-11-22).
-    participantName: '.notranslate',
+    // The participant's name inside a tile (the first one with text; measured 2026-11-22). Meet's
+    // icons are .notranslate too (<i class="google-symbols notranslate">keep_outline</i>, the pin,
+    // comes before the name once there are several people), so icons are left out.
+    participantName: '.notranslate:not(i):not([aria-hidden="true"])',
     region: '[role="region"]',
     nav: 'nav,[role="navigation"]',
     aside: 'aside',
@@ -48,6 +50,14 @@
     panelButton: (...list) => ids('button', list),
     panelContent: (...list) => ids('div', list),
     shell: (side) => side ? `aside[${ATTR.shellId}="${SHELL_ID[side]}"]` : `aside[${ATTR.shellId}]`,
+    // Captions (measured 2026-11-22, pt-BR UI). The toolbar button opens a tray with "Turn on
+    // captions"; while they are on the button is aria-pressed="true". The captions are a region in a
+    // scrolling area Meet reserves under the stage; each speaker block in it holds the avatar <img>,
+    // the name (the first <span>) and the text (its last child). Meet's size and color choices are
+    // classes on the block, so the computed style of a block is what Meet shows.
+    captionsButton: 'button[aria-label="Captions and translation"],button[aria-label="Legendas e tradução"],button:is([aria-label^="Turn on captions"],[aria-label^="Turn off captions"],[aria-label^="Ativar legendas"],[aria-label^="Desativar legendas"]):not([role="dialog"] *)',
+    captionsTray: '[role="dialog"][aria-label="Captions and translation"],[role="dialog"][aria-label="Legendas e tradução"]',
+    captionsRegion: '[role="region"][jscontroller="KPn5nb"],[role="region"][aria-label="Captions"],[role="region"][aria-label="Legendas"]',
   };
   // Meet's two side-panel shells inside #ME4pNd. Closed: class "qdulke" (a transform off-screen).
   const SHELLS = { right: SEL.shell('right'), left: SEL.shell('left') };
@@ -122,6 +132,15 @@
     featureBar: () => document.querySelector('[jsname="ocqpFe"]')?.closest(SEL.region) || null,
     rightShell: () => document.querySelector(SHELLS.right),
     leftShell: () => document.querySelector(SHELLS.left),
+  };
+
+  // Meet's captions: on or off, the region and its speaker blocks, the tray.
+  const captions = {
+    button: () => [...document.querySelectorAll(SEL.captionsButton)].find(visible) || document.querySelector(SEL.captionsButton),
+    on: () => captions.button()?.getAttribute('aria-pressed') === 'true',
+    region: () => document.querySelector(SEL.captionsRegion),
+    blocks: (region = captions.region()) => region ? [...region.children].filter((b) => b.querySelector('img')) : [],
+    tray: () => [...document.querySelectorAll(SEL.captionsTray)].find(visible) || null,
   };
 
   const panelButton = panelButtonOf;
@@ -299,5 +318,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, unavailableTool, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, captions, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, unavailableRecordingOption, unavailableTool, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

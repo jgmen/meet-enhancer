@@ -150,6 +150,22 @@ h1 { margin: 0; font-size: 22px; font-weight: 400; line-height: 26px; }
 }
 .switch:checked { border-color: var(--primary); background: var(--primary); }
 .switch:checked::before { transform: translateX(16px); background: var(--on-primary); }
+/* Radio rows (captions source) */
+.choices { margin-top: 8px; }
+.choice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-inline: -8px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.choice-row:hover { background: var(--row-hover); }
+.choice-row:has(.radio:disabled) { cursor: default; }
+.radio { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); cursor: inherit; }
+.radio:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.choice-row .switch-row__text small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 18px; }
 @media (forced-colors: active) {
   .switch { appearance: auto; width: 20px; height: 20px; }
   .switch::before { display: none; }

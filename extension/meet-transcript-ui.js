@@ -223,6 +223,9 @@
     // ---- The engine (hidden iframe, outside every window) ----
     let engine = null, control = null, engineReady = null, resolveReady = null;
     const statusWaiters = new Set();
+    // Other parts of the extension (the captions, meet-captions.js) follow the transcript live.
+    const listeners = new Set();
+    const notify = (change) => { for (const fn of listeners) { try { fn(change); } catch (error) { console.warn('[Meet Enhancer] transcript listener', error); } } };
     function ensureEngine() {
       if (engine?.isConnected) return engineReady;
       control?.close(); control = null;
@@ -252,6 +255,7 @@
         render();
         renderTranscript();
         resolveReady?.(); resolveReady = null;
+        notify({ t: 'snapshot' });
       } else if (data?.t === 'status') {
         setStatus(data.status);
       } else if (data?.t === 'entry' && data.entry) {
@@ -263,9 +267,11 @@
           entries.splice(at, 0, data.entry);
         }
         renderTranscript();
+        notify({ t: 'entry', entry: data.entry });
       } else if (data?.t === 'remove') {
         entries = entries.filter((e) => e.id !== data.id);
         renderTranscript();
+        notify({ t: 'remove', id: data.id });
       }
     }
     function setStatus(next) {
@@ -276,6 +282,7 @@
       if (was.state !== 'idle' && next.state === 'idle' && next.reason && ENDED[next.reason]) message = { text: ENDED[next.reason] };
       if (was.state !== next.state || was.model?.state !== next.model?.state || was.model?.phase !== next.model?.phase) render();
       else update();
+      notify({ t: 'status', was });
     }
     function waitForStatus(test, timeout = 5000) {
       if (test(status)) return Promise.resolve(true);
@@ -310,21 +317,24 @@
       return loaded;
     }
 
+    // Resolves true once the transcription runs (or was already running).
     async function startTranscription() {
-      if (busy) return;
+      if (status.state !== 'idle') return true;
+      if (busy) return waitForStatus((s) => s.state !== 'idle', 15000);
       busy = true; message = null; render();
       try {
         const ready = await Promise.race([ensureEngine().then(() => true), new Promise((r) => setTimeout(() => r(false), 8000))]);
-        if (!ready || !control) { message = { text: ERRORS.engine, error: true }; return; }
+        if (!ready || !control) { message = { text: ERRORS.engine, error: true }; return false; }
         toEngine({ t: 'start', config: { provider: settings.provider, model: settings.model, language: settings.language } });
-        if (!await waitForStatus((s) => s.state !== 'idle')) { message = { text: ERRORS.engine, error: true }; return; }
-        try { await load(); } catch { message = { text: ERRORS.load, error: true }; toEngine({ t: 'abort' }); return; }
+        if (!await waitForStatus((s) => s.state !== 'idle')) { message = { text: ERRORS.engine, error: true }; return false; }
+        try { await load(); } catch { message = { text: ERRORS.load, error: true }; toEngine({ t: 'abort' }); return false; }
         const channel = new MessageChannel();
         engine.contentWindow.postMessage({ __meetEnhancerStt: 'audio' }, extensionOrigin, [channel.port2]);
         const { meetAccountName: selfName = '' } = await chrome.storage.local.get('meetAccountName').catch(() => ({}));
         const selectors = { participant: MeetMap.SEL.participant, speaking: MeetMap.SEL.speaking, selfTileIcons: MeetMap.SEL.selfTileIcons, participantName: MeetMap.SEL.participantName };
         const r = await command('start', { options: { selectors, mic: !!settings.mic, selfName } }, [channel.port1]);
-        if (!r.ok) { message = { text: ERRORS[r.error] || ERRORS.failed, error: true }; toEngine({ t: 'abort' }); }
+        if (!r.ok) { message = { text: ERRORS[r.error] || ERRORS.failed, error: true }; toEngine({ t: 'abort' }); return false; }
+        return waitForStatus((s) => s.state !== 'idle');
       } finally { busy = false; render(); }
     }
     async function stopTranscription() {
@@ -540,9 +550,19 @@
     let stopped = false;
     return {
       window: win,
+      /** The meeting's transcript, oldest first: { id, speaker, self, text, final, start, end }. */
+      entries: () => entries,
+      /** The engine's status: { state: 'idle' | 'starting' | 'running' | 'finishing', model, ... }. */
+      status: () => status,
+      running: () => status.state === 'starting' || status.state === 'running',
+      /** Starts with the saved settings, as the window's Start button does. Resolves true when it runs. */
+      start: () => startTranscription(),
+      /** fn({ t: 'entry', entry } | { t: 'remove', id } | { t: 'snapshot' } | { t: 'status', was }); returns unsubscribe. */
+      subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       stop() {
         if (stopped) return;
         stopped = true;
+        listeners.clear();
         clearInterval(clockTimer);
         removeEventListener('message', onPageMessage);
         // The page's audio stops with its port; the engine goes with its iframe.

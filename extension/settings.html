@@ -53,6 +53,25 @@
       <p id="result" class="supporting" role="status"></p>
     </section>
 
+    <section class="settings-section" aria-labelledby="captions-title">
+      <h2 id="captions-title" class="settings-section__title">Captions</h2>
+      <p class="section-description">Who writes the captions you see in Meet. Turn them on and off in Meet (CC button or the C key); their size and color follow Meet’s caption settings.</p>
+      <div class="choices" role="radiogroup" aria-labelledby="captions-title">
+        <label class="choice-row">
+          <input type="radio" name="captions" value="meet" class="radio">
+          <span class="switch-row__text">Google Meet<small>Meet’s own captions</small></span>
+        </label>
+        <label class="choice-row">
+          <input type="radio" name="captions" value="enhancer" class="radio">
+          <span class="switch-row__text">Meet Enhancer<small>From the live transcription on this computer. Needs Transcribe running (Meeting tools).</small></span>
+        </label>
+      </div>
+      <div class="actions" id="captions-actions" hidden>
+        <button type="button" id="captions-start" class="btn btn--outlined">Start transcription</button>
+      </div>
+      <p id="captions-result" class="supporting" role="status"></p>
+    </section>
+
     <form id="settings" class="settings-section" novalidate>
       <h2 class="settings-section__title">Settings</h2>
       <label class="switch-row">

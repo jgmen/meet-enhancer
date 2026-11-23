@@ -175,8 +175,54 @@ $('invite').addEventListener('click', async () => {
   showResult('ok', 'Invite link copied. Whoever opens it joins without approval.');
 });
 
-void load().then(refresh);
 setInterval(refresh, 1500);
+
+// ---------- Captions source (meet-captions.js): Google Meet's, or Meet Enhancer's from the transcription ----------
+// Meet Enhancer's captions need the transcription running in the Meet tab, so that choice goes through
+// the tab, which checks it; Google Meet's can always be chosen.
+const captionRadios = [...document.querySelectorAll('input[name="captions"]')];
+let captionsBusy = false;
+async function refreshCaptions() {
+  const status = meetTab ? await ask({ type: 'MEET_CAPTIONS_STATUS' }) : null;
+  const live = status && !status.unreachable;
+  const { meetCaptions } = await chrome.storage.local.get('meetCaptions');
+  const provider = live ? status.provider : meetCaptions?.provider === 'enhancer' ? 'enhancer' : 'meet';
+  for (const radio of captionRadios) radio.checked = radio.value === provider;
+  // Without a Meet tab in a call, Meet Enhancer's captions can't be turned on from here.
+  captionRadios.find((r) => r.value === 'enhancer').disabled = !live || !status.inCall;
+  if (captionsBusy) return;
+  const result = $('captions-result');
+  $('captions-actions').hidden = true;
+  if (!live || !status.inCall) result.textContent = provider === 'enhancer' ? 'Meet Enhancer captions show during a call while Transcribe is running.' : 'To use Meet Enhancer captions, join a call and start Transcribe.';
+  else if (provider === 'enhancer' && !status.running) { result.textContent = 'Transcription stopped: Google Meet captions show until it runs again.'; $('captions-actions').hidden = false; $('captions-start').textContent = 'Resume transcription'; }
+  else if (provider === 'enhancer') result.textContent = status.on ? 'Showing Meet Enhancer captions.' : 'Turn captions on in Meet (CC button or the C key) to see them.';
+  else result.textContent = '';
+}
+for (const radio of captionRadios) {
+  radio.addEventListener('change', async () => {
+    if (!radio.checked) return;
+    if (radio.value === 'meet') { await (meetTab ? ask({ type: 'MEET_CAPTIONS_SET', provider: 'meet' }) : null); await chrome.storage.local.set({ meetCaptions: { provider: 'meet' } }); void refreshCaptions(); return; }
+    const r = await ask({ type: 'MEET_CAPTIONS_SET', provider: 'enhancer' });
+    if (r?.ok) { void refreshCaptions(); return; }
+    // Needs the transcription first: offer to start it.
+    captionRadios.find((x) => x.value === 'meet').checked = true;
+    captionsBusy = true;
+    $('captions-result').textContent = 'Meet Enhancer captions come from the live transcription. Start it first (let everyone know).';
+    $('captions-start').textContent = 'Start transcription';
+    $('captions-actions').hidden = false;
+  });
+}
+$('captions-start').addEventListener('click', async () => {
+  $('captions-start').disabled = true;
+  $('captions-result').textContent = 'Starting the transcription…';
+  const r = await ask({ type: 'MEET_CAPTIONS_START' });
+  $('captions-start').disabled = false;
+  captionsBusy = false;
+  if (!r?.ok) { $('captions-result').textContent = 'The transcription did not start. Open Meeting tools → Transcribe in Meet to see why.'; return; }
+  void refreshCaptions();
+});
+setInterval(() => { void refreshCaptions(); }, 1500);
+void load().then(refresh).then(refreshCaptions);
 
 // ---------- Page editor during calls (background.js): needs the permission for all sites ----------
 (async () => {

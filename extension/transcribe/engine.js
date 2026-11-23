@@ -241,7 +241,8 @@ const NOISE = [
 const SHORT_NOISE = /^\W*(obrigad[oa]|thank you|thanks|you|tchau|bye)\W*$/i;
 function clean(raw, job) {
   let text = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (!text || NOISE.some((re) => re.test(text))) return '';
+  // Nothing but punctuation ("." from a beep or a breath).
+  if (!text || !/[\p{L}\p{N}]/u.test(text) || NOISE.some((re) => re.test(text))) return '';
   if (SHORT_NOISE.test(text) && (job.voiced ?? 1) < 0.8) return '';
   return collapse(text);
 }
