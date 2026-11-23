@@ -274,8 +274,9 @@
   `;
   const TOOL_CSS = `
     :host {
-      all: initial; display: block; flex: none; box-sizing: border-box; inline-size: 100%; margin: 4px 0 8px; padding: 0 12px;
+      all: initial; display: block; flex: none; box-sizing: border-box; inline-size: 100%; margin: 4px 0 8px; padding: 0 16px;
       --accent: var(--gm3-sys-color-primary,var(--me-a8c7fa,#a8c7fa));
+      --raised: var(--gm3-sys-color-surface-container-high,var(--me-282a2c,#282a2c));
       --text: var(--gm3-sys-color-on-surface,var(--me-e3e3e3,#e3e3e3));
       --muted: var(--gm3-sys-color-on-surface-variant,var(--me-c4c7c5,#c4c7c5));
     }
@@ -283,9 +284,16 @@
       padding: 8px 12px; border-radius: 12px; cursor: pointer; color: var(--text);
       font: 500 14px/20px "Google Sans Text","Google Sans",Roboto,Arial,sans-serif; }
     button[hidden] { display: none; }
-    .record, .tool { min-height: 58px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
-    .record:hover, .tool:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-    .tool { margin-top: 4px; }
+    /* Rows like Meet's own tools (e.g. Timer): a pill on the raised surface, a trailing chevron.
+       Meet's surface tokens follow its theme, so light and dark both match the native rows. */
+    .record, .tool { min-height: 64px; gap: 16px; padding: 8px 12px 8px 20px; border-radius: 32px; background: var(--raised); }
+    .record:hover, .tool:hover { background: color-mix(in srgb, var(--text) 8%, var(--raised)); }
+    .record:active, .tool:active { background: color-mix(in srgb, var(--text) 12%, var(--raised)); }
+    .tool { margin-top: 8px; }
+    .record .text, .tool .text { flex: 1; }
+    .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    svg.next, .glyph.next { fill: var(--text); color: var(--text); }
+    :host(:dir(rtl)) .next { transform: scaleX(-1); }
     .toggle { margin-top: 4px; color: var(--muted); }
     .toggle:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -382,6 +390,12 @@
     const glyph = document.createElement('i');
     glyph.className = 'glyph'; glyph.setAttribute('aria-hidden', 'true'); glyph.textContent = name;
     return glyph;
+  }
+  // Trailing chevron of a tools-list row, Meet's "chevron_right".
+  function nextIcon() {
+    const next = meetIcon('chevron_right', 'M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z');
+    next.classList.add('next');
+    return next;
   }
   function recordingFileIcon(name) {
     if (/\.(mp4|webm)$/i.test(name)) return 'video';
@@ -565,7 +579,7 @@
       el('span', { class: 'tools-icon', 'aria-hidden': 'true' }), toolCopy.nativeTools,
       el('span', { class: 'chevron', 'aria-hidden': 'true' }));
     toolShadow.append(el('style', {}, TOOL_CSS), el('button', { class: 'record', type: 'button', onclick: () => openFromTools(win) }, meetIcon('radio_button_checked', ICON),
-      el('span', { class: 'text' }, el('span', {}, toolCopy.record), toolSub)), nativeToggle);
+      el('span', { class: 'text' }, el('span', {}, toolCopy.record), toolSub), nextIcon()), nativeToggle);
     // Other tools of ours listed next to Record (addTool). A tool that `replaces` one Meet lists as
     // unavailable hides Meet's row: ours takes its place.
     const extraTools = new Set();
@@ -573,7 +587,7 @@
     function addTool({ iconPath, glyph = null, title, subtitle, window: target, replaces = null }) {
       const sub = el('span', { class: 'sub' }, subtitle);
       const button = el('button', { class: 'tool', type: 'button', onclick: () => openFromTools(target) }, glyph ? meetIcon(glyph, iconPath) : icon(iconPath),
-        el('span', { class: 'text' }, el('span', {}, title), sub));
+        el('span', { class: 'text' }, el('span', {}, title), sub), nextIcon());
       const entry = { button, replaces, hidden: null };
       extraTools.add(entry);
       nativeToggle.before(button);
