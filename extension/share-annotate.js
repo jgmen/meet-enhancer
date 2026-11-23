@@ -137,7 +137,9 @@
     const send = (body) => {
       const st = S.stream;
       if (!st || connection?.status !== 'open') return;
-      try { connection.send({ ch: 'page-edit', body: { ...body, s: st.id, name: S.name } }, { to: st.from }); } catch {}
+      // The name Meet shows for this tab (meet-identity.js), else the stored account name.
+      const name = String(globalThis.MeetIdentity?.current?.selfName() || S.name).slice(0, 40);
+      try { connection.send({ ch: 'page-edit', body: { ...body, s: st.id, name } }, { to: st.from }); } catch {}
     };
 
     // ---------- Finding the presentation picture ----------

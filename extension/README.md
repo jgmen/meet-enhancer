@@ -82,7 +82,7 @@ Versão 0.23.0: cursores ao vivo nos quadros. Cada participante vê o cursor, o 
 
 Versão 0.24.0: nas páginas de texto do Canvas, o cursor de escrita e a seleção dos outros participantes aparecem em tempo real, com nome e a mesma cor usada nos quadros.
 
-Versão 0.25.0: o nome no cursor vem da conta Google, lido do botão da conta na página do Meet ("Google Account: Nome (e-mail)"). Só o nome é guardado, nunca o e-mail.
+Versão 0.40.0: nomes vêm do próprio Meet (`meet-identity.js`). Cada aba descobre o seu ID de dispositivo no Meet (`spaces/…/devices/N`, no atributo `data-participant-id` da lista **Pessoas** e dos quadros) e o nome que o Meet mostra para ela (a linha com "(Você)" na lista, ou o quadro com os ícones de Reenquadrar/Efeitos). Cada aba anuncia `{ t:'hello', name, meetId }` na sala; quem recebe procura esse ID no próprio Meet e mostra o nome de lá — o nome anunciado só vale se o Meet não mostrar a pessoa, e IDs de outra chamada são ignorados. O nome é por aba (o `chrome.storage.local` é comum a todas as abas do perfil); o nome da conta Google, lido do botão da conta antes de entrar ("Google Account: Nome (e-mail)"), e o nome digitado por visitantes ficam só como reserva. Nunca se guarda o e-mail. A Canvas recebe os nomes pela ponte (mensagem `names`).
 
 Versão 0.26.0: o Excalidraw segue o visual do Canvas: cores do Meet (tema escuro do Material 3) no lugar do roxo, fonte do Canvas, ícones Material Symbols na barra de ferramentas, desfazer/refazer, zoom, menu e biblioteca, e quadro novo com o mesmo fundo do cartão. O menu principal ficou só com exportar imagem, buscar, ajuda, limpar e cor de fundo. Os ajustes estão em [excalidraw-theme.ts](../canvas-clone/src/canvas/excalidraw-theme.ts).
 
@@ -110,7 +110,7 @@ Versão 0.33.0: verificação de compatibilidade com o Meet ([meet-health.js](me
 
 Versão 0.34.0: a extensão aparece dentro dos painéis do próprio Meet ([meet-panels.js](meet-panels.js)), no mesmo visual:
 
-- **Pessoas** (`div[data-panel-id="1"]`): seção **Meet Enhancer · N** com quem está conectado ao Canvas compartilhado (nome da conta Google, "You", dono), e os pedidos de entrada com **Allow/Deny**. Cada instância envia o próprio nome às outras pela sala (`{ t:'hello', name }`); o nome é mostrado como texto, limitado a 40 caracteres.
+- **Pessoas** (`div[data-panel-id="1"]`): seção **Meet Enhancer · N** com quem está conectado ao Canvas compartilhado (o nome que o Meet mostra para cada um, "You", dono), e os pedidos de entrada com **Allow/Deny**. Os nomes vêm de `meet-identity.js` (veja acima); são mostrados como texto, limitados a 40 caracteres.
 - **Detalhes da reunião** (`div[data-panel-id="5"]`): estado do Canvas compartilhado, servidor, compatibilidade com o Meet e **Test connection** (ida e volta até o servidor pela própria conexão, ou `/health` se ainda não conectou).
 
 As seções ficam abaixo do título do painel, em Shadow DOM, e são recolocadas se o Meet redesenhar o painel. O popup continua com as mesmas opções. A verificação de compatibilidade agora também confere o botão de Detalhes da reunião e o título do painel Pessoas.

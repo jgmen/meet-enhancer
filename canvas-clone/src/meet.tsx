@@ -24,7 +24,7 @@ type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(ite
 type StorageEvents = { onChanged: { addListener(fn: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void; removeListener(fn: unknown): void } }
 const storage = (globalThis as { chrome?: { storage?: { local?: StorageArea } & StorageEvents } }).chrome?.storage
 const area = storage?.local
-const ACCOUNT_KEY = 'meetAccountName' // Google account name, read from Meet's account button (content.js)
+const ACCOUNT_KEY = 'meetAccountName' // Google account name (meet-identity.js); only until this tab's own name arrives
 const FOLLOW_KEY = 'meetFollowCanvas' // settings popup: follow what others open in the Canvas (default on)
 
 const meeting = new URLSearchParams(location.search).get('meeting') || 'default'
@@ -129,10 +129,15 @@ function MeetCanvas() {
       const offStudy = study?.subscribe(() => { const s = study.getSnapshot(); if (s.own || s.watching) following?.unfollow() })
       const setFollow = (value: unknown) => { if (study) study.autoJoin = value !== false }
       setFollow(followSetting)
-      // This participant's id (room-assigned) sets its color; the name is the Google account's.
-      const offSelf = channel?.on((event) => { if (event.type === 'state' && event.self) setMe((m) => (m.id === event.self ? m : { ...m, id: event.self })) })
+      // This participant's id (room-assigned) sets its color; the name is the one Meet shows for this tab
+      // (room-bridge "names"). The stored account name is shared by every tab, so it is only a fallback.
+      let tabName = ''
+      const offSelf = channel?.on((event) => {
+        if (event.type === 'state' && event.self) setMe((m) => (m.id === event.self ? m : { ...m, id: event.self }))
+        else if (event.type === 'names' && typeof event.self === 'string' && event.self.trim()) { tabName = event.self.trim(); setName(tabName) }
+      })
       const setName = (value: unknown) => {
-        const name = typeof value === 'string' ? value.trim() : ''
+        const name = tabName || (typeof value === 'string' ? value.trim() : '')
         if (live) live.name = name
         study?.setName(name)
         setMe((m) => ({ ...m, name }))

@@ -35,6 +35,8 @@ export class Presence {
   private timer = 0
   private sweep: number
   private off: () => void
+  /** Names as Meet shows them, by participant id (room-bridge "names"); they win over what a peer announces. */
+  private known: Record<string, string> = {}
   name = ''
 
   constructor(private channel: RoomChannel) {
@@ -42,6 +44,7 @@ export class Presence {
       if (event.type === 'message') this.receive(event.from, event.body)
       else if (event.type === 'peer-left') { if (this.peers.delete(event.peer)) this.emit() }
       else if (event.type === 'state' && !event.connected && this.peers.size) { this.peers.clear(); this.emit() }
+      else if (event.type === 'names') this.rename(event.names)
     })
     this.sweep = window.setInterval(() => {
       const now = Date.now()
@@ -71,6 +74,21 @@ export class Presence {
     return () => { this.listeners.delete(fn) }
   }
 
+  private rename(names: Record<string, string>) {
+    this.known = names && typeof names === 'object' ? names : {}
+    let changed = false
+    for (const [id, p] of this.peers) {
+      const name = this.nameOf(id)
+      if (name && name !== p.name) { this.peers.set(id, { ...p, name }); changed = true }
+    }
+    if (changed) this.emit()
+  }
+
+  private nameOf(id: string) {
+    const name = this.known[id]
+    return typeof name === 'string' ? name.trim().slice(0, MAX_NAME) : ''
+  }
+
   private list() { return [...this.peers.values()] }
   private emit() { const list = this.list(); for (const fn of [...this.listeners]) fn(list) }
 
@@ -81,7 +99,7 @@ export class Presence {
     if (m.s === null) { if (this.peers.delete(from)) this.emit(); return }
     const s = m.s
     if (!s || typeof s.page !== 'string' || s.page.length > 100 || !Number.isFinite(s.x) || !Number.isFinite(s.y)) return
-    const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, MAX_NAME) : `Participant ${from.slice(0, 4)}`
+    const name = this.nameOf(from) || (typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, MAX_NAME) : `Participant ${from.slice(0, 4)}`)
     this.peers.set(from, {
       id: from, name, color: colorFor(from), at: Date.now(),
       page: s.page, x: s.x as number, y: s.y as number,

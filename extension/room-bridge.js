@@ -2,13 +2,14 @@
    worker (live Page Editor sessions, channel "page-edit"), one named
    channel per port. Frames connect with chrome.tabs.connect(tabId, { name: 'room:<channel>' });
    only extension pages are accepted, so Meet's page never sees room traffic. Messages travel
-   in the room as { ch, body } and reach only ports of the same channel. */
+   in the room as { ch, body } and reach only ports of the same channel. A "names" message carries
+   who is who (meet-identity.js): this tab's own name and each peer's, as Meet shows them. */
 (() => {
   'use strict';
   const PREFIX = 'room:';
   const CHANNEL = /^[a-z][a-z0-9-]{0,31}$/;
 
-  function start() {
+  function start({ identity } = {}) {
     const ports = new Set();
     const sticky = new Map(); // channel -> last local note, replayed to frames that connect later
     let connection = null, unsubscribe = [];
@@ -19,6 +20,7 @@
       self: connection?.self?.participantId ?? null,
       peers: connection && connection.status === 'open' ? [...connection.peers.keys()] : [],
     });
+    const names = () => ({ type: 'names', self: identity?.selfName() || '', names: identity?.names() || {} });
     const broadcast = (message) => { for (const entry of ports) post(entry, message); };
 
     function attach(next) {
@@ -55,10 +57,12 @@
       });
       port.onDisconnect.addListener(() => ports.delete(entry));
       post(entry, state());
+      post(entry, names());
       if (sticky.has(channel)) post(entry, { type: 'local', body: sticky.get(channel) });
     };
 
     const offConnection = MeetRoom.onConnection(attach);
+    const offIdentity = identity?.on(() => broadcast(names())) ?? (() => {});
     attach(MeetRoom.current()?.connection ?? null);
     chrome.runtime.onConnect.addListener(onConnect);
     return {
@@ -68,7 +72,7 @@
         for (const entry of ports) if (entry.channel === channel) post(entry, { type: 'local', body });
       },
       stop() {
-        offConnection(); attach(null);
+        offConnection(); offIdentity(); attach(null);
         try { chrome.runtime.onConnect.removeListener(onConnect); } catch {}
         for (const entry of ports) { try { entry.port.disconnect(); } catch {} }
         ports.clear();

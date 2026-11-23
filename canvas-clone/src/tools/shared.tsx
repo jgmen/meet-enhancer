@@ -20,7 +20,7 @@ type StorageArea = { get(key: string): Promise<Record<string, unknown>>; set(ite
 type StorageEvents = { onChanged: { addListener(fn: (changes: Record<string, { newValue?: unknown }>, area: string) => void): void; removeListener(fn: unknown): void } }
 const storage = (globalThis as { chrome?: { storage?: { local?: StorageArea } & StorageEvents } }).chrome?.storage
 const area = storage?.local
-const ACCOUNT_KEY = 'meetAccountName' // Google account name, read from Meet's account button (content.js)
+const ACCOUNT_KEY = 'meetAccountName' // Google account name (meet-identity.js); only until this tab's own name arrives
 const VOTER_KEY = 'pollsVoterId'      // this browser's key: one vote per person (polls, Q&A upvotes)
 
 export type Voter = { key: string; name: string }
@@ -97,14 +97,19 @@ export function useToolSession(channelName: string, prefix: string): ToolSession
       const stopSaving = persistDoc(d, `${prefix}-doc:${meeting}`)
       const room = connectRoomChannel(channelName)
       const sync = room ? syncDoc(d, room, setStatus) : null
-      const setName = (value: unknown) => setMe((v) => ({ ...v, name: typeof value === 'string' ? value.trim() : '' }))
+      // The name Meet shows for this tab (room-bridge "names") wins over the account name every tab shares.
+      let tabName = ''
+      const setName = (value: unknown) => setMe((v) => ({ ...v, name: tabName || (typeof value === 'string' ? value.trim() : '') }))
       setMe({ key, name: '' })
       setName(name)
+      const offNames = room?.on((event) => {
+        if (event.type === 'names' && typeof event.self === 'string' && event.self.trim()) { tabName = event.self.trim(); setName(tabName) }
+      })
       const onStorage = (changes: Record<string, { newValue?: unknown }>, where: string) => {
         if (where === 'local' && ACCOUNT_KEY in changes) setName(changes[ACCOUNT_KEY].newValue)
       }
       storage?.onChanged.addListener(onStorage)
-      cleanup = () => { storage?.onChanged.removeListener(onStorage); sync?.destroy(); room?.close(); stopSaving() }
+      cleanup = () => { storage?.onChanged.removeListener(onStorage); offNames?.(); sync?.destroy(); room?.close(); stopSaving() }
       setChannel(room)
       setDoc(d)
     })

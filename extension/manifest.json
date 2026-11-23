@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Enhancer",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "Edit and annotate any web page, and a window for Google Meet: docked, floating or over the stage.",
   "minimum_chrome_version": "116",
   "content_security_policy": {
@@ -49,6 +49,7 @@
         "room-config.js",
         "room-transport.js",
         "room.js",
+        "meet-identity.js",
         "room-bridge.js",
         "room-ui.js",
         "canvas-follow.js",

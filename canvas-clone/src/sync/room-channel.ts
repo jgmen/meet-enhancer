@@ -10,6 +10,8 @@ export type ChannelEvent =
   | { type: 'message'; from: string; body: unknown }
   /** A note from this tab's content script (not from the room), e.g. whom to follow. */
   | { type: 'local'; body: unknown }
+  /** Who is who, as Meet shows it (meet-identity.js): this tab's own name and each peer's by participant id. */
+  | { type: 'names'; self: string; names: Record<string, string> }
 
 export interface RoomChannel {
   /** Sends to every peer, or to one. Dropped while the room is not connected. */

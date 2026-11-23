@@ -5,8 +5,8 @@
    Sections are inserted under the panel's heading, in Shadow DOM, built without HTML parsing
    (Meet enforces Trusted Types), and put back if Meet re-renders its panel.
 
-   Names: each instance tells the others its own display name (Google account name, read by
-   content.js) over the room ("ui" channel, { t:'hello', name }). Shown as plain text, capped. */
+   Names come from meet-identity.js: the name Meet itself shows for each person's Meet device.
+   Shown as plain text, capped. */
 (() => {
   'use strict';
   // Meet's own elements come from meet-map.js (MeetMap), the one place that names them.
@@ -129,9 +129,7 @@
     return node;
   }
 
-  function start({ rooms }) {
-    const names = new Map(); // participantId -> name they announced
-    let accountName = '';    // this person's Google account name (content.js stores it)
+  function start({ rooms, identity }) {
     let connection = null, unsubscribe = [], frame = 0, testResult = null, testing = false, reconnecting = false; // testResult: { kind, text }
     const hosts = { people: makeHost('meet-enhancer-people'), details: makeHost('meet-enhancer-details') };
     const portuguese = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
@@ -206,29 +204,20 @@
     }
 
     const room = () => rooms?.room ?? null;
-    const myName = () => accountName.trim().slice(0, MAX_NAME);
-    const hello = (to) => {
-      try { if (connection?.status === 'open') connection.send({ ch: 'ui', body: { t: 'hello', name: myName() } }, to ? { to } : {}); } catch {}
-    };
+    // Names come from Meet itself (meet-identity.js): this tab's own, and each peer's by the Meet device they announced.
+    const nameOf = (id) => String(identity?.peerName(id) || '').slice(0, MAX_NAME);
 
     function attach(next) {
       for (const off of unsubscribe) off();
-      unsubscribe = []; connection = next; names.clear();
+      unsubscribe = []; connection = next;
       if (next) {
         unsubscribe = [
-          next.on('open', () => { hello(); schedule(); }),
-          next.on('peer-joined', (p) => { hello(p.participantId); schedule(); }),
-          next.on('peer-left', (p) => { names.delete(p.participantId); schedule(); }),
+          next.on('open', schedule),
+          next.on('peer-joined', schedule),
+          next.on('peer-left', schedule),
           next.on('requests', schedule),
           next.on('status', schedule),
-          next.on('message', ({ from, data }) => {
-            const m = data?.ch === 'ui' ? data.body : null;
-            if (m?.t !== 'hello') return;
-            names.set(from, typeof m.name === 'string' ? m.name.trim().slice(0, MAX_NAME) : '');
-            schedule();
-          }),
         ];
-        if (next.status === 'open') hello();
       }
       schedule();
     }
@@ -247,8 +236,8 @@
       if (c?.status === 'open' && c.self) {
         const peers = [...c.peers.values()];
         parts.push(el('p', { class: 'title' }, `Meet Enhancer · ${peers.length + 1}`));
-        parts.push(person(c.self.participantId, myName(), 'Shared Canvas', true));
-        for (const p of peers) parts.push(person(p.participantId, names.get(p.participantId), 'Shared Canvas', false));
+        parts.push(person(c.self.participantId, nameOf(c.self.participantId), 'Shared Canvas', true));
+        for (const p of peers) parts.push(person(p.participantId, nameOf(p.participantId), 'Shared Canvas', false));
         const requests = [...(c.requests?.values() ?? [])];
         if (requests.length) {
           parts.push(el('p', { class: 'title', style: 'margin-top:8px' }, 'Asking to edit the Canvas'));
@@ -413,11 +402,10 @@
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'hidden', MeetMap.ATTR.panelId] });
     const refreshServer = () => MeetRoom.settings().then(({ server }) => { hasServer = !!server; schedule(); }).catch(() => {});
     void refreshServer();
-    void chrome.storage.local.get('meetAccountName').then((v) => { accountName = typeof v.meetAccountName === 'string' ? v.meetAccountName : ''; hello(); schedule(); }).catch(() => {});
+    const offIdentity = identity?.on(schedule) ?? (() => {});
     const onStorage = (changes, area) => {
       if (area !== 'local') return;
       if ('meetRoomServer' in changes) void refreshServer();
-      if ('meetAccountName' in changes) { accountName = String(changes.meetAccountName.newValue || ''); hello(); schedule(); }
     };
     chrome.storage.onChanged.addListener(onStorage);
     const offConnection = MeetRoom.onConnection(attach);
@@ -425,7 +413,7 @@
     attach(rooms?.room?.connection ?? null);
 
     function stop() {
-      offConnection(); offState(); attach(null); observer.disconnect(); clearTimeout(frame); frame = -1;
+      offConnection(); offState(); offIdentity(); attach(null); observer.disconnect(); clearTimeout(frame); frame = -1;
       try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
       hosts.people.host.remove(); hosts.details.host.remove();
     }

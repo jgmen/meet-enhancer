@@ -6,7 +6,7 @@
   globalThis[KEY]?.destroy();
 
   let ready = false;
-  let room = null, bridge = null, roomUI = null, follow = null, panels = null, pageEdits = null, shareAnnotate = null, recorder = null, polls = null, transcriber = null, captions = null;
+  let room = null, identity = null, bridge = null, roomUI = null, follow = null, panels = null, pageEdits = null, shareAnnotate = null, recorder = null, polls = null, transcriber = null, captions = null;
   // The canvas app (built from canvas-clone) runs in an extension page; an iframe keeps it
   // isolated from Meet's Trusted Types policy and styles.
   const canvas = document.createElement('iframe');
@@ -27,7 +27,7 @@
     iconPath:'m499-259 364-363-81-80-363 363 80 80Zm-399-90q0 31 23 50t71 26q12 2 19.5 11t6.5 21q-1 13-10 21t-21 6q-73-11-111-44.5T40-349q0-60 51-98t142-46q44-4 65.5-16t21.5-33q0-26-22.5-41T224-606q-13-2-20.5-11t-6.5-22q1-13 11-20.5t22-5.5q74 12 112 42.5t38 80.5q0 46-37.5 75T238-433q-69 5-103.5 26T100-349Zm418 156L353-358l398-397q14-14 31.5-13.5T814-755l102 101q14 14 14 32t-14 32L518-193Zm-159 33q-17 4-30-9t-9-30l33-159 165 165-159 33Z',
     // Chrome can leave an old content-script observer alive after an unpacked reload.
     isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-    onDestroy() { captions?.stop(); transcriber?.stop(); polls?.stop(); recorder?.stop(); stopCanvasAgent(); clearInterval(accountTimer); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
+    onDestroy() { captions?.stop(); transcriber?.stop(); polls?.stop(); recorder?.stop(); stopCanvasAgent(); identity?.stop(); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
   });
   mainWindow.body.style.padding = '0';
   // AI assistant (canvas/assistant.html): its own window and toolbar entry, docked right. Private:
@@ -61,8 +61,10 @@
   recorder = MeetRecorderUI.start({ ui:MeetUI, meeting:() => MeetRoom.meetingFromUrl() || '' });
   // Realtime room for this meeting (room.js); inactive until a rooms server is configured.
   room = MeetRoom.start();
+  // Who is who (meet-identity.js): this tab's Meet device and name, read from Meet, announced to the room.
+  identity = MeetIdentity.start();
   // Hands the room to the Canvas iframe (room-bridge.js), which syncs pages with other participants.
-  bridge = MeetRoomBridge.start();
+  bridge = MeetRoomBridge.start({ identity });
   // Join requests and approvals for the shared Canvas (room-ui.js).
   roomUI = MeetRoomUI.start();
   // Polls and Q&A (meet-tool-pages.js): listed in Meeting tools next to Record; shared through the room.
@@ -76,7 +78,7 @@
   // Opening/closing the Canvas is mirrored for the others in the room (canvas-follow.js).
   follow = MeetCanvasFollow.start({ window:mainWindow, bridge, notify:(text) => roomUI.notify(text) });
   // Room people and connection details inside Meet's People and Meeting details panels.
-  panels = MeetPanels.start({ rooms:room });
+  panels = MeetPanels.start({ rooms:room, identity });
   // Invitations to pages someone shares live from the Page Editor (page-edit-share.js).
   pageEdits = MeetPageEditShare.start();
   // Tools over a presented tab whose presenter allows it (share-annotate.js).
@@ -137,26 +139,11 @@
   }
   chrome.runtime.onMessage.addListener(onSettingsMessage);
 
-  // The name on this participant's Canvas cursor: the Google account name, read from Meet's
-  // account button ("Google Account: Name (email)"). Only the name is kept, never the email.
-  const ACCOUNT_LABEL = /^\s*(?:Google Account|Conta do Google|Cuenta de Google)\s*:\s*([^(\n]+?)\s*(?:\(|\n|$)/i;
-  let accountName = null;
-  function readAccountName() {
-    for (const el of document.querySelectorAll('[aria-label*="Google Account" i],[aria-label*="Conta do Google" i],[aria-label*="Cuenta de Google" i]')) {
-      const name = el.getAttribute('aria-label').match(ACCOUNT_LABEL)?.[1]?.trim();
-      if (!name || name.includes('@') || name.length > 60) continue;
-      if (name !== accountName) { accountName = name; void chrome.storage.local.set({ meetAccountName: name }).catch(() => {}); }
-      return;
-    }
-  }
-  readAccountName();
-  // The bar is shown before joining and may be gone in the call: look again for a while.
-  const accountTimer = setInterval(readAccountName, 5000);
   // On BFCache restore, pageshow re-registers the tab without retaining call state.
   function onPageShow() { mainWindow.schedule(); void connect(); }
   window.addEventListener('pageshow', onPageShow);
   // Bound now: a later injection replaces the MeetUI global with a module that does not know these windows.
   const destroyAll = MeetUI.destroyAll;
-  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { captions?.stop(); transcriber?.stop(); polls?.stop(); recorder?.stop(); clearInterval(accountTimer); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room, captions:() => captions };
+  globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { captions?.stop(); transcriber?.stop(); polls?.stop(); recorder?.stop(); identity?.stop(); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room, captions:() => captions };
   void connect();
 })();

@@ -330,7 +330,9 @@
         try { await load(); } catch { message = { text: ERRORS.load, error: true }; toEngine({ t: 'abort' }); return false; }
         const channel = new MessageChannel();
         engine.contentWindow.postMessage({ __meetEnhancerStt: 'audio' }, extensionOrigin, [channel.port2]);
-        const { meetAccountName: selfName = '' } = await chrome.storage.local.get('meetAccountName').catch(() => ({}));
+        // The name Meet shows for this tab (meet-identity.js), else the stored account name.
+        const { meetAccountName: stored = '' } = await chrome.storage.local.get('meetAccountName').catch(() => ({}));
+        const selfName = globalThis.MeetIdentity?.current?.selfName() || stored;
         const selectors = { participant: MeetMap.SEL.participant, speaking: MeetMap.SEL.speaking, selfTileIcons: MeetMap.SEL.selfTileIcons, participantName: MeetMap.SEL.participantName };
         const r = await command('start', { options: { selectors, mic: !!settings.mic, selfName } }, [channel.port1]);
         if (!r.ok) { message = { text: ERRORS[r.error] || ERRORS.failed, error: true }; toEngine({ t: 'abort' }); return false; }
