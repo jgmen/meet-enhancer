@@ -5,9 +5,9 @@ const path = require('node:path');
 const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-core');
 
 const locales = [
-  { lang: 'en', options: 'More options', leave: 'Leave call', unavailable: 'Recording unavailable', replacement: 'Record with Meet Enhancer' },
-  { lang: 'pt-BR', options: 'Mais opções', leave: 'Sair da chamada', unavailable: 'Gravação indisponível', replacement: 'Gravar com o Meet Enhancer' },
-  { lang: 'ja', options: 'その他のオプション', leave: '通話から退出', unavailable: '録画できません', replacement: 'Record with Meet Enhancer' },
+  { lang: 'en', options: 'More options', leave: 'Leave call', unavailable: 'Recording unavailable', replacement: 'Record with Meet Enhancer', window: 'Record' },
+  { lang: 'pt-BR', options: 'Mais opções', leave: 'Sair da chamada', unavailable: 'Gravação indisponível', replacement: 'Gravar com o Meet Enhancer', window: 'Gravar' },
+  { lang: 'ja', options: 'その他のオプション', leave: '通話から退出', unavailable: '録画できません', replacement: 'Record with Meet Enhancer', window: 'Record' },
 ];
 
 (async () => {
@@ -90,7 +90,7 @@ const locales = [
         assert.equal(await own.evaluate((item) => document.activeElement === item), true);
         await page.keyboard.press('Enter');
       } else await own.click();
-      await page.locator('#meet-enhancer-recorder').getByRole('region', { name: 'Record', exact: true }).waitFor();
+      await page.locator('#meet-enhancer-recorder').getByRole('region', { name: locale.window, exact: true }).waitFor();
       assert.equal(await opener.getAttribute('aria-expanded'), 'false');
       await page.close();
     }

@@ -72,19 +72,18 @@ const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-co
     const pressesBeforeRecording = await page.evaluate(() => window.__presses.length);
     await record.click();
     await tools.waitFor({ state: 'hidden' });
-    const recorder = page.locator('#meet-enhancer-recorder').getByRole('region', { name: 'Record', exact: true });
+    const recorder = page.locator('#meet-enhancer-recorder').getByRole('region', { name: 'Gravar', exact: true });
     await recorder.waitFor();
     assert.equal(await page.evaluate(() => window.__presses.length), pressesBeforeRecording);
     await worker.evaluate(() => chrome.storage.local.set({ meetLightTheme: true }));
     await page.locator('html[data-meet-theme="light"]').waitFor();
-    const start = recorder.getByRole('button', { name: 'Start recording', exact: true });
+    const start = recorder.getByRole('button', { name: 'Iniciar gravação', exact: true });
     assert.deepEqual(await start.evaluate((button) => ({
       background: getComputedStyle(button).backgroundColor,
       label: getComputedStyle(button).color,
-      icon: getComputedStyle(button.querySelector('svg')).color,
-    })), { background: 'rgb(11, 87, 208)', label: 'rgb(255, 255, 255)', icon: 'rgb(255, 255, 255)' });
+    })), { background: 'rgb(11, 87, 208)', label: 'rgb(255, 255, 255)' });
     const title = recorder.getByRole('button', { name: 'Window options', exact: true });
-    assert.equal(await title.innerText(), 'Record');
+    assert.equal(await title.innerText(), 'Gravar');
     assert.equal(await title.locator('svg').count(), 0);
     await title.press('Enter');
     const layoutMenu = recorder.getByRole('menu', { name: 'Window options' });

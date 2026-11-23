@@ -134,10 +134,17 @@ async function main() {
   };
   const confirm = () => chat.getByRole('button', { name: 'Confirm edit' }).click();
   const select = async (canvas, n) => { await canvas.frame.locator('.lc-thumb').nth(n - 1).dispatchEvent('click'); };
-  const snap = (req = requests.at(-1)) => JSON.parse(req.input.find((m) => typeof m.content === 'string' && m.content.startsWith('Canvas snapshot (data):')).content.split(' (data): ')[1]);
+  // The page reaches the model only when it calls view_active_page; the reply to that call is the snapshot.
+  const look = () => call('view_active_page', {});
+  const snap = (req = requests.at(-1)) => {
+    const views = new Set(req.input.filter((m) => m.type === 'function_call' && m.name === 'view_active_page').map((m) => m.call_id));
+    return JSON.parse(req.input.findLast((m) => m.type === 'function_call_output' && views.has(m.call_id)).output);
+  };
+  // Before any look, the model only gets a one-line note about the active page.
+  const note = (req = requests.at(-1)) => req.input.find((m) => typeof m.content === 'string' && m.content.startsWith('Canvas note:')).content;
   const pictures = () => requests.at(-1).input.flatMap((i) => Array.isArray(i.content) ? i.content.filter((p) => p.type === 'input_image') : [])
   const visible = async (canvas, s) => canvas.get().waitForFunction((s) => document.querySelector('.ProseMirror')?.textContent.includes(s), s);
-  await submit('O que tem na página atual?', text(pageTwo));
+  await submit('O que tem na página atual?', look(), text(pageTwo));
   await done();
   assert.deepEqual([snap().page.number, snap().page.kind, snap().content], [2, 'text', pageTwo]);
   assert.ok(!JSON.stringify(requests.at(-1)).includes(hidden));
@@ -180,7 +187,8 @@ async function main() {
   await submit('Resuma em uma nova página', call('create_text_page', { text: 'Summary\nTen' }));
   assert.equal(await c.frame.locator('.lc-thumb').count(), 2);
   await confirm(); await done(); await visible(c, 'Ten'); await select(peerCanvas, 3); await visible(peerCanvas, 'Summary');
-  assert.equal(await peerCanvas.frame.locator('.ProseMirror p').count(), 2);
+  // Chat-style Markdown: a single newline is a line break inside the paragraph.
+  assert.match(await peerCanvas.frame.locator('.ProseMirror p').first().innerHTML(), /^Summary<br>Ten/);
   await add('Whiteboard');
   await c.frame.locator('.excalidraw').waitFor({ state: 'attached' });
   await submit('Adicione um título ao quadro', call('add_board_text', { target: 'active', text: 'Board exercise\n7 + 3' }));
@@ -189,7 +197,7 @@ async function main() {
   const sceneHas = (s) => window.__excalidrawAPI?.getSceneElements().some((e) => e.type === 'text' && e.text === s);
   await peerCanvas.get().waitForFunction(sceneHas, 'Board exercise\n7 + 3');
   await c.get().waitForFunction(sceneHas, 'Board exercise\n7 + 3');
-  await submit('Explique o exercício no quadro', text('Seven plus three equals ten.'));
+  await submit('Explique o exercício no quadro', look(), text('Seven plus three equals ten.'));
   await done();
   assert.equal(pictures().length, 1); assert.match(pictures()[0].image_url, /^data:image\/jpeg;base64,/);
   assert.equal(snap().page.kind, 'whiteboard'); assert.match(snap().content, /Board exercise/);
@@ -214,7 +222,7 @@ async function main() {
   await a.page.mouse.move(drawing.x + 220, drawing.y + 85, { steps: 8 });
   await a.page.mouse.up();
   await c.get().waitForFunction(() => window.__excalidrawAPI.getSceneElements().some((e) => e.type === 'freedraw'));
-  await submit('O que significa essa anotação à mão?', text('The annotation is a check mark.')); await done();
+  await submit('O que significa essa anotação à mão?', look(), text('The annotation is a check mark.')); await done();
   assert.match(snap().content, /freedraw/);
   assert.equal(pictures().length, 1);
   assert.equal(pictures()[0].detail, 'high');
@@ -229,7 +237,7 @@ async function main() {
     HTMLCanvasElement.prototype.toBlob = () => { throw new Error('Fixture export failure'); };
   });
   try {
-    await submit('Pode ver o traço?', text('I see the drawing in the visible area.')); await done();
+    await submit('Pode ver o traço?', look(), text('I see the drawing in the visible area.')); await done();
     assert.deepEqual(snap().limitations, ['The image shows the visible area of the board.']);
     assert.equal(pictures().length, 1);
     const darkPixels = await c.get().evaluate(async (url) => {
@@ -274,22 +282,22 @@ async function main() {
   // Insert a real image node using the existing editor's file picker.
   await c.frame.locator('input[type=file][accept^="image"]').setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(ext, 'assets/icon-16.png')) });
   await c.frame.locator('.ProseMirror img').waitFor({ state: 'attached' });
-  await submit('Descreva a página com imagem', text('Image pixels were not read.')); await done();
+  await submit('Descreva a página com imagem', look(), text('Image pixels were not read.')); await done();
   assert.equal(pictures().length, 1, JSON.stringify(snap()));
   assert.ok(!JSON.stringify(snap()).includes('data:image'));
   await c.frame.locator('.ProseMirror').fill('Q'.repeat(13000));
-  await submit('Resumo parcial', text('The page was truncated.')); await done();
+  await submit('Resumo parcial', look(), text('The page was truncated.')); await done();
   assert.equal(pictures().length, 0); assert.equal(snap().truncated, true); assert.equal(snap().content.length, 12000);
   await c.frame.locator('input[type=file][accept*="pdf"]').setInputFiles({ name: 'worksheet.pdf', mimeType: 'application/pdf', buffer: require('./pdf-fixture.cjs')(true) });
   await c.get().waitForFunction(() => document.querySelector('.lc-thumb[data-active=true] .lc-thumb__footer p')?.ariaLabel.includes('PDF'));
   await c.frame.getByRole('toolbar', { name: 'PDF tools' }).waitFor({ state: 'attached' });
-  await submit('O que contém este PDF?', text('FIRST_PDF_PAGE_SENTINEL')); await done();
+  await submit('O que contém este PDF?', look(), text('FIRST_PDF_PAGE_SENTINEL')); await done();
   assert.equal(snap().page.kind, 'pdf'); assert.equal(pictures().length, 1); assert.deepEqual(snap().limitations, []);
   assert.match(snap().content, /PDF page 1/); assert.ok(!JSON.stringify(requests.at(-1)).includes('QQQQ'));
   const firstImage = pictures()[0].image_url;
   await c.frame.getByRole('button', { name: 'Next page' }).dispatchEvent('click');
   await c.get().waitForFunction(() => document.querySelector('.lc-pdf-nav__input')?.value === '2');
-  await submit('E nesta página?', text('Second PDF page.')); await done();
+  await submit('E nesta página?', look(), text('Second PDF page.')); await done();
   assert.equal(snap().pdfPage, 2); assert.equal(pictures().length, 1);
   assert.notEqual(pictures()[0].image_url, firstImage);
   assert.ok(!JSON.stringify(requests.at(-1)).includes('FIRST_PDF_PAGE_SENTINEL'));
@@ -306,14 +314,12 @@ async function main() {
   const study = { title: studyTitle, placement: 'new_page', blocks: [exercise, flashcard] };
   const toolName = 'create_interactive_study_page';
   const chooseStudy = async () => {
-    replies.push(call(toolName, study));
-    await chat.getByRole('button', { name: 'Study material' }).click();
-    await chat.getByRole('menuitem', { name: 'Practice questions' }).click();
+    // Study material is asked for in the chat (the Study material button was removed).
+    await submit('Crie exercícios interativos de múltipla escolha sobre a página ativa em uma nova página.', call(toolName, study));
     const preview = await chat.locator('.as-review pre').textContent();
     for (const literal of [studyTitle, exercise.prompt, '2. 10', exercise.explanation, flashcard.prompt, flashcard.answer]) {
       assert.ok(preview.includes(literal));
     }
-    assert.match(requests.at(-1).input.at(-1).content, /interactive multiple-choice/);
     assert.equal(await c.frame.locator('.lc-thumb').count(), 5);
   };
   await chooseStudy();
@@ -347,7 +353,7 @@ async function main() {
   assert.equal(await peerStudy.locator('.lc-score--right').textContent(), '0');
   await localStudy.getByRole('button', { name: 'Review', exact: true }).click();
   await localStudy.getByRole('status').filter({ hasText: 'Not quite' }).waitFor();
-  await submit('Leia os flashcards e exercícios desta página.', text('There are two study blocks.')); await done();
+  await submit('Leia os flashcards e exercícios desta página.', look(), text('There are two study blocks.')); await done();
   assert.match(snap().content, /What is 7 \+ 3/);
   assert.ok(snap().content.includes(flashcard.answer));
   await localStudy.getByRole('button', { name: 'Close study mode' }).click();
@@ -407,7 +413,8 @@ async function main() {
   await oldDeck.getByRole('button', { name: 'Onde estamos?. Reveal the answer', exact: true }).waitFor();
   await oldDeck.getByRole('button', { name: 'Close study mode' }).click();
   await legacyOpen.waitFor();
-  await c.frame.locator('.ProseMirror .lc-study-source').filter({ hasText: '1. Frente: O que é o bojo?' }).waitFor({ state: 'attached' });
+  // Markdown keeps the numbered pairs as an ordered list.
+  await c.frame.locator('.ProseMirror ol.lc-study-source li').first().filter({ hasText: 'Frente: O que é o bojo?' }).waitFor({ state: 'attached' });
   console.log('PASS legacy Frente/Verso deck opens from its preview and preserves the original text');
 
   await add('Text page');
@@ -419,7 +426,7 @@ async function main() {
   };
   await submit('Crie exercícios de múltipla escolha sobre sleep vs slept em inglês.', call(toolName, grammar));
   await chat.getByRole('button', { name: 'Confirm edit' }).waitFor();
-  assert.equal(snap().content, '');
+  assert.match(note(), /is empty\.$/);
   await confirm(); await done();
   const grammarMode = c.frame.getByRole('region', { name: 'Study mode' });
   await grammarMode.getByRole('heading', { name: grammar.title }).waitFor();

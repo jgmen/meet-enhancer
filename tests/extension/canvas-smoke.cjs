@@ -60,7 +60,7 @@ const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-co
     const app = win.frameLocator('iframe');
     await app.getByRole('button', { name: 'Add page' }).click();
     await app.getByRole('menuitem').first().waitFor();
-    assert.deepEqual(await app.getByRole('menuitem').allInnerTexts(), ['Text page', 'Whiteboard']);
+    assert.deepEqual(await app.getByRole('menuitem').allInnerTexts(), ['Text page', 'Whiteboard', 'PDF']);
     await app.getByRole('menuitem', { name: 'Whiteboard' }).click();
     await app.locator('.excalidraw canvas.interactive').waitFor({ timeout: 15000 });
     // Tools are in the Canvas toolbar (Excalidraw's own toolbar is hidden since 0.27).

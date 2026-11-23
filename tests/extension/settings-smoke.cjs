@@ -35,6 +35,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await settings.goto(`chrome-extension://${id}/settings.html`);
     const status = settings.locator('#state-text');
     const setServer = (value) => sw.evaluate((v) => v == null ? chrome.storage.local.remove('meetRoomServer') : chrome.storage.local.set({ meetRoomServer: v }), value);
+    // The build comes with a server (room-config.js); an empty override turns sharing off.
+    await setServer('');
     await settings.getByText('Shared Canvas is off in this version.').waitFor();
     assert.equal(await settings.locator('#meeting').innerText(), 'Meeting pop-upse-tts');
     assert.equal(await settings.locator('#server, [for="server"]').count(), 0, 'no server field in the popup');
@@ -80,12 +82,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // Server down: the status turns into an error and the test explains it.
     process.kill(-dev.pid, 'SIGKILL');
     await settings.getByRole('button', { name: 'Test connection' }).click();
-    await settings.getByText('Chrome blocked the Meet tab from reaching this computer', { exact: false }).waitFor();
+    await settings.getByText('Can’t reach the local server. Check that “npm run dev” is running.').waitFor();
     results.push({ case: 'unreachable local server is explained' });
 
-    await setServer(null);
+    await setServer('');
     await settings.getByText('Shared Canvas is off in this version.').waitFor();
-    results.push({ case: 'without the override (empty build), sharing is off' });
+    results.push({ case: 'an empty server turns sharing off again' });
 
     fs.writeFileSync(path.resolve(__dirname, '../../artifacts/extension/settings-test-results.json'), JSON.stringify({ ok: true, results }, null, 2) + '\n');
     console.log(JSON.stringify({ ok: true, results }, null, 2));

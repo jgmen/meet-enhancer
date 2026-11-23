@@ -1,6 +1,7 @@
 // Two browser profiles with the real extension in the same (fixture) meeting, talking through a
 // local rooms Worker: auto-create, invite link, discovery, messages with ack/latency, isolation,
-// reload, dropped socket, server restart and an uninvited third profile.
+// reload, dropped socket, server restart and an uninvited third profile. Those run without the
+// group's access key (the fallback flow); a last profile with the build's key enters directly.
 //   REA_PLAYWRIGHT_MODULE=... node tests/extension/room-smoke.cjs
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -23,7 +24,8 @@ async function startServer() {
 }
 function stopServer() { try { process.kill(-dev.pid, 'SIGKILL'); } catch {} }
 
-async function browser(name) {
+// keyless: overrides the build's access key with '' so the profile uses the create / invite / ask flow.
+async function browser(name, { keyless = true } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), `meet-room-${name}-`));
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: process.env.CHROMIUM_EXECUTABLE || '/usr/bin/chromium', headless: false, viewport: { width: 1200, height: 800 },
@@ -34,7 +36,7 @@ async function browser(name) {
   context.setDefaultTimeout(10000);
   await context.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: fixture }));
   const sw = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-  await sw.evaluate((server) => chrome.storage.local.set({ meetRoomServer: server }), SERVER);
+  await sw.evaluate((data) => chrome.storage.local.set(data), { meetRoomServer: SERVER, ...(keyless ? { meetRoomKey: '' } : {}) });
   return { name, context, profile, extensionId: new URL(sw.url()).host };
 }
 
@@ -193,6 +195,18 @@ async function open(b, url) {
     await a.waitFor(`MeetRoom.current().connection.peers.has(${JSON.stringify(bSelf.participantId)})`);
     const rttRestart = await b.run(`return MeetRoom.current().connection.ping(${JSON.stringify(aSelf.participantId)});`);
     results.push({ case: 'server restart: backoff and reconnect, including a tab reloaded during the outage', reconnectedAfterMs: Date.now() - t0, statuses: [...new Set(statuses)], rttAfterMs: rttRestart });
+
+    // 9. The build's access key (server/.dev.vars ACCESS_KEYS here): straight in as an equal
+    // member of the existing room, no invite and no approval prompt.
+    const D = await browser('D', { keyless: false });
+    browsers.push(D);
+    const d = await open(D, `https://meet.google.com/${MEETING}`);
+    await d.waitFor('MeetRoom.current()?.state === "connected"');
+    const dSelf = await d.run('return MeetRoom.current().connection.self;');
+    assert.equal(dSelf.role, 'member');
+    await a.waitFor(`MeetRoom.current().connection.peers.has(${JSON.stringify(dSelf.participantId)})`);
+    assert.equal(await a.page.locator('#meet-enhancer-room-notices [data-request]').count(), 0, 'no approval prompt');
+    results.push({ case: 'access key enters the existing room directly as a member' });
 
     console.log(JSON.stringify({ ok: true, results }, null, 2));
     fs.writeFileSync(path.resolve(__dirname, '../../artifacts/extension/room-test-results.json'), JSON.stringify({ ok: true, chromium: browsers[0].context.browser()?.version() ?? null, results }, null, 2) + '\n');

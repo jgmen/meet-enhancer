@@ -81,7 +81,7 @@ async function main() {
       ` }));
     await page.goto('https://meet.google.com/abc-defg-hij');
     await page.getByRole('button', { name: 'Meeting tools' }).click();
-    await page.getByRole('button', { name: /Record \(Meet Enhancer\)/ }).click();
+    await page.getByRole('button', { name: /Record with Meet Enhancer/ }).click();
     const hostOption = page.getByRole('radio', { name: 'Host', exact: true });
     const streamsOption = page.getByRole('radio', { name: 'Separated streams (experimental)', exact: true });
     assert(await hostOption.isChecked());

@@ -94,21 +94,13 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
     browsers.push(A, B);
 
     const a = await join(A, `https://meet.google.com/${MEETING}`);
-    // B only opens the same meeting: it asks to join, and A allows it after comparing codes.
-    B.page = await B.context.newPage();
-    const joiningB = join(B, `https://meet.google.com/${MEETING}`);
-    const codeB = await B.page.locator('#meet-enhancer-room-notices [data-waiting] .code').textContent();
-    const request = a.page.locator('#meet-enhancer-room-notices [data-request]');
-    assert.equal(await request.locator('.code').textContent(), codeB, 'A sees the code shown to B');
-    await a.page.waitForTimeout(400); // entrance animation
-    await a.page.screenshot({ path: path.resolve(__dirname, '../../artifacts/extension/canvas-join-request-preview.png') });
-    await B.page.screenshot({ path: path.resolve(__dirname, '../../artifacts/extension/canvas-join-waiting-preview.png') });
-    const tAllow = Date.now();
-    await request.getByRole('button', { name: 'Allow' }).click();
-    const b = await joiningB;
-    await B.page.locator('#meet-enhancer-room-notices [data-notice]').waitFor();
-    await request.waitFor({ state: 'detached' });
-    results.push({ case: 'second participant asks to join from the meeting code; first allows after matching codes', code: codeB, canvasOpenAfterAllowMs: Date.now() - tAllow });
+    // Both enter with the build's access key (server/.dev.vars here), as in real use: no host and
+    // no approval. The ask-to-join flow without a key is covered by room-smoke.cjs.
+    const tJoin = Date.now();
+    const b = await join(B, `https://meet.google.com/${MEETING}`);
+    assert.deepEqual([await a.room('MeetRoom.current().connection.self.role'), await b.room('MeetRoom.current().connection.self.role')], ['member', 'member']);
+    assert.equal(await a.page.locator('#meet-enhancer-room-notices [data-request]').count(), 0, 'no approval prompt');
+    results.push({ case: 'second participant enters with the access key, no approval', canvasOpenAfterJoinMs: Date.now() - tJoin });
     assert.equal(await a.app.locator('.lc-thumb').count(), 1);
     assert.equal(await b.app.locator('.lc-thumb').count(), 1);
     results.push({ case: 'two empty canvases join without contributing two blank pages', pages: 1 });
@@ -168,12 +160,14 @@ const scene = () => (window.__excalidrawAPI?.getSceneElements() ?? []).map((e) =
     results.push({ case: 'Excalidraw drawings sync both ways', firstShapeVisibleAfterMs: drawMs });
 
     // Moving a shape updates it on the other side (same element, newer version).
-    const before = await b.frame().evaluate(() => window.__excalidrawAPI.getSceneElements().find((e) => e.type === 'rectangle').y);
+    const before = await b.frame().evaluate(() => window.__excalidrawAPI.getSceneElements().find((e) => e.type === 'rectangle').x);
     await a.app.getByRole('button', { name: 'Select (V)', exact: true }).click();
     const box = await a.app.locator('canvas.interactive').boundingBox();
-    await a.page.mouse.move(box.x + 61, box.y + 190); await a.page.mouse.down();
-    await a.page.mouse.move(box.x + 61, box.y + 330, { steps: 8 }); await a.page.mouse.up();
-    await b.until((x) => Math.abs(window.__excalidrawAPI.getSceneElements().find((e) => e.type === 'rectangle').y - x) > 50 || null, before, 'moved rectangle on B');
+    // Grab the top edge and move sideways, inside the board (the floating window's board is only
+    // ~250 px tall, and the selected shape's action bar covers its lower half).
+    await a.page.mouse.move(box.x + 90, box.y + 141); await a.page.mouse.down();
+    await a.page.mouse.move(box.x + 190, box.y + 141, { steps: 8 }); await a.page.mouse.up();
+    await b.until((x) => Math.abs(window.__excalidrawAPI.getSceneElements().find((e) => e.type === 'rectangle').x - x) > 50 || null, before, 'moved rectangle on B');
     await b.until(() => window.__excalidrawAPI.getSceneElements().length === 2, null, 'still two elements on B');
     results.push({ case: 'moving a shape updates the same element remotely' });
 
