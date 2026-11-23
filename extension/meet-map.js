@@ -253,11 +253,16 @@
   // Meet's live dark palette (Material 3 variables on its side-panel shell), for our windows to match.
   // Null outside a call or if Meet stops exposing them; callers keep their measured defaults then.
   const THEME_VARS = { surface: 'surface-container', raised: 'surface-container-high', onSurface: 'on-surface', muted: 'on-surface-variant', outline: 'outline-variant', accent: 'primary' };
+  const THEME_TOKENS = ['primary','on-primary','secondary-container','on-secondary-container','surface','surface-container','surface-container-high',
+    'on-surface','on-surface-variant','outline','outline-variant','error','on-error','error-container','on-error-container'];
   function theme() {
     const shell = document.querySelector(SHELLS.right) || document.querySelector(SHELLS.left);
     if (!shell) return null;
     const s = getComputedStyle(shell), out = {};
     for (const [key, name] of Object.entries(THEME_VARS)) { const v = s.getPropertyValue(`--gm3-sys-color-${name}`).trim(); if (!v) return null; out[key] = v; }
+    // The shell's own GM3 tokens, for windows outside it: Meet's <body> keeps the light ones in a call.
+    out.tokens = {};
+    for (const name of THEME_TOKENS) { const v = s.getPropertyValue(`--gm3-sys-color-${name}`).trim(); if (v) out.tokens[`--gm3-sys-color-${name}`] = v; }
     return out;
   }
   // Default width of Meet's side panels (chat, People, ...): Meet's :root --panel-width, 360 px when

@@ -160,7 +160,16 @@
         transition('open','user'); reconcile();
       },
       nativeOpened() { transition('minimized','meet-panel',false); schedule(); },
-      yieldDock() { host.dataset.sidebar = 'false'; panel.dataset.sidebar = 'false'; applyMode('floating'); },
+      // Leaving the drawer to another window: float beside it at the docked width (not the 340x500
+      // default, which cut tool contents), at most 640 px high; placeFloating clamps it to the room.
+      yieldDock() {
+        const x = parseFloat(panel.style.left), y = parseFloat(panel.style.top), w = parseFloat(panel.style.width), h = parseFloat(panel.style.height);
+        if ([x,y,w,h].every(Number.isFinite) && w >= 260) {
+          const left = dockSide === 'left';
+          preferred = { x: left ? x + w + 16 : x - w - 16, y, width: w, height: Math.min(h, 640) };
+        }
+        host.dataset.sidebar = 'false'; panel.dataset.sidebar = 'false'; applyMode('floating');
+      },
       yieldStage() { applyMode(previousMode === 'stage' ? 'floating' : previousMode); },
       destroy:() => destroy(),
     };
@@ -215,9 +224,12 @@
       const t = MeetMap.theme();
       if (!t) {
         for (const name of ['surface','surface-raised','on-surface','muted','outline','focus','accent']) panel.style.removeProperty(`--mw-${name}`);
+        for (const name of [...panel.style]) if (name.startsWith('--gm3-')) panel.style.removeProperty(name);
         return;
       }
-      const vars = { '--mw-surface':t.surface, '--mw-surface-raised':t.raised, '--mw-on-surface':t.onSurface, '--mw-muted':t.muted, '--mw-outline':t.outline, '--mw-focus':t.accent, '--mw-accent':t.accent };
+      // GM3 tokens too: the tool contents (Record, Transcribe) read them, and a floating window sits on
+      // Meet's <body>, whose tokens stay light in a dark call; docked it inherits the shell's.
+      const vars = { '--mw-surface':t.surface, '--mw-surface-raised':t.raised, '--mw-on-surface':t.onSurface, '--mw-muted':t.muted, '--mw-outline':t.outline, '--mw-focus':t.accent, '--mw-accent':t.accent, ...t.tokens };
       for (const [name, value] of Object.entries(vars)) if (panel.style.getPropertyValue(name) !== value) panel.style.setProperty(name, value);
     }
     globalThis.addEventListener('meet-theme-change', applyTheme);
