@@ -105,6 +105,35 @@ ROOMS_URL=https://meet-enhancer-rooms.<subdomínio>.workers.dev ROOMS_KEY=<chave
 
 Se o endereço mudar, troque `server` em [extension/room-config.js](../extension/room-config.js) (ou só no pacote, com `--server`) e recarregue a extensão em `chrome://extensions`. A migração `v1` cria a classe `Room` como Durable Object SQLite. Mudanças futuras de classe exigem uma nova migração. Logs: `npx wrangler tail`.
 
+### Atualização pendente: servidor do 0.34 → servidor com chave de acesso
+
+**Situação em 23/11/2026:** o Worker publicado é o do deploy de 09/11/2026 (versão `0641e30f-e0ed-41ea-a878-ab28b50d006c`), da época do pacote 0.34, que é o que está na Chrome Web Store. Ele **não tem** `POST /rooms/:code/enter` e **não tem** o segredo `ACCESS_KEYS` (`npx wrangler secret list` vem vazio). A única mudança de servidor desde então é a chave de acesso (commit `82a28bc`). O pacote 0.40.0 (`dist/meet-enhancer-0.40.0.zip`) já leva a chave e foi enviado para a loja.
+
+**Por que não há pressa:** as duas combinações funcionam.
+
+| Extensão | Servidor antigo (hoje) | Servidor novo |
+| --- | --- | --- |
+| 0.34 | funciona (fluxo com aprovação) | deve funcionar: o servidor novo mantém criar, pedir para entrar, convite e WebSocket. Ainda **não testado** |
+| 0.40 | funciona: `/enter` responde `404 not_found` e a extensão volta ao fluxo com aprovação | entra direto com a chave, sem aprovação |
+
+**Quando atualizar:** depois que a Chrome Web Store liberar o 0.40 e os usuários atualizarem. Para atualizar antes, teste primeiro o 0.34 contra o servidor novo localmente: carregue `dist/meet-enhancer-0.34.0/` descompactado, aponte para o servidor local (`meetRoomServer`, veja **Executar localmente**) e entre na mesma reunião com dois perfis.
+
+**Passos, nesta ordem:**
+
+1. Rode os testes locais (`npm test` aqui e `node tests/extension/room-smoke.cjs`). Os dois precisam passar.
+2. Publique o código: `cd server && npx wrangler deploy`. Sem o segredo, `/enter` responde `404 keys_disabled` e todas as versões continuam no fluxo com aprovação, então nada muda para quem está usando.
+3. Cadastre a chave: `npx wrangler secret put ACCESS_KEYS`, colando o valor de `key` do [room-config.js](../extension/room-config.js). Sem espaços nem quebra de linha. A partir daqui, o 0.40 entra direto. Quem já estava numa sala continua conectado; a extensão só usa a chave na próxima entrada.
+4. Confira:
+   - `curl https://meet-enhancer-rooms.joaogmendess19.workers.dev/health` responde `{"ok":true}`;
+   - `npx wrangler deployments list` mostra o deploy novo e `npx wrangler secret list` mostra `ACCESS_KEYS`;
+   - numa reunião de teste com o 0.40 em dois perfis, os dois entram sem aviso de aprovação (popup: **Test connection**). Acompanhe com `npx wrangler tail`.
+
+**Se der problema:**
+- Só a chave: `npx wrangler secret delete ACCESS_KEYS`. Todo mundo volta ao fluxo com aprovação.
+- O código: `npx wrangler rollback 0641e30f-e0ed-41ea-a878-ab28b50d006c` volta ao Worker de 09/11. Os dados das salas (Durable Objects) não são apagados. Salas vazias somem sozinhas em 30 min.
+
+Depois de atualizar, apague esta seção e registre a data do deploy.
+
 ## Testar com dois navegadores
 
 Use dois perfis do Chrome, ou Chrome e Chromium, porque cada perfil é uma instância com credencial própria.
