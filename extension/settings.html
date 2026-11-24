@@ -72,6 +72,16 @@
       <p id="captions-result" class="supporting" role="status"></p>
     </section>
 
+    <section class="settings-section" aria-labelledby="e2ee-title">
+      <h2 id="e2ee-title" class="settings-section__title">Encrypted audio (test)</h2>
+      <p class="section-description">Your microphone is encrypted on this computer before it is sent, so Google Meet only relays noise. Everyone in the call needs this switch on to hear each other; people without it hear noise. Test version: audio only. Each person has their own key pair; the audio keys are exchanged through the Meet Enhancer room, sealed so the server cannot read them. Also in Meet: Meeting tools → Encrypted audio.</p>
+      <label class="switch-row">
+        <span class="switch-row__text">Encrypt the call's audio<small>Turn it on before joining the call (or rejoin after turning it on). Turning it off works at once.</small></span>
+        <input id="e2ee" type="checkbox" role="switch" class="switch">
+      </label>
+      <p id="e2ee-result" class="supporting" role="status"></p>
+    </section>
+
     <form id="settings" class="settings-section" novalidate>
       <h2 class="settings-section__title">Settings</h2>
       <label class="switch-row">

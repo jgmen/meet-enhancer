@@ -238,6 +238,12 @@
         parts.push(el('p', { class: 'title' }, `Meet Enhancer · ${peers.length + 1}`));
         parts.push(person(c.self.participantId, nameOf(c.self.participantId), 'Shared Canvas', true));
         for (const p of peers) parts.push(person(p.participantId, nameOf(p.participantId), 'Shared Canvas', false));
+        // Everything shared through the room is end-to-end encrypted (meet-e2ee-keys.js); the code
+        // lets people check in the call that nobody swapped a key.
+        const keys = globalThis.MeetE2ee?.keys();
+        if (keys) parts.push(el('p', { class: 'muted', style: 'margin:6px 0 0' }, ...(!peers.length ? ['End-to-end encrypted']
+          : keys.code ? ['End-to-end encrypted · security code ', el('span', { class: 'code' }, keys.code)]
+          : ['End-to-end encrypted · exchanging keys…'])));
         const requests = [...(c.requests?.values() ?? [])];
         if (requests.length) {
           parts.push(el('p', { class: 'title', style: 'margin-top:8px' }, 'Asking to edit the Canvas'));
@@ -410,10 +416,11 @@
     chrome.storage.onChanged.addListener(onStorage);
     const offConnection = MeetRoom.onConnection(attach);
     const offState = MeetRoom.onState(schedule);
+    const offKeys = globalThis.MeetE2ee?.onKeys(schedule) ?? (() => {});
     attach(rooms?.room?.connection ?? null);
 
     function stop() {
-      offConnection(); offState(); offIdentity(); attach(null); observer.disconnect(); clearTimeout(frame); frame = -1;
+      offConnection(); offState(); offKeys(); offIdentity(); attach(null); observer.disconnect(); clearTimeout(frame); frame = -1;
       try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
       hosts.people.host.remove(); hosts.details.host.remove();
     }

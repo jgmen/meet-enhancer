@@ -10,7 +10,9 @@ import * as Y from 'yjs'
 import type { RoomChannel } from './room-channel'
 
 export const REMOTE_ORIGIN = 'room-remote'
-const CHUNK_CHARS = 48 * 1024        // under the room's 64 KiB frame limit, with envelope
+// Under the room's 64 KiB frame limit once sealed end to end (room-transport.js: base64 of the
+// ciphertext, about 4/3 of the message) and wrapped.
+const CHUNK_CHARS = 36 * 1024
 const SEND_PER_SECOND = 40           // under the room's 60 messages/s per connection
 const FLUSH_MS = 50
 const RESYNC_MS = 30000

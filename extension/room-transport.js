@@ -1,6 +1,12 @@
 /* Realtime transport: one WebSocket to a room on the rooms Worker, with heartbeat,
    reconnection with backoff, peer tracking and acknowledged messages.
-   Knows nothing about Meet, the DOM or chrome.* APIs. */
+   Knows nothing about Meet, the DOM or chrome.* APIs.
+
+   End-to-end encryption (setCrypto, from meet-e2ee-keys.js): every message is sealed before it
+   leaves and opened on arrival, so the room server only relays envelopes it cannot read. Messages
+   are sealed and opened in order (each sender's order on arrival). Once encryption is required
+   (requireEncryption), nothing is sent until it is set, and unsealed messages that arrive are
+   dropped, except those the crypto lets through in the clear (its own key exchange). */
 (() => {
   'use strict';
   const PROTOCOL = 'meet-enhancer.v1';
@@ -11,6 +17,7 @@
   // Close codes after which reconnecting cannot help.
   const FATAL = { 4401: 'unauthorized', 4001: 'replaced' };
 
+  let encryptionRequired = false;
   const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 
   class RoomConnection {
@@ -95,7 +102,7 @@
         case 'msg':
           // Confirm receipt before handing over, so slow listeners do not inflate latency.
           if (msg.ack && msg.from) this.raw({ type: 'ack', id: msg.id, to: msg.from });
-          this.emit('message', { id: msg.id, from: msg.from, data: msg.data, ts: msg.ts });
+          this.deliver(msg);
           break;
         case 'ack': {
           const p = this.pending.get(msg.id);
@@ -159,10 +166,50 @@
       this.ws.send(text);
     }
 
+    /** Encrypts every message from now on: { plain(data), seal(data, { to }), open(from, envelope) }. */
+    setCrypto(crypto) { this.crypto = crypto; }
+
+    // Sends a frame, sealing its data first when encryption is on. Not connected: throws at once,
+    // as raw() does; a failure after sealing (e.g. too large) arrives as an 'error' event.
+    post(frame) {
+      if (this.status !== 'open' || !this.ws) throw Object.assign(new Error('not_connected'), { code: 'not_connected' });
+      if (!this.crypto) {
+        if (encryptionRequired) throw Object.assign(new Error('not_encrypted'), { code: 'not_encrypted' });
+        this.raw(frame);
+        return Promise.resolve();
+      }
+      if (this.crypto.plain(frame.data)) { this.raw(frame); return Promise.resolve(); }
+      const crypto = this.crypto;
+      const sent = (this.outbox || Promise.resolve()).then(async () => {
+        const data = await crypto.seal(frame.data, { to: frame.to });
+        this.raw({ ...frame, data });
+      });
+      this.outbox = sent.catch(() => {});
+      sent.catch((error) => this.emit('error', { code: error.code || 'seal_failed', id: frame.id }));
+      return sent;
+    }
+
+    // Hands a received message over, opened first when encryption is on (in order per sender).
+    deliver(msg) {
+      const out = { id: msg.id, from: msg.from, data: msg.data, ts: msg.ts };
+      if (!this.crypto) { this.emit('message', out); return; }
+      if (this.crypto.plain(msg.data)) { this.emit('message', out); return; }
+      const crypto = this.crypto;
+      this.inbox ??= new Map();
+      const previous = this.inbox.get(msg.from) || Promise.resolve();
+      const next = previous.then(async () => {
+        let data;
+        try { data = await crypto.open(msg.from, msg.data); } catch { return; } // not ours to read: dropped
+        if (data !== undefined) this.emit('message', { ...out, data });
+      });
+      this.inbox.set(msg.from, next);
+      void next.then(() => { if (this.inbox.get(msg.from) === next) this.inbox.delete(msg.from); });
+    }
+
     /** Sends `data` (any JSON value) to every peer, or to one with `{ to }`. Returns the message id. */
     send(data, { to } = {}) {
       const id = randomId();
-      this.raw({ type: 'msg', id, data, ...(to ? { to } : {}) });
+      void this.post({ type: 'msg', id, data, ...(to ? { to } : {}) }).catch(() => {});
       return id;
     }
 
@@ -173,8 +220,9 @@
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => { this.pending.delete(id); reject(Object.assign(new Error('ack_timeout'), { code: 'ack_timeout' })); }, timeout);
         this.pending.set(id, { resolve, reject, timer, sentAt: performance.now() });
-        try { this.raw({ type: 'msg', id, data, to, ack: true }); }
-        catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
+        const fail = (error) => { clearTimeout(timer); this.pending.delete(id); reject(error); };
+        try { this.post({ type: 'msg', id, data, to, ack: true }).catch(fail); }
+        catch (error) { fail(error); }
       });
     }
 
@@ -236,5 +284,9 @@
     return connection;
   }
 
-  globalThis.MeetRoomTransport = { connect, PROTOCOL, MAX_FRAME_BYTES };
+  globalThis.MeetRoomTransport = {
+    connect, PROTOCOL, MAX_FRAME_BYTES,
+    /** From now on, connections send nothing until encryption is set on them (setCrypto). */
+    requireEncryption() { encryptionRequired = true; },
+  };
 })();

@@ -42,7 +42,8 @@ const KEEPALIVE_MS = 15000
 const STALE_MS = 45000
 const MAX_NAME = 40
 const MAX_WATCHERS = 30
-const MAX_FRAME = 56 * 1024 // the room carries frames up to 64 KiB, with envelope
+// The room carries frames up to 64 KiB, sealed end to end (about 4/3 of the message) and wrapped.
+const MAX_FRAME = 40 * 1024
 
 const uid = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2))
 const cleanName = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, MAX_NAME) : '')

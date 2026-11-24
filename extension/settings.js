@@ -247,6 +247,32 @@ void load().then(refresh).then(refreshCaptions);
   $('editor-share-panel').addEventListener('change', () => { void chrome.storage.local.set({ peShareControls: $('editor-share-panel').checked ? 'panel' : 'page' }); });
 })();
 
+// ---------- Encrypted audio, proof of concept (meet-e2ee.js, meet-e2ee-bridge.js) ----------
+// Saved at once: the Meet tab applies it right away (off) or when the call's connections are made (on).
+(async () => {
+  const { meetE2eeAudio = false } = await chrome.storage.local.get('meetE2eeAudio');
+  $('e2ee').checked = meetE2eeAudio === true;
+  $('e2ee').addEventListener('change', () => { void chrome.storage.local.set({ meetE2eeAudio: $('e2ee').checked }).then(refreshE2ee); });
+  async function refreshE2ee() {
+    const on = $('e2ee').checked;
+    const s = meetTab ? await ask({ type: 'MEET_E2EE_STATUS' }) : null;
+    const result = $('e2ee-result');
+    if (!s || s.unreachable) { result.textContent = meetTab ? 'Reload the Meet tab to use it.' : on ? 'Join a call in Meet to use it.' : ''; return; }
+    if (!s.hooked) { result.textContent = 'Reload the Meet tab to use it.'; return; }
+    const attached = s.senders + s.receivers > 0;
+    if (!on) { result.textContent = attached ? 'Off: this call’s audio goes as usual.' : ''; return; }
+    if (!attached) { result.textContent = 'Rejoin the call (or reload the Meet tab) to start encrypting.'; return; }
+    const c = s.counts;
+    if (!c) { result.textContent = 'Starting…'; return; }
+    const codec = s.codecs?.send || s.codecs?.recv;
+    const x = s.exchange;
+    result.textContent = `Encrypting.${x?.code ? ` Security code ${x.code} (keys with ${x.peers}).` : x && !x.connected ? ' Not connected to the room: keys cannot be exchanged.' : ''} Sent encrypted: ${c.encrypted} frames · Received and decrypted: ${c.decrypted} · Received not encrypted: ${c.plain} · Could not decrypt: ${c.failed}${codec ? ` · ${codec}` : ''}`;
+  }
+  setInterval(() => { void refreshE2ee(); }, 1500);
+  // meetTab is found by load(); give it a moment the first time.
+  setTimeout(() => { void refreshE2ee(); }, 300);
+})();
+
 // ---------- Page editor (page-editor/) for the active tab ----------
 (async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

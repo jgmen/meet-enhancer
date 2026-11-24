@@ -7,6 +7,8 @@
 //
 //   node tests/extension/meet-virtual-speaker.mjs [voice.ogg|.wav|.mp3] [name]   join and speak
 //   node tests/extension/meet-virtual-speaker.mjs --leave                         remove every virtual participant
+//   node tests/extension/meet-virtual-speaker.mjs --e2ee [voice] [name]           join with encrypted audio
+//     (extension/meet-e2ee.js with its switch on, same fixed key as the extension: proof of concept)
 //
 // Without a file it speaks Brazilian Portuguese: "Bolinho de Chuva" from the Spoken Portuguese
 // Wikipedia (Wikimedia Commons, CC BY-SA), downloaded once into tests/extension/.cache/.
@@ -45,8 +47,10 @@ if (process.argv[2] === '--leave') {
   process.exit(0);
 }
 
-let voiceFile = process.argv[2];
-const name = process.argv[3] || 'Professor Teste';
+const e2ee = process.argv.includes('--e2ee');
+const positional = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+let voiceFile = positional[0];
+const name = positional[1] || 'Professor Teste';
 if (!voiceFile) {
   voiceFile = path.join(CACHE, 'bolinho-de-chuva.ogg');
   if (!fs.existsSync(voiceFile)) {
@@ -120,6 +124,11 @@ const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: t
 await send('Page.enable', {}, sessionId);
 await send('Runtime.enable', {}, sessionId);
 await send('Page.addScriptToEvaluateOnNewDocument', { source: injected }, sessionId);
+if (e2ee) {
+  // Encrypted audio (proof of concept): the extension's page script with its switch on, before Meet loads.
+  const script = fs.readFileSync(new URL('../../extension/meet-e2ee.js', import.meta.url), 'utf8');
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('meetEnhancerE2eeAudio', 'on'); } catch {}\n${script}` }, sessionId);
+}
 await send('Browser.grantPermissions', { browserContextId, origin: 'https://meet.google.com', permissions: ['audioCapture', 'videoCapture'] });
 await send('Page.navigate', { url: meetingUrl }, sessionId);
 console.log('virtual participant page', targetId);
@@ -130,6 +139,8 @@ let state = '';
 for (let i = 0; i < 40 && state !== 'asked'; i++) {
   await sleep(1000);
   await evaluate(sessionId, clickText(/^(Allow microphone and camera|Use microphone and camera|Permitir microfone e câmera|Usar microfone e câmera)$/i)).catch(() => {});
+  // Newer lobby: "Continue as guest" first (its icon's ligature follows the text).
+  await evaluate(sessionId, clickText(/^(Continue as guest|Continuar como convidado)/i)).catch(() => {});
   const hasName = await evaluate(sessionId, `(() => { const i = document.querySelector('input[type="text"]'); if (!i) return null; if (!i.value) i.focus(); return i.value; })()`).catch(() => null);
   if (hasName === '') { await send('Input.insertText', { text: name }, sessionId); continue; }
   if (hasName && await evaluate(sessionId, clickText(/^(Ask to join|Pedir para participar|Join now|Participar agora)$/i)).catch(() => false)) state = 'asked';

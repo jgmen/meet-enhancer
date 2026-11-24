@@ -64,6 +64,9 @@
         "meet-tool-pages.js",
         "meet-transcript-ui.js",
         "meet-captions.js",
+        "meet-e2ee-keys.js",
+        "meet-e2ee-bridge.js",
+        "meet-e2ee-ui.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -73,6 +76,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "meet-e2ee.js",
         "meet-capture-hook.js",
         "meet-media-hook.js",
         "meet-audio-graph.js"

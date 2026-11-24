@@ -13,7 +13,7 @@
   'use strict';
   const PE = globalThis.PageEditor;
   if (PE.collab) return;
-  const MAX_FRAME = 48 * 1024;
+  const MAX_FRAME = 40 * 1024; // sealed end to end in the room (about 4/3), under its 64 KiB
   const COLORS = ['#1a73e8', '#e8710a', '#188038', '#d93025', '#a142f4', '#007b83', '#c26401', '#e52592'];
   const colorFor = (id) => { let n = 0; for (const c of String(id)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return COLORS[n % COLORS.length]; };
 
