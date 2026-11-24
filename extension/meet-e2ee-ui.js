@@ -260,7 +260,6 @@
       const inCall = !!MeetMap.leave?.();
       MeetMode.trackCall(inCall);
       const mode = await MeetMode.get();
-      preferFull = await MeetMode.preference() === 'full';
       if (stopped) return;
       const keys = MeetE2ee.keys();
       const full = mode === 'full';
@@ -328,9 +327,9 @@
         : tr('Encryption turned off by another participant', 'Criptografia desativada por outro participante'), { tone: 'warning' });
     }
     const sync = MeetCallMode.start({ onChange: () => { void refresh(); }, onTurnedOff: warnTurnedOff });
-    let preferFull = false; // the saved preference: agree to the offer without asking
+    // Full starts by itself when the first participant has Meet Enhancer too.
     const fullOffer = MeetFullOffer.start({ notify, setMode: (mode) => sync.set(mode), peers: () => sync.peers(), fresh: () => sync.fresh(),
-      autoAgree: () => preferFull, onDecline: () => sync.decide() });
+      autoAgree: () => true, onDecline: () => sync.decide() });
     const offMode = MeetMode.follow((mode) => {
       fullOffer.update(mode);
       void refresh();

@@ -3,14 +3,13 @@
 // Your Meet tab runs the extension. A virtual guest (meet-virtual-speaker.mjs --e2ee) joins too,
 // and this script plays the guest's extension: it enters the meeting's room with the extension's
 // own code (room-transport.js, meet-e2ee-keys.js, meet-call-mode.js) and switches the guest page's
-// encryption with the guest's mode. Checks: the offer to turn Full on shows up as the two meet and
-// both agreeing turns it on, a change on either side reaches the other, turning off
+// encryption with the guest's mode. Checks: the call starts without encryption and turns Full by
+// itself as the two meet, a change on either side reaches the other, turning off
 // and on again never gets stuck, both sides toggling fast still end on the same mode, a frame
 // encrypted by someone still in Full is decrypted by a tab already back in Automatic, and someone
 // in the call without Meet Enhancer turns Full off for everyone with the warning chip.
 //
 //   node tests/extension/e2ee-mode-live.mjs [https://meet.google.com/xxx-xxxx-xxx]
-//   HOST_PREF=full node tests/extension/e2ee-mode-live.mjs     (your saved mode Full: agrees by itself)
 //
 // Needs: Chromium with --remote-debugging-port=9222, the unpacked extension loaded, a Meet tab open.
 // Exit 0 = all passed, 1 = a check failed, 2 = environment missing.
@@ -86,11 +85,9 @@ for (const t of await targets()) {
   if (await evaluate(s, 'chrome.runtime.getManifest().name').catch(() => '') === 'Meet Enhancer') { worker = s; break; }
 }
 if (!worker) { console.error('Meet Enhancer is not loaded in this Chromium.'); process.exit(2); }
-// Your saved mode: Automatic (the default) or, with HOST_PREF=full, Full. Either way the call
-// starts without encryption. The mode before the test comes back at the end.
+// Your start mode: Automatic (the call starts unencrypted). The mode before the test comes back at the end.
 const modeBefore = await evaluate(worker, `chrome.storage.local.get('meetMode').then((r) => r.meetMode || 'auto')`).catch(() => 'auto');
-const HOST_PREF = process.env.HOST_PREF === 'full' ? 'full' : 'auto';
-await evaluate(worker, `chrome.storage.local.set({ meetMode: '${HOST_PREF}', meetE2eeAudio: ${HOST_PREF === 'full'}, meetE2eeVideo: ${HOST_PREF === 'full'}, meetE2eeChat: ${HOST_PREF === 'full'} }).then(() => setTimeout(() => chrome.runtime.reload(), 100)), 1`).catch(() => {});
+await evaluate(worker, `chrome.storage.local.set({ meetMode: 'auto', meetE2eeAudio: false, meetE2eeVideo: false, meetE2eeChat: false }).then(() => setTimeout(() => chrome.runtime.reload(), 100)), 1`).catch(() => {});
 await sleep(5000);
 
 // ---- Your tab: to the meeting, in the call ----
@@ -128,32 +125,29 @@ let guestLog = '';
 guestRun.stdout.on('data', (d) => { guestLog += d; });
 guestRun.stderr.on('data', (d) => { guestLog += d; });
 const guestDone = new Promise((r) => guestRun.on('exit', r));
-// Admitted only when the guest itself is in the call and its audio goes out (its name in your tab
-// can be the waiting list). Meet may flag it as a bot: "Admit" is then under the row's "More actions".
-let guest = null, sending = false;
-const gev = (expr) => evaluate(guest, expr);
-const sent = () => gev('window.__meetEnhancerE2ee?.status().counts?.sent ?? 0').catch(() => 0);
-for (let end = Date.now() + 180000; Date.now() < end && !sending;) {
-  if (!guest) {
-    const t = (await targets()).find((x) => x.type === 'page' && x.url.startsWith(MEETING) && x.targetId !== meet.targetId);
-    if (t) guest = await attach(t.targetId);
-  }
-  if (guest && await gev(`!!${LEAVE} && !/Please wait|Aguarde|Asking to join|Pedindo para participar/.test(document.body.innerText)`).catch(() => false)) {
-    await gev('window.__virtualSpeaker?.resume(); 1').catch(() => {});
-    const before = await sent();
-    await sleep(1500);
-    sending = await sent() > before;
-    continue;
-  }
-  await clickAt(page, `[...document.querySelectorAll('[role="menuitem"]')].find((e) => /Permitir entrada|Admitir|^.?Admit/.test(e.textContent))`)
-    || await clickAt(page, `document.querySelector('button[aria-label="Admitir ${GUEST}"],button[aria-label="Admit ${GUEST}"],button[aria-label="Permitir ${GUEST}"]')`)
-    || await clickAt(page, `(() => { let r = document.querySelector('button[aria-label="Negar ${GUEST}"],button[aria-label="Deny ${GUEST}"]'); for (let i = 0; i < 4 && r; i++) r = r.parentElement; return r?.querySelector('button[aria-label="Mais ações"],button[aria-label="More actions"]'); })()`)
-    || await clickAt(page, `[...document.querySelectorAll('button, [role="button"]')].find((b) => /aguardando|waiting/i.test(b.textContent) && !document.querySelector('button[aria-label="Negar ${GUEST}"],button[aria-label="Deny ${GUEST}"]'))`);
-  await sleep(1500);
+// E2EE_TRACE=1: a timeline of your tab's people count and mode while the guest joins.
+const traceStart = Date.now();
+const trace = (what) => { if (process.env.E2EE_TRACE) console.log(`  [${((Date.now() - traceStart) / 1000).toFixed(1)} s] ${what}`); };
+if (process.env.E2EE_TRACE) {
+  let last = '';
+  setInterval(async () => {
+    const now = await evx('(async () => `people ${MeetMap.callPeopleCount()} · mode ${await MeetMode.get()} · room peers ${MeetRoom.current()?.connection?.peers.size}`)()').catch(() => null);
+    if (now && now !== last) { last = now; trace(`your tab: ${now}`); }
+  }, 300).unref();
 }
-await Promise.race([guestDone, sleep(5000)]);
-if (!sending) { console.error(`The guest did not get into the call (or sends no audio).\n${guestLog}`); await spawnSync('--leave'); process.exit(2); }
-await gev('window.__virtualSpeaker?.restart(); 1');
+// The guest's page first: its "extension" (below) connects to the room before it is let in, as
+// the real one does on "Ready to join?", and announces itself the moment it is in the call.
+let guest = null;
+const gev = (expr) => evaluate(guest, expr);
+for (let end = Date.now() + 90000; Date.now() < end && !guest;) {
+  const t = (await targets()).find((x) => x.type === 'page' && x.url.startsWith(MEETING) && x.targetId !== meet.targetId);
+  if (t) {
+    const session = await attach(t.targetId);
+    if (await evaluate(session, '!!window.__meetEnhancerE2ee').catch(() => false)) guest = session;
+  }
+  if (!guest) await sleep(500);
+}
+if (!guest) { console.error(`The guest page did not open.\n${guestLog}`); process.exit(2); }
 
 // ---- The guest's key exchange: this script in the meeting's room, with the extension's own code ----
 for (const file of ['room-transport.js', 'meet-e2ee-keys.js']) new Function(fs.readFileSync(path.join(HERE, '../../extension', file), 'utf8'))();
@@ -169,6 +163,7 @@ const guestKeys = MeetE2eeKeys.start({
   meeting: () => code,
   post: ({ raw, ...m }) => { void gev(`window.__testE2eeKey(${JSON.stringify(m)}, ${JSON.stringify(raw ? b64(raw) : '')})`).catch(() => {}); },
 });
+for (const type of ['status', 'disconnected', 'error', 'closed']) room.on(type, (d) => trace(`guest room ${type} ${JSON.stringify(d)}`));
 room.setCrypto(guestKeys.crypto);
 guestKeys.attach(room);
 let hostKeys = null;
@@ -185,7 +180,15 @@ const followers = new Set();
 const setGuestMedia = (on) => gev(`window.__meetEnhancerE2ee.setActive(${on}); window.__meetEnhancerE2ee.setVideoActive(${on}); 1`).catch(() => {});
 await setGuestMedia(false);
 globalThis.MeetRoom = { current: () => ({ connection: room, meeting: code }), meetingFromUrl: () => code, onConnection: () => () => {} };
-globalThis.MeetMap = { callPeopleCount: () => 2, leave: () => true };
+// In the call as soon as the guest's page shows the call (checked as often as the extension does).
+let guestInCall = false, metAt = 0;
+const guestWatch = setInterval(async () => {
+  const now = await gev(`!!${LEAVE} && !/Please wait|Aguarde|Asking to join|Pedindo para participar/.test(document.body.innerText)`).catch(() => guestInCall);
+  if (now && !guestInCall) { if (!metAt) metAt = Date.now(); trace('guest page in the call'); }
+  if (!now && guestInCall) trace('guest page NOT in the call');
+  guestInCall = now;
+}, 200);
+globalThis.MeetMap = { callPeopleCount: () => 2, leave: () => guestInCall };
 globalThis.MeetMode = {
   follow(fn) { followers.add(fn); queueMicrotask(() => fn(guestMode)); return () => followers.delete(fn); },
   async setForCall(mode) {
@@ -204,12 +207,34 @@ new Function(fs.readFileSync(path.join(HERE, '../../extension/meet-full-offer.js
 let guestAsked = null;
 const guestOffer = MeetFullOffer.start({
   notify(text, action) { if (action?.label) { guestAsked = text; setTimeout(() => action.run(), 300); } return () => {}; },
-  setMode: (mode) => guestSync.set(mode), peers: () => guestSync.peers(), fresh: () => guestSync.fresh(),
+  setMode: (mode) => guestSync.set(mode), peers: () => guestSync.peers(), fresh: () => guestSync.fresh(), autoAgree: () => true,
 });
 followers.add((mode) => guestOffer.update(mode));
 const guestTick = setInterval(() => { guestOffer.update(guestMode); }, 500);
-const metAt = Date.now();
 guestSync.tick();
+
+
+// Admitted only when the guest itself is in the call and its audio goes out (its name in your tab
+// can be the waiting list). Meet may flag it as a bot: "Admit" is then under the row's "More actions".
+let sending = false;
+const sent = () => gev('window.__meetEnhancerE2ee?.status().counts?.sent ?? 0').catch(() => 0);
+for (let end = Date.now() + 180000; Date.now() < end && !sending;) {
+  if (guest && await gev(`!!${LEAVE} && !/Please wait|Aguarde|Asking to join|Pedindo para participar/.test(document.body.innerText)`).catch(() => false)) {
+    await gev('window.__virtualSpeaker?.resume(); 1').catch(() => {});
+    const before = await sent();
+    await sleep(1500);
+    sending = await sent() > before;
+    continue;
+  }
+  await clickAt(page, `[...document.querySelectorAll('[role="menuitem"]')].find((e) => /Permitir entrada|Admitir|^.?Admit/.test(e.textContent))`)
+    || await clickAt(page, `document.querySelector('button[aria-label="Admitir ${GUEST}"],button[aria-label="Admit ${GUEST}"],button[aria-label="Permitir ${GUEST}"]')`)
+    || await clickAt(page, `(() => { let r = document.querySelector('button[aria-label="Negar ${GUEST}"],button[aria-label="Deny ${GUEST}"]'); for (let i = 0; i < 4 && r; i++) r = r.parentElement; return r?.querySelector('button[aria-label="Mais ações"],button[aria-label="More actions"]'); })()`)
+    || await clickAt(page, `[...document.querySelectorAll('button, [role="button"]')].find((b) => /aguardando|waiting/i.test(b.textContent) && !document.querySelector('button[aria-label="Negar ${GUEST}"],button[aria-label="Deny ${GUEST}"]'))`);
+  await sleep(1500);
+}
+await Promise.race([guestDone, sleep(5000)]);
+if (!sending) { console.error(`The guest did not get into the call (or sends no audio).\n${guestLog}`); await spawnSync('--leave'); process.exit(2); }
+await gev('window.__virtualSpeaker?.restart(); 1');
 
 // ---- Your tab ----
 const hostMode = () => evx('MeetMode.get()').catch(() => null);
@@ -238,29 +263,19 @@ async function until(test, seconds) {
 }
 const both = async () => `your tab ${await hostMode()}, guest ${guestMode}`;
 
-ok(`both start in Automatic (your saved mode: ${HOST_PREF})`, await until(async () => await hostMode() === 'auto' && guestMode === 'auto', 3), await both());
 const startMedia = await ev('window.__meetEnhancerE2ee.status()').catch(() => null);
-ok('the call starts without encryption', startMedia?.active === false && startMedia.video?.active === false, JSON.stringify({ audio: startMedia?.active, video: startMedia?.video?.active, receivedClear: startMedia?.counts?.plain }));
+const startInfo = JSON.stringify({ audio: startMedia?.active, video: startMedia?.video?.active });
+ok('both start in Automatic', await until(async () => await hostMode() === 'auto' && guestMode === 'auto', 3), await both());
+ok('the call starts without encryption', startMedia?.active === false && startMedia.video?.active === false, startInfo);
 
 // The offer, as the two meet.
 const OFFER_TEXT = /Ativar criptografia de ponta a ponta no áudio|Turn on end-to-end encryption for audio/;
 const AGREE = /^(Aceitar|Agree)$/;
-if (HOST_PREF === 'auto') {
-  const offered = await until(async () => await evx(`!!${PANEL_BUTTON(AGREE)}`).catch(() => false), 30);
-  const offeredAfter = ((Date.now() - metAt) / 1000).toFixed(1);
-  const offerText = await evx(`(() => { const b = ${PANEL_BUTTON(AGREE)}; let n = b; for (let i = 0; i < 4 && n && !${OFFER_TEXT}.test(n.textContent); i++) n = n.parentNode; return n?.textContent || ''; })()`).catch(() => '');
-  ok('the offer to turn Full on shows up as the two meet (no 30 s wait)', offered && Number(offeredAfter) < 12 && OFFER_TEXT.test(offerText), `after ${offeredAfter} s: ${offerText.slice(0, 120)}`);
-  if (process.env.E2EE_SHOTS) fs.writeFileSync(path.join(process.env.E2EE_SHOTS, 'offer.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, page)).data, 'base64'));
-  await until(() => !!guestAsked, 5);
-  // The notice ignores synthetic clicks (Meet's page can't agree for you): a real mouse click.
-  const agreed = await clickAt(page, PANEL_BUTTON(AGREE));
-  ok('both agree: the call goes Full on both sides', agreed && !!guestAsked && await until(async () => await hostMode() === 'full' && guestMode === 'full', 20), `${agreed ? '' : '(Agree not clicked) '}guest asked: ${!!guestAsked}; ${await both()}`);
-} else {
-  const full = await until(async () => await hostMode() === 'full' && guestMode === 'full', 30);
-  ok('your saved mode is Full: when the guest agrees, the call goes Full without asking you', !!full && !!guestAsked, `after ${((Date.now() - metAt) / 1000).toFixed(1)} s; guest asked: ${!!guestAsked}; ${await both()}`);
-  const asked = await evx(`!!${PANEL_BUTTON(AGREE)}`).catch(() => null);
-  ok('…and your tab never showed the question', asked === false, `Agree visible: ${asked}`);
-}
+const autoFull = await until(async () => await hostMode() === 'full' && guestMode === 'full', 30);
+ok('the first participant has Meet Enhancer: the call goes Full by itself', !!autoFull, `after ${((Date.now() - metAt) / 1000).toFixed(1)} s; ${await both()}`);
+const asked = await evx(`!!${PANEL_BUTTON(AGREE)}`).catch(() => null);
+ok('…without asking anyone', asked === false && !guestAsked, `your tab asked: ${asked}; guest asked: ${!!guestAsked}`);
+if (process.env.E2EE_SHOTS) fs.writeFileSync(path.join(process.env.E2EE_SHOTS, 'auto-full.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, page)).data, 'base64'));
 guestSync.set('auto');
 await until(async () => await hostMode() === 'auto' && guestMode === 'auto', 6);
 await sleep(4000);
@@ -328,7 +343,7 @@ ok('the Encryption panel explains why Full is off', /não tem o Meet Enhancer|ha
 const enableShown = await evx(`!!${PANEL_BUTTON(ENABLE)}`).catch(() => null);
 ok('the Encryption panel hides “Enable” while that person is in the call', enableShown === false, `enable visible: ${enableShown}`);
 
-await evx(`chrome.storage.local.set({ meetMode: ${JSON.stringify(modeBefore)}, meetE2eeAudio: ${modeBefore === 'full'}, meetE2eeVideo: ${modeBefore === 'full'}, meetE2eeChat: ${modeBefore === 'full'} })`).catch(() => {});
+await evx(`chrome.storage.local.set({ meetMode: ${JSON.stringify(modeBefore === 'off' ? 'off' : 'auto')}, meetE2eeAudio: false, meetE2eeVideo: false, meetE2eeChat: false })`).catch(() => {});
 await spawnSync('--leave');
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed}/${results.length} passed`);

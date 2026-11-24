@@ -5,8 +5,8 @@
    everyone; a tab adopts any state newer than its own and says so, and answers an older one with
    its own, so every tab ends on the same state whatever order the messages take and whoever
    joins, leaves or reloads. Newer: the higher version; for the same version Automatic, as it
-   never cuts anyone off; then the participant id. Version 0 is a call no one has decided yet:
-   it starts without encryption (meet-mode.js), and the offer (meet-full-offer.js) is made then.
+   never cuts anyone off; then the participant id. Version 0 is a call no one has decided yet: it
+   starts unencrypted (meet-mode.js), and the offer (meet-full-offer.js) is made then.
 
    Only tabs in the call send their state, so the peers heard from are the people in the call
    with Meet Enhancer (the room also has tabs still on "Ready to join?" or left behind). A tab

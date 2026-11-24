@@ -17,7 +17,7 @@
   <main>
     <section class="settings-section" aria-labelledby="mode-title">
       <h2 id="mode-title" class="settings-section__title">In meetings</h2>
-      <p class="section-description">Choose the default for new meetings. You can turn off Meet Enhancer for one meeting before joining.</p>
+      <p class="section-description">Choose how new meetings start. You can turn off Meet Enhancer for one meeting before joining.</p>
       <div class="choices" role="radiogroup" aria-labelledby="mode-title">
         <label class="choice-row">
           <input type="radio" name="mode" value="off" class="radio">
@@ -25,11 +25,7 @@
         </label>
         <label class="choice-row">
           <input type="radio" name="mode" value="auto" class="radio" checked>
-          <span class="switch-row__text">Automatic<small>Use Meet Enhancer tools. Calls start without encryption; when you meet someone with Meet Enhancer, you’re both asked whether to encrypt the audio, video and chat.</small></span>
-        </label>
-        <label class="choice-row">
-          <input type="radio" name="mode" value="full" class="radio">
-          <span class="switch-row__text">Full<small>Calls start without encryption too, so no one hears it glitch. When you meet someone with Meet Enhancer, end-to-end encryption of the audio, video and chat turns on without asking you (the other person is asked if they use Automatic). It turns off for everyone when someone without Meet Enhancer joins.</small></span>
+          <span class="switch-row__text">Automatic<small>Every feature. Meetings start without encryption, so people without Meet Enhancer hear and see you normally. When the first person you meet has Meet Enhancer too, end-to-end encryption of the audio, video and chat turns on by itself, and it turns off for everyone when someone without Meet Enhancer joins.</small></span>
         </label>
       </div>
       <p id="e2ee-result" class="supporting" role="status"></p>

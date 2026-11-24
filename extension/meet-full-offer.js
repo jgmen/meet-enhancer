@@ -1,12 +1,14 @@
-/* A two-person Full mode offer, made as the call begins: once both people are in the call with
-   Meet Enhancer (each heard from the other through the call's shared mode, meet-call-mode.js) and
-   their keys are exchanged, after OFFER_AFTER_MS for the call to settle. Only while no one has
-   chosen a mode for this call yet (fresh): after a choice, a "no", or Full turned off, it isn't
-   offered again (onDecline marks the call decided). With the Full preference (autoAgree) this side
-   agrees without asking. Mode changes and votes travel through the encrypted room. */
+/* Full mode as a two-person call begins: once both people are in the call with Meet Enhancer
+   (each heard from the other through the call's shared mode, meet-call-mode.js) and their keys
+   are exchanged, after OFFER_AFTER_MS for the call to settle, both sides agree and switch at the
+   same moment. Meet Enhancer agrees by itself (autoAgree, what the panel uses: a call whose first
+   participant has Meet Enhancer most likely has it all round); without autoAgree, as with an
+   older build on the other side, the person is asked. Only while no one has chosen a mode for
+   this call yet (fresh): after a choice, a "no", or Full turned off, it isn't offered again
+   (onDecline marks the call decided). Mode changes and votes travel through the encrypted room. */
 (() => {
   'use strict';
-  const OFFER_AFTER_MS = 2000;
+  const OFFER_AFTER_MS = 1000;
   const NEGOTIATION_TIMEOUT_MS = 12000;
   const START_LEAD_MS = 2000;
 
@@ -64,13 +66,13 @@
       send(trial, 'prepare');
     }
 
-    function agree(trial) {
+    function agree(trial, quiet = false) {
       if (!isCurrent(trial) || trial.phase !== 'offered') return;
       trial.mine = true;
       send(trial, 'accept');
       prepare(trial);
       if (!trial.theirs) {
-        trial.dismiss = notify(tr('Waiting for the other person to agree.', 'Aguardando a outra pessoa aceitar.'));
+        if (!quiet) trial.dismiss = notify(tr('Waiting for the other person to agree.', 'Aguardando a outra pessoa aceitar.'));
         trial.timer = setTimeout(() => decline(trial), NEGOTIATION_TIMEOUT_MS + 15000);
       }
     }
@@ -78,12 +80,12 @@
     function offer(trial) {
       if (!isCurrent(trial)) return;
       trial.phase = 'offered';
-      if (autoAgree()) { agree(trial); return; }
+      if (autoAgree()) { agree(trial, true); return; }
       trial.dismiss = notify(tr(
-        'Turn on end-to-end encryption for audio, video and chat? Full mode starts when both people agree.',
-        'Ativar criptografia de ponta a ponta no áudio, vídeo e chat? O modo Completo começa quando os dois aceitarem.'), {
+        'Turn on end-to-end encryption for audio, video and chat? It starts when both people agree.',
+        'Ativar criptografia de ponta a ponta no áudio, vídeo e chat? Ela começa quando os dois aceitarem.'), {
         label: tr('Agree', 'Aceitar'),
-        dismiss: tr('Stay in Automatic', 'Continuar no Automático'),
+        dismiss: tr('Continue without it', 'Continuar sem criptografia'),
         onDismiss: () => decline(trial),
         run: () => agree(trial),
       });

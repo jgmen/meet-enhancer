@@ -1,23 +1,23 @@
-/* The settings popup saves the default mode. The prejoin checkbox and the Encryption window
-   change only the current meeting in this tab.
+/* Two different things live here:
 
+   The start mode, saved by the settings popup (preference()): how a meeting starts.
    - off:  nothing of the extension runs in the meeting (content.js starts nothing): plain Meet.
-   - auto (default): the tools (Canvas, assistant, PDFs, transcription...), and when the call
-     meets someone with the extension, an offer to encrypt it (meet-full-offer.js).
-   - full: the same, but that offer is agreed to without asking.
+   - auto (default): every feature, the call starting without encryption, so someone without the
+     extension never hears it glitch. When the first participant met has the extension too, the
+     call encrypts itself (meet-full-offer.js). (Older builds saved 'full' or 'strict': now auto.)
 
-   Every call starts without encryption whatever the preference, so someone without the
-   extension never hears or sees it glitch while it turns off: get() and follow() give the
-   call's mode (auto until the call decides), preference() the saved choice. In a call, Automatic
-   and Full are one state shared by everyone with the extension (meet-call-mode.js): a change by
-   one reaches all, and Full turns off for everyone when someone without the extension joins.
-   A reload keeps the call's mode (sessionStorage).
+   The call's encryption state (get(), follow(), setForCall()): 'off' (start mode off), 'auto'
+   (not encrypted) or 'full' (audio, video and chat encrypted). It starts unencrypted and then is
+   one state shared by everyone in the call with the extension (meet-call-mode.js): a
+   change by one reaches all, and encryption turns off for everyone when someone without the
+   extension joins. A reload keeps it (sessionStorage). The prejoin
+   checkbox and the Encryption window change only the current meeting in this tab.
 
    The saved encryption switches follow the default mode for compatibility with older builds.
    During the call, audio, video and chat follow the effective mode of this tab.
 
    Meet sets the call's connection up on the "Ready to join?" screen already, as the page loads
-   (measured), and encryption can only be fitted to it then. So in auto and full the page is
+   (measured), and encryption can only be fitted to it then. So in auto the page is
    "armed" from the start (localStorage meetEnhancerE2eeArmed, read by meet-e2ee.js as the page
    loads): frames pass through untouched until the call turns encryption on, which then works at
    once. Off leaves Meet untouched. A choice on that screen that crosses this line
@@ -28,7 +28,8 @@
 (() => {
   'use strict';
   const STORE = 'meetMode';
-  const MODES = ['off', 'auto', 'full'];
+  const MODES = ['off', 'auto'];            // start modes
+  const STATES = ['off', 'auto', 'full'];   // the call's encryption state
   const DEFAULT = 'auto';
   const ARMED = 'meetEnhancerE2eeArmed';
   const SWITCHES = ['meetE2eeAudio', 'meetE2eeVideo', 'meetE2eeChat'];
@@ -37,18 +38,18 @@
   const PT = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
   const tr = (en, pt) => (PT ? pt : en);
   const valid = (mode) => (MODES.includes(mode) ? mode : DEFAULT);
-  const switches = (mode) => Object.fromEntries(SWITCHES.map((name) => [name, mode === 'full']));
+  const switches = () => Object.fromEntries(SWITCHES.map((name) => [name, false]));
   let callMode, joined = false, leaving = false, trackedCall = location.pathname;
   function readCallMode() {
     try {
       const stored = JSON.parse(sessionStorage.getItem(CALL_MODE));
-      return stored?.path === location.pathname && MODES.includes(stored.mode) ? stored : null;
+      return stored?.path === location.pathname && STATES.includes(stored.mode) ? stored : null;
     } catch { return null; }
   }
   callMode = readCallMode();
   if (!callMode) rememberCall(null);
-  // The call's mode: what this call settled on, else the preference with encryption not yet on.
-  const effective = (mode) => callMode?.path === location.pathname ? callMode.mode : mode === 'full' ? 'auto' : mode;
+  // The call's state: what this call settled on, else the start mode (off, or auto: unencrypted).
+  const effective = (mode) => callMode?.path === location.pathname ? callMode.mode : mode;
 
   function rememberCall(mode) {
     callMode = mode ? { path: location.pathname, mode } : null;
@@ -61,7 +62,7 @@
   async function get() { return effective(savedMode ?? await ready); }
   async function preference() { return savedMode ?? await ready; }
   async function setForCall(mode) {
-    mode = valid(mode);
+    if (!STATES.includes(mode)) return;
     const current = await get();
     if (current === mode) return;
     rememberCall(mode);
@@ -90,7 +91,7 @@
     reloading = true;
     location.reload();
   }
-  // Armed unless Off; never encrypting from the start (older builds set the media flags for Full).
+  // Armed unless Off; never encrypting as the page loads (older builds set the media flags).
   function saveMediaDefaults(mode) {
     try {
       if (mode === 'off') localStorage.removeItem(ARMED); else localStorage.setItem(ARMED, 'on');

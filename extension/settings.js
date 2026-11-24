@@ -247,28 +247,27 @@ void load().then(refresh).then(refreshCaptions);
   $('editor-share-panel').addEventListener('change', () => { void chrome.storage.local.set({ peShareControls: $('editor-share-panel').checked ? 'panel' : 'page' }); });
 })();
 
-// ---------- Mode in meetings (meet-mode.js): off, auto (default) or full ----------
+// ---------- How meetings start (meet-mode.js): off or auto (default) ----------
 // The saved encryption switches follow the default for compatibility with older builds.
 (async () => {
-  const MODES = ['off', 'auto', 'full'];
+  const MODES = ['off', 'auto'];
   const radios = [...document.querySelectorAll('input[name="mode"]')];
-  const current = async () => { const { meetMode } = await chrome.storage.local.get('meetMode'); return MODES.includes(meetMode) ? meetMode : 'auto'; };
+  // Anything else ('full', 'strict' from older builds) is Automatic now.
+  const valid = (mode) => (MODES.includes(mode) ? mode : 'auto');
+  const current = async () => { const { meetMode } = await chrome.storage.local.get('meetMode'); return valid(meetMode); };
   const show = (mode) => { for (const r of radios) r.checked = r.value === mode; };
   show(await current());
   for (const r of radios) r.addEventListener('change', () => {
     if (!r.checked) return;
-    const full = r.value === 'full';
-    void chrome.storage.local.set({ meetMode: r.value, meetE2eeAudio: full, meetE2eeVideo: full, meetE2eeChat: full }).then(refreshE2ee);
+    void chrome.storage.local.set({ meetMode: r.value, meetE2eeAudio: false, meetE2eeVideo: false, meetE2eeChat: false }).then(refreshE2ee);
   });
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && 'meetMode' in changes) { show(changes.meetMode.newValue); void refreshE2ee(); } });
+  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && 'meetMode' in changes) { show(valid(changes.meetMode.newValue)); void refreshE2ee(); } });
   async function refreshE2ee() {
-    const preference = await current();
     const result = $('e2ee-result');
     const s = meetTab ? await ask({ type: 'MEET_E2EE_STATUS' }) : null;
-    if ((s?.mode ?? preference) !== 'full') { result.textContent = ''; return; }
-    const prefix = preference === 'auto' ? 'Full mode is on for this meeting. ' : '';
-    const showStatus = (text) => { result.textContent = prefix + text; };
-    if (!s || s.unreachable) { showStatus(meetTab ? 'Reload the Meet tab to start encryption.' : 'Full: encryption turns on when you meet someone with Meet Enhancer.'); return; }
+    // s.mode: the meeting's encryption state ('full' when encrypted), not the start mode.
+    if (!s || s.unreachable || s.mode !== 'full') { result.textContent = ''; return; }
+    const showStatus = (text) => { result.textContent = text; };
     if (!s.hooked) { showStatus('Reload the Meet tab to start encryption.'); return; }
     if (s.blocked || s.video?.blocked) { showStatus('Outgoing media blocked. Reload and rejoin to start encryption.'); return; }
     if (!s.active || !s.video?.active) { showStatus('Starting encryption…'); return; }
