@@ -8,7 +8,8 @@
    2026-11-24).
 
    Reading, always: every token that shows up in the page (the chat, Meet's new-message pop-up) is
-   opened and shown as "🔒 <text>" in place. People without the extension, or whose key never
+   opened and shown as the plain text in place, with a small lock in the bottom right corner of its
+   bubble (CSS on the bubble: nothing is added inside Meet's markup). People without the extension, or whose key never
    reached this participant, see the token. A token whose key arrives later opens then.
 
      const chat = MeetChatE2ee.start();
@@ -23,6 +24,16 @@
   // A token, with whatever label the sender's language put before it.
   const TOKEN = /(?:🔒[^\n🔒]{0,80}?)?mex1:([A-Za-z0-9_-]{40,})/g;
   const MARK = 'mex1:';
+  const SEALED = 'data-mex-sealed';
+  // Material Symbols "lock", as a CSS mask so it takes the text's color.
+  const LOCK_SVG = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'><path d='M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80Z'/></svg>";
+  const LOCK_CSS = `[${SEALED}] { position: relative; }
+    [${SEALED}]::after {
+      content: ''; position: absolute; right: 8px; bottom: 5px; width: 10px; height: 10px;
+      background: currentColor; opacity: .5; pointer-events: none;
+      -webkit-mask: url("data:image/svg+xml,${encodeURIComponent(LOCK_SVG)}") center / contain no-repeat;
+      mask: url("data:image/svg+xml,${encodeURIComponent(LOCK_SVG)}") center / contain no-repeat;
+    }`;
 
   function start() {
     let on = false, busy = false, passing = false;
@@ -111,6 +122,15 @@
       opened.set(token, text);
       return text;
     }
+    // The message's bubble: the nearest box with a background and rounded corners (Meet's own), else the text's element.
+    function bubbleOf(node) {
+      let e = node.parentElement;
+      for (let i = 0; i < 6 && e && e !== document.body; i++, e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.borderTopLeftRadius !== '0px' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') return e;
+      }
+      return node.parentElement;
+    }
     async function replaceIn(node) {
       const value = node.nodeType === Node.TEXT_NODE ? node.data : null;
       if (!value || !value.includes(MARK)) return;
@@ -118,8 +138,10 @@
       const texts = await Promise.all(tokens.map(open));
       if (node.data !== value) return; // Meet changed it meanwhile; the observer comes back
       let i = 0;
-      const next = value.replace(TOKEN, (whole) => { const text = texts[i++]; return text === null ? whole : `🔒 ${text}`; });
-      if (next !== value) node.data = next;
+      const next = value.replace(TOKEN, (whole) => { const text = texts[i++]; return text === null ? whole : text; });
+      if (next === value) return;
+      node.data = next;
+      bubbleOf(node)?.setAttribute(SEALED, '');
     }
     function scan(root) {
       if (!root) return;
@@ -136,9 +158,12 @@
       const tokens = [...value.matchAll(TOKEN)].map((m) => m[1]);
       const texts = await Promise.all(tokens.map(open));
       let i = 0;
-      const next = value.replace(TOKEN, (whole) => { const text = texts[i++]; return text === null ? whole : `🔒 ${text}`; });
+      const next = value.replace(TOKEN, (whole) => { const text = texts[i++]; return text === null ? whole : tr(`Encrypted: ${text}`, `Criptografada: ${text}`); });
       if (next !== value && e.getAttribute('aria-label') === value) e.setAttribute('aria-label', next);
     }
+    const style = document.createElement('style');
+    style.textContent = LOCK_CSS;
+    (document.head || document.documentElement).append(style);
     const observer = new MutationObserver((records) => {
       for (const r of records) {
         if (r.type === 'characterData') scan(r.target);
@@ -157,7 +182,7 @@
       onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       status: () => ({ on, opened: opened.size, unreadable: unreadable.size }),
       stop() {
-        observer.disconnect(); offKeys();
+        observer.disconnect(); offKeys(); style.remove();
         removeEventListener('keydown', onKeyDown, true);
         removeEventListener('click', onClick, true);
         try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
