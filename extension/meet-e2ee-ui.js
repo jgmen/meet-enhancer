@@ -1,13 +1,12 @@
-/* Proof of concept (branch e2ee-audio-poc): "Encryption" window, one of Meet's Meeting tools.
-   Two switches: the call's audio and Meet's chat messages (meet-chat-e2ee.js). Listed next to
-   Record and Transcribe. Turns the call's audio encryption on and off (the same
-   switch as the settings popup, MeetE2ee in meet-e2ee-bridge.js) and says what it is doing:
-   - on before joining: the call's audio is encrypted from the start;
-   - on during a call that started without it: the call has to be joined again (reload), because
-     Chrome only encrypts connections set up with it (meet-e2ee.js);
-   - someone in the call without it: you hear them, they hear noise from you;
-   - the keys: exchanged over the meeting's room (meet-e2ee-keys.js), with a security code people
-     compare in the call to know nobody swapped a key.
+/* Proof of concept (branch e2ee-audio-poc): "Encryption" window, one of Meet's Meeting tools
+   (next to Record and Transcribe). Shows the meeting's mode (meet-mode.js: Off, Automatic, Full,
+   the same selector as on Meet's "Ready to join?" screen) and, in Full, what is encrypted:
+   - the call's audio and camera are armed when the call's connections are made: chosen during a
+     call, they need the call joined again (Reload and rejoin); a presentation started afterwards
+     and the chat are encrypted at once;
+   - someone in the call without Meet Enhancer: said plainly (here and in a notice), with the
+     choice to switch to Automatic; the protection is never lowered on its own;
+   - the security code of the key exchange (meet-e2ee-keys.js), to compare in the call.
    Isolated in Shadow DOM and built without HTML parsing (Meet enforces Trusted Types). */
 (() => {
   'use strict';
@@ -103,133 +102,126 @@
     return { kind: 'ready', title: tr('On', 'Ligada'), sub: tr('The call’s audio is encrypted as soon as you join.', 'O áudio será criptografado assim que você entrar na chamada.'), short: tr('On', 'Ligada') };
   }
 
-  function start({ ui, recorder, chat }) {
+  // People in the call without Meet Enhancer: Meet's participant count against the room's people,
+  // with names when Meet shows them (its tiles) and the room does not have them.
+  function withoutExtension() {
+    const total = MeetMap.peopleCount?.();
+    const connection = MeetRoom.current()?.connection;
+    if (!total || !MeetMap.leave?.()) return { count: 0, names: [] };
+    const withIt = (connection?.status === 'open' ? connection.peers.size : 0) + 1;
+    const known = new Set(Object.values(globalThis.MeetIdentity?.current?.names?.() || {}));
+    const self = globalThis.MeetIdentity?.current?.selfName?.();
+    const shown = [...new Set([...document.querySelectorAll('[data-participant-id]')].map((t) => (t.innerText || '').split('\n')[0].trim()).filter(Boolean))];
+    const names = shown.filter((n) => !known.has(n) && n !== self && !/\((You|Você)\)$/.test(n));
+    return { count: Math.max(0, total - withIt), names: names.slice(0, Math.max(0, total - withIt)) };
+  }
+
+  function start({ ui, recorder, chat, notify = () => {} }) {
     const host = el('div', { style: 'display:block;height:100%' });
     const shadow = host.attachShadow({ mode: 'open' });
 
-    const toggle = el('input', { type: 'checkbox', role: 'switch', onchange: () => { void MeetE2ee.set(toggle.checked).then(refresh); } });
-    const stateIcon = el('span', { style: 'display:contents' });
-    const stateTitle = el('p', { class: 'title' });
-    const stateSub = el('span', { class: 'sub' });
-    const state = el('div', { class: 'row state' }, stateIcon, el('div', { class: 'grow' }, stateTitle, stateSub));
+    const modeSelector = MeetMode.selector({ heading: false });
+    const autoNote = el('p', { class: 'counts' }, tr(
+      'The call’s audio, video and chat go through Meet as usual. The Canvas and the other Meet Enhancer tools are still encrypted between people who have it.',
+      'O áudio, o vídeo e o chat da chamada passam pelo Meet normalmente. O Canvas e as outras ferramentas do Meet Enhancer continuam criptografados entre quem tem a extensão.'));
+    const missingText = el('span', {});
+    const missing = el('div', { class: 'alert', role: 'alert', hidden: true }, icon(PATHS.warning), missingText);
+    const row = () => {
+      const iconSlot = el('span', { style: 'display:contents' }), title = el('p', { class: 'title' }), sub = el('span', { class: 'sub' });
+      return { iconSlot, title, sub, node: el('div', { class: 'row state' }, iconSlot, el('div', { class: 'grow' }, title, sub)) };
+    };
+    const audioRow = row(), videoRow = row(), chatRow = row();
     const counts = el('p', { class: 'counts', hidden: true });
     const codeValue = el('strong', {});
-    const codeLabel = el('span', { class: 'sub' });
-    const code = el('div', { class: 'code', hidden: true }, el('span', { class: 'sub' }, tr('Security code', 'Código de segurança')), codeValue, codeLabel);
+    const code = el('div', { class: 'code', hidden: true }, el('span', { class: 'sub' }, tr('Security code', 'Código de segurança')), codeValue,
+      el('span', { class: 'sub' }, tr('Check in the call that everyone sees this same number.', 'Confira na chamada se todos veem este mesmo número.')));
     const rejoin = el('button', { type: 'button', hidden: true, onclick: () => location.reload() }, icon(PATHS.refresh), tr('Reload and rejoin', 'Recarregar e entrar de novo'));
     const alertText = el('span', {});
     const alert = el('div', { class: 'alert', role: 'status', hidden: true }, icon(PATHS.warning), alertText);
-    const videoToggle = el('input', { type: 'checkbox', role: 'switch', onchange: () => { void MeetE2ee.setVideo(videoToggle.checked).then(refresh); } });
-    const videoTitle = el('p', { class: 'title' });
-    const videoSub = el('span', { class: 'sub' });
-    const videoIcon = el('span', { style: 'display:contents' });
-    const videoStateRow = el('div', { class: 'row state' }, videoIcon, el('div', { class: 'grow' }, videoTitle, videoSub));
-    const videoCounts = el('p', { class: 'counts', hidden: true });
-    const videoRejoin = el('button', { type: 'button', hidden: true, onclick: () => location.reload() }, icon(PATHS.refresh), tr('Reload and rejoin', 'Recarregar e entrar de novo'));
-    const chatToggle = el('input', { type: 'checkbox', role: 'switch', onchange: () => { void chat.set(chatToggle.checked).then(refresh); } });
-    const chatState = el('p', { class: 'counts' });
+    const fullCard = el('section', { class: 'card', hidden: true }, missing, audioRow.node, videoRow.node, chatRow.node, counts, alert, rejoin);
 
     shadow.append(el('style', {}, CSS), el('div', { class: 'root' },
-      el('p', { class: 'intro' }, tr('Encrypted on this computer before it is sent: people with Meet Enhancer understand each other; Google Meet only relays what it cannot read. The Canvas and the other Meet Enhancer tools are always encrypted.',
-        'Criptografado neste computador antes de ser enviado: quem tem o Meet Enhancer se entende normalmente; o Google Meet só repassa o que não consegue ler. O Canvas e as outras ferramentas do Meet Enhancer são sempre criptografados.')),
-      el('section', { class: 'card' },
-        el('label', { class: 'option' },
-          el('span', { class: 'grow' }, el('span', { class: 'title' }, tr('Encrypt the call’s audio', 'Criptografar o áudio da chamada')),
-            el('span', { class: 'sub' }, tr('Best turned on before joining. Everyone in the call needs it on.', 'Melhor ligar antes de entrar. Todos na chamada precisam ligar.'))),
-          el('span', { class: 'switch' }, toggle, el('span', { class: 'knob' }, icon(PATHS.check)))),
-        state, code, counts, alert, rejoin),
-      el('section', { class: 'card' },
-        el('label', { class: 'option' },
-          el('span', { class: 'grow' }, el('span', { class: 'title' }, tr('Encrypt video (camera and screen share)', 'Criptografar o vídeo (câmera e apresentação)')),
-            el('span', { class: 'sub' }, tr('Best turned on before joining; a presentation started after it is on is encrypted too. People without it see a frozen or broken picture.', 'Melhor ligar antes de entrar; uma apresentação iniciada depois de ligar já sai criptografada. Quem não ligar vê a imagem travada ou quebrada.'))),
-          el('span', { class: 'switch' }, videoToggle, el('span', { class: 'knob' }, icon(PATHS.check)))),
-        videoStateRow, videoCounts, videoRejoin),
-      el('section', { class: 'card' },
-        el('label', { class: 'option' },
-          el('span', { class: 'grow' }, el('span', { class: 'title' }, tr('Encrypt chat messages', 'Criptografar as mensagens do chat')),
-            el('span', { class: 'sub' }, tr('What you send in Meet’s chat. People without Meet Enhancer see a code instead.', 'O que você envia no chat do Meet. Quem não tem o Meet Enhancer vê um código no lugar.'))),
-          el('span', { class: 'switch' }, chatToggle, el('span', { class: 'knob' }, icon(PATHS.check)))),
-        chatState),
+      el('p', { class: 'intro' }, tr('How Meet Enhancer works in this meeting. Your choice is kept for the next ones.', 'Como o Meet Enhancer funciona nesta reunião. A escolha fica salva para as próximas.')),
+      el('section', { class: 'card' }, modeSelector, autoNote, code),
+      fullCard,
       el('div', { class: 'note' }, icon(PATHS.info), el('span', {}, tr(
-        'Test version (video stays as usual). Each person has their own key pair; the keys are exchanged through the Meet Enhancer room, sealed so the server cannot read them. With the audio encrypted, Google Meet’s captions, recording and notes do not work; Meet Enhancer’s transcription does.',
-        'Versão de teste (o vídeo continua normal). Cada pessoa tem o próprio par de chaves; as chaves são trocadas pela sala do Meet Enhancer, lacradas para que o servidor não consiga ler. Com o áudio criptografado, as legendas, a gravação e as anotações do Google Meet não funcionam; a transcrição do Meet Enhancer funciona.')))));
+        'Each person has their own key pair; the keys are exchanged through the Meet Enhancer room, sealed so the server cannot read them. In Full, Google Meet’s captions, recording and notes do not work; Meet Enhancer’s transcription does.',
+        'Cada pessoa tem o próprio par de chaves; as chaves são trocadas pela sala do Meet Enhancer, lacradas para que o servidor não consiga ler. No modo Completo, as legendas, a gravação e as anotações do Google Meet não funcionam; a transcrição do Meet Enhancer funciona.')))));
 
     // One of Meeting tools: back arrow to the tools list and close, like Meet's Timer.
     const win = ui.create({ id: 'meet-enhancer-e2ee', label: tr('Encryption', 'Criptografia'), title: tr('Encryption', 'Criptografia'), content: host, mode: 'docked', launcher: false, toolbar: false, iconPath: LOCK,
       backLabel: tr('Back', 'Voltar'), onBack: () => { if (win.getMode() !== 'docked') win.minimize(); MeetMap.toolsButton()?.click(); } });
     win.body.style.padding = '0';
-    const entry = recorder.addTool({ iconPath: LOCK, glyph: 'lock', title: tr('Encryption', 'Criptografia'), subtitle: tr('Off', 'Desligada'), window: win });
+    const entry = recorder.addTool({ iconPath: LOCK, glyph: 'lock', title: tr('Encryption', 'Criptografia'), subtitle: '', window: win });
 
-    let last = null; // previous counters: who joined without encryption shows as new plain frames
-    let lastKind = '';
+    const show = (r, kind, title, sub) => {
+      r.iconSlot.replaceChildren(icon(kind === 'on' || kind === 'ready' ? LOCK : PATHS.lockOpen));
+      r.node.className = `row state ${kind === 'on' ? 'on' : kind === 'rejoin' || kind === 'reload' ? 'pending' : ''}`;
+      r.title.textContent = title;
+      r.sub.textContent = sub;
+    };
+    let last = null; // previous counters: frames in the clear or without a key since the last look
+    let lastMissing = 0;
     async function refresh() {
-      const [on, s] = await Promise.all([MeetE2ee.get(), MeetE2ee.status()]);
+      const [mode, s] = await Promise.all([MeetMode.get(), MeetE2ee.status()]);
       const keys = MeetE2ee.keys();
-      const view = describe(on, s, !!MeetMap.leave?.());
-      toggle.checked = on;
-      if (view.kind !== lastKind) {
-        lastKind = view.kind;
-        stateIcon.replaceChildren(icon(view.kind === 'on' || view.kind === 'ready' ? LOCK : PATHS.lockOpen));
-        state.className = `row state ${view.kind === 'on' ? 'on' : view.kind === 'rejoin' || view.kind === 'reload' ? 'pending' : ''}`;
-      }
-      stateTitle.textContent = view.title;
-      stateSub.textContent = view.sub;
-      // Video: the same states as the audio.
-      const videoSwitch = await MeetE2ee.getVideo();
+      const full = mode === 'full', inCall = !!MeetMap.leave?.();
+      autoNote.hidden = full;
+      fullCard.hidden = !full;
+      code.hidden = !keys.code;
+      if (keys.code) codeValue.textContent = keys.code;
+
+      // Audio and video: armed when the call's connections were made (or rejoin).
+      const view = describe(full, s, inCall);
+      show(audioRow, view.kind, tr('Audio', 'Áudio') + ' · ' + view.title, view.sub);
       const v = s?.video;
-      const vview = !s?.hooked ? { kind: 'reload', title: view.title, sub: view.sub }
-        : !videoSwitch ? { kind: 'off', title: tr('Off', 'Desligada'), sub: tr('Camera and screen share go through Meet as usual.', 'Câmera e apresentação passam pelo Meet normalmente.') }
-        : v && v.senders + v.receivers > 0 ? { kind: 'on', title: tr('Encrypting the video', 'Criptografando o vídeo'), sub: tr('Sent as VP9: Google’s servers relay only what they cannot see.', 'Vai em VP9: os servidores do Google só repassam o que não conseguem ver.') }
-        : MeetMap.leave?.() ? { kind: 'rejoin', title: tr('Rejoin the call to encrypt the camera', 'Entre de novo na chamada para criptografar a câmera'), sub: tr('A presentation you start from now on is already encrypted.', 'Uma apresentação que você iniciar agora já sai criptografada.') }
-        : { kind: 'ready', title: tr('On', 'Ligada'), sub: tr('Encrypted as soon as you join.', 'Criptografado assim que você entrar.') };
-      videoToggle.checked = videoSwitch;
-      videoIcon.replaceChildren(icon(vview.kind === 'on' || vview.kind === 'ready' ? LOCK : PATHS.lockOpen));
-      videoStateRow.className = `row state ${vview.kind === 'on' ? 'on' : vview.kind === 'rejoin' || vview.kind === 'reload' ? 'pending' : ''}`;
-      videoTitle.textContent = vview.title;
-      videoSub.textContent = vview.sub;
-      videoRejoin.hidden = vview.kind !== 'rejoin';
-      const vc = v?.counts;
-      videoCounts.hidden = vview.kind !== 'on' || !vc;
-      if (!videoCounts.hidden) videoCounts.textContent = tr(`Frames sent encrypted: ${number(vc.encrypted)} · Received and decrypted: ${number(vc.decrypted)}`, `Quadros enviados criptografados: ${number(vc.encrypted)} · Recebidos e decifrados: ${number(vc.decrypted)}`);
+      const vkind = !s?.hooked ? 'reload' : !full ? 'off' : v && v.senders + v.receivers > 0 ? 'on' : inCall ? 'rejoin' : 'ready';
+      show(videoRow, vkind, tr('Video', 'Vídeo') + ' · ' + ({ on: tr('Encrypting', 'Criptografando'), rejoin: tr('Rejoin to encrypt the camera', 'Entre de novo para criptografar a câmera'), ready: tr('On', 'Ligado'), reload: view.title, off: tr('Off', 'Desligado') })[vkind],
+        vkind === 'on' ? tr('Camera and screen share, sent as VP9.', 'Câmera e apresentação, enviadas em VP9.') : vkind === 'rejoin' ? tr('A presentation started now is encrypted already.', 'Uma apresentação iniciada agora já sai criptografada.') : '');
       const cs = chat.status();
-      chatToggle.checked = cs.on;
-      chatState.textContent = !cs.on ? tr('Off: chat messages go as usual. Encrypted messages from others are still read.', 'Desligada: as mensagens vão normalmente. Mensagens criptografadas dos outros continuam sendo lidas.')
-        : tr(`On · messages read here: ${number(cs.opened)}${cs.unreadable ? ` · waiting for a key: ${number(cs.unreadable)}` : ''}`, `Ligada · mensagens lidas aqui: ${number(cs.opened)}${cs.unreadable ? ` · esperando a chave: ${number(cs.unreadable)}` : ''}`);
-      const onNames = [on && tr('audio', 'áudio'), videoSwitch && tr('video', 'vídeo'), cs.on && 'chat'].filter(Boolean);
-      entry.setSubtitle(onNames.length ? `${tr('On', 'Ligada')}: ${onNames.join(', ')}${view.kind === 'rejoin' || vview.kind === 'rejoin' ? ` · ${tr('rejoin to apply', 'entre de novo')}` : ''}` : tr('Off', 'Desligada'));
-      rejoin.hidden = !(view.kind === 'rejoin' || view.kind === 'reload');
+      show(chatRow, cs.on ? 'on' : 'off', tr('Chat', 'Chat') + ' · ' + (cs.on ? tr('Encrypting', 'Criptografando') : tr('Off', 'Desligado')),
+        cs.on ? tr(`Messages read here: ${number(cs.opened)}${cs.unreadable ? ` · waiting for a key: ${number(cs.unreadable)}` : ''}`, `Mensagens lidas aqui: ${number(cs.opened)}${cs.unreadable ? ` · esperando a chave: ${number(cs.unreadable)}` : ''}`) : '');
+      const needsRejoin = full && (view.kind === 'rejoin' || vkind === 'rejoin');
+      rejoin.hidden = !(needsRejoin || view.kind === 'reload');
       rejoin.lastChild.textContent = view.kind === 'reload' ? tr('Reload', 'Recarregar') : tr('Reload and rejoin', 'Recarregar e entrar de novo');
+      entry.setSubtitle(`${MeetMode.label(mode)}${full ? ` · ${needsRejoin ? tr('rejoin to encrypt', 'entre de novo para criptografar') : view.kind === 'on' ? tr('encrypting', 'criptografando') : tr('encrypted on joining', 'criptografa ao entrar')}` : ''}`);
+
+      // Full, with someone who does not have Meet Enhancer: said plainly, nothing lowered.
+      const out = full && inCall ? withoutExtension() : { count: 0, names: [] };
+      missing.hidden = !out.count;
+      if (out.count) {
+        const who = out.names.length ? out.names.join(', ') : tr(`${out.count} ${out.count === 1 ? 'person' : 'people'}`, `${out.count} ${out.count === 1 ? 'pessoa' : 'pessoas'}`);
+        missingText.textContent = tr(
+          `${who} ${out.count === 1 ? 'does' : 'do'} not have Meet Enhancer: in Full, they hear noise, see your picture broken and read codes in the chat. To include them, choose Automatic.`,
+          `${who} ${out.count === 1 ? 'não tem' : 'não têm'} o Meet Enhancer: no modo Completo, ${out.count === 1 ? 'essa pessoa ouve' : 'essas pessoas ouvem'} ruído, ${out.count === 1 ? 'vê' : 'veem'} sua imagem quebrada e ${out.count === 1 ? 'lê' : 'leem'} códigos no chat. Para incluir, escolha Automático.`);
+        if (out.count > lastMissing) notify(missingText.textContent, { label: tr('Switch to Automatic', 'Mudar para Automático'), dismiss: tr('Keep Full', 'Manter Completo'), run: () => { void MeetMode.set('auto'); } });
+      }
+      lastMissing = out.count;
+
       const c = s?.counts;
-      counts.hidden = view.kind !== 'on' || !c;
+      counts.hidden = !full || view.kind !== 'on' || !c;
       if (!counts.hidden) counts.textContent = tr(
-        `Keys exchanged with ${keys.peers} ${keys.peers === 1 ? 'person' : 'people'} · Sent encrypted: ${number(c.encrypted)} · Received and decrypted: ${number(c.decrypted)}`,
-        `Chaves trocadas com ${keys.peers} ${keys.peers === 1 ? 'pessoa' : 'pessoas'} · Enviados criptografados: ${number(c.encrypted)} · Recebidos e decifrados: ${number(c.decrypted)}`);
-      // The security code: everyone with encryption on sees the same one, unless a key was swapped.
-      code.hidden = !(view.kind === 'on' || view.kind === 'ready') || !keys.code;
-      if (!code.hidden) { codeValue.textContent = keys.code; codeLabel.textContent = tr('Check in the call that everyone sees this same number.', 'Confira na chamada se todos veem este mesmo número.'); }
-      // Since the last look: frames in the clear from others, frames whose key has not arrived,
-      // frames another key sealed.
+        `Keys exchanged with ${keys.peers} ${keys.peers === 1 ? 'person' : 'people'} · Audio frames sent encrypted: ${number(c.encrypted)} · decrypted: ${number(c.decrypted)}`,
+        `Chaves trocadas com ${keys.peers} ${keys.peers === 1 ? 'pessoa' : 'pessoas'} · Quadros de áudio enviados criptografados: ${number(c.encrypted)} · decifrados: ${number(c.decrypted)}`);
       const delta = (k) => (c && last ? (c[k] || 0) - (last[k] || 0) : 0);
-      const plain = delta('plain'), nokey = delta('nokey'), failed = delta('failed');
+      const nokey = delta('nokey'), failed = delta('failed');
       last = c || null;
       let warning = '';
-      if (view.kind === 'on' && !keys.connected) warning = tr('Not connected to the Meet Enhancer room: keys cannot be exchanged, so others with encryption on cannot hear you yet.', 'Sem conexão com a sala do Meet Enhancer: as chaves não podem ser trocadas, então quem está com a criptografia ligada ainda não consegue te ouvir.');
-      else if (view.kind === 'on' && nokey > 0) warning = tr('Waiting for someone’s key: their audio stays silent until it arrives.', 'Esperando a chave de alguém: o áudio dessa pessoa fica mudo até a chave chegar.');
-      else if (view.kind === 'on' && failed > 0) warning = tr('Someone’s audio could not be decrypted.', 'O áudio de alguém não pôde ser decifrado.');
-      else if (view.kind === 'on' && plain > 0) warning = tr('Someone in this call does not have encryption on: you hear them, but they hear noise when you speak.', 'Alguém nesta chamada está sem a criptografia: você ouve essa pessoa, mas ela ouve ruído quando você fala.');
+      if (full && view.kind === 'on' && !keys.connected) warning = tr('Not connected to the Meet Enhancer room: keys cannot be exchanged, so the others cannot hear you yet.', 'Sem conexão com a sala do Meet Enhancer: as chaves não podem ser trocadas, então os outros ainda não conseguem te ouvir.');
+      else if (full && view.kind === 'on' && nokey > 0) warning = tr('Waiting for someone’s key: their audio stays silent until it arrives.', 'Esperando a chave de alguém: o áudio dessa pessoa fica mudo até a chave chegar.');
+      else if (full && view.kind === 'on' && failed > 0) warning = tr('Someone’s audio could not be decrypted.', 'O áudio de alguém não pôde ser decifrado.');
       alert.hidden = !warning;
       alertText.textContent = warning;
     }
-    const offChange = MeetE2ee.onChange(() => { void refresh(); });
+    const offMode = MeetMode.follow(() => { void refresh(); });
     const offKeys = MeetE2ee.onKeys(() => { void refresh(); });
     const offChat = chat.onChange(() => { void refresh(); });
-    const offVideo = MeetE2ee.onVideoChange(() => { void refresh(); });
     const timer = setInterval(() => { void refresh(); }, 2000);
     void refresh();
 
     return {
       window: win,
-      stop() { clearInterval(timer); offChange(); offKeys(); offChat(); offVideo(); entry.remove(); win.destroy(); },
+      stop() { clearInterval(timer); offMode(); offKeys(); offChat(); modeSelector.stop(); entry.remove(); win.destroy(); },
     };
   }
 

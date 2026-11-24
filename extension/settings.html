@@ -15,6 +15,26 @@
   </header>
 
   <main>
+    <section class="settings-section" aria-labelledby="mode-title">
+      <h2 id="mode-title" class="settings-section__title">In meetings</h2>
+      <p class="section-description">How Meet Enhancer works in your meetings. You can also choose it on Meet’s “Ready to join?” screen; your last choice is kept.</p>
+      <div class="choices" role="radiogroup" aria-labelledby="mode-title">
+        <label class="choice-row">
+          <input type="radio" name="mode" value="off" class="radio">
+          <span class="switch-row__text">Off<small>A regular Google Meet meeting: nothing of Meet Enhancer runs.</small></span>
+        </label>
+        <label class="choice-row">
+          <input type="radio" name="mode" value="auto" class="radio">
+          <span class="switch-row__text">Automatic<small>Canvas, assistant and PDFs for you; people who also have Meet Enhancer work with you, the others do not see these tools. No extra encryption.</small></span>
+        </label>
+        <label class="choice-row">
+          <input type="radio" name="mode" value="full" class="radio">
+          <span class="switch-row__text">Full<small>Everything on, with the audio, video and chat encrypted end to end. Everyone needs Meet Enhancer: anyone without it hears noise and sees a broken picture. Best chosen before joining.</small></span>
+        </label>
+      </div>
+      <p id="e2ee-result" class="supporting" role="status"></p>
+    </section>
+
     <section class="settings-section" id="editor-card" aria-labelledby="editor-title">
       <h2 id="editor-title" class="settings-section__title">Edit this page</h2>
       <p id="editor-site" class="section-description">Draw, highlight, edit text, restyle and rearrange any page. Changes stay in this browser.</p>
@@ -72,23 +92,6 @@
       <p id="captions-result" class="supporting" role="status"></p>
     </section>
 
-    <section class="settings-section" aria-labelledby="e2ee-title">
-      <h2 id="e2ee-title" class="settings-section__title">Encryption (test)</h2>
-      <p class="section-description">Your microphone is encrypted on this computer before it is sent, so Google Meet only relays noise. Everyone in the call needs this switch on to hear each other; people without it hear noise. Test version: audio only. Each person has their own key pair; the audio keys are exchanged through the Meet Enhancer room, sealed so the server cannot read them. Also in Meet: Meeting tools → Encryption. The Canvas and the other tools are always encrypted.</p>
-      <label class="switch-row">
-        <span class="switch-row__text">Encrypt the call's audio<small>Turn it on before joining the call (or rejoin after turning it on). Turning it off works at once.</small></span>
-        <input id="e2ee" type="checkbox" role="switch" class="switch">
-      </label>
-      <label class="switch-row">
-        <span class="switch-row__text">Encrypt video (camera and screen share)<small>Turn it on before joining; a presentation started after it is on is encrypted too.</small></span>
-        <input id="e2ee-video" type="checkbox" role="switch" class="switch">
-      </label>
-      <label class="switch-row">
-        <span class="switch-row__text">Encrypt chat messages<small>What you send in Meet’s chat. People without Meet Enhancer see a code instead.</small></span>
-        <input id="e2ee-chat" type="checkbox" role="switch" class="switch">
-      </label>
-      <p id="e2ee-result" class="supporting" role="status"></p>
-    </section>
 
     <form id="settings" class="settings-section" novalidate>
       <h2 class="settings-section__title">Settings</h2>

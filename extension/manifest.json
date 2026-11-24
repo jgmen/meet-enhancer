@@ -41,6 +41,7 @@
       "js": [
         "theme.js",
         "meet-map.js",
+        "meet-mode.js",
         "layout.js",
         "presentation-layout.js",
         "meeting-sidebar.js",

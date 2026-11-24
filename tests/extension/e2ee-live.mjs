@@ -85,7 +85,9 @@ for (const t of await targets()) {
   if (await evaluate(s, 'chrome.runtime.getManifest().name').catch(() => '') === 'Meet Enhancer') { worker = s; break; }
 }
 if (!worker) { console.error('Meet Enhancer is not loaded in this Chromium.'); process.exit(2); }
-await evaluate(worker, `chrome.storage.local.set({ meetE2eeAudio: true, meetE2eeVideo: true, meetCaptions: { provider: 'meet' } }).then(() => setTimeout(() => chrome.runtime.reload(), 100)), 1`).catch(() => {});
+// Full mode (meet-mode.js): audio, video and chat encrypted. The mode before the test comes back at the end.
+const modeBefore = await evaluate(worker, `chrome.storage.local.get('meetMode').then((r) => r.meetMode || 'auto')`).catch(() => 'auto');
+await evaluate(worker, `chrome.storage.local.set({ meetMode: 'full', meetE2eeAudio: true, meetE2eeVideo: true, meetE2eeChat: true, meetCaptions: { provider: 'meet' } }).then(() => setTimeout(() => chrome.runtime.reload(), 100)), 1`).catch(() => {});
 await sleep(5000);
 
 // ---- Your tab: to the meeting, in the call ----
@@ -273,7 +275,6 @@ const CHAT_BUTTON = `[...document.querySelectorAll('button')].find((b) => /^(Cha
 const CHAT_BOX = `document.querySelector('textarea[jsname="YPqjbf"],textarea[aria-label="Send a message"],textarea[aria-label="Enviar uma mensagem"]')`;
 const openChat = async (session) => { for (let i = 0; i < 6 && !await evaluate(session, `!!${CHAT_BOX}?.offsetWidth`).catch(() => false); i++) { if (session === guest) await gclick(CHAT_BUTTON); else await clickAt(session, CHAT_BUTTON); await sleep(1500); } };
 const pageText = (session) => evaluate(session, 'document.body.innerText').catch(() => '');
-await evx(`chrome.storage.local.set({ meetE2eeChat: true })`);
 await openChat(page); await openChat(guest);
 // You -> the guest: typed and sent with the real keyboard.
 const mine = `Mensagem secreta do chat ${Date.now().toString(36)}`;
@@ -297,7 +298,6 @@ let shown = false;
 for (let i = 0; i < 20 && !shown; i++) { await sleep(1000); shown = (await pageText(page)).includes(theirs) && await sealedBubble(theirs); }
 ok('chat: a message the guest sealed shows as plain text in your chat, its bubble with the lock', shown, shown ? theirs : (await pageText(page)).match(/mex1:\S{0,30}/)?.[0] || '(not arrived)');
 if (process.env.E2EE_SHOTS) fs.writeFileSync(path.join(process.env.E2EE_SHOTS, 'chat.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, page)).data, 'base64'));
-await evx(`chrome.storage.local.set({ meetE2eeChat: false })`);
 
 // ---- Control: the guest's encryption off, Google's captions must work ----
 await evx(`globalThis.__meetEnhancerSupportController.captions().choose('meet')`).catch(() => {});
@@ -310,6 +310,7 @@ await gev('window.__meetEnhancerE2ee.setActive(true); 1');
 await evx(`globalThis.__meetEnhancerSupportController.captions().choose('enhancer')`).catch(() => {});
 
 room.close();
+await evx(`chrome.storage.local.set({ meetMode: ${JSON.stringify(modeBefore)}, meetE2eeAudio: ${modeBefore === 'full'}, meetE2eeVideo: ${modeBefore === 'full'}, meetE2eeChat: ${modeBefore === 'full'} })`).catch(() => {});
 await spawnSync('--leave');
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed}/${results.length} passed`);

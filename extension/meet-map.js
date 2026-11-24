@@ -155,6 +155,19 @@
   const panelButton = panelButtonOf;
   const peopleButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /^\d+$/.test((b.innerText || '').trim()));
   const geminiButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /pen_spark/.test(b.innerText || ''));
+  // The screen before joining ("Ready to join?"): its heading, its join button and the column with
+  // both (Meet's own classes change, so it is found by its texts). Null in a call or elsewhere.
+  const JOIN = /^(Join now|Ask to join|Participar agora|Pedir para participar|Switch here|Mudar para cá|Mudar para este dispositivo|Join here too|Participar aqui também)$/;
+  const READY = /^(Ready to join\?|Pronto para participar\?|Get ready|Prepare-se)$/;
+  function prejoin() {
+    if (leave()) return null;
+    const join = [...document.querySelectorAll('button')].find((b) => JOIN.test((b.textContent || '').trim()) && visible(b));
+    if (!join) return null;
+    const heading = [...document.querySelectorAll('h1,h2,[role="heading"],div[jsname]')].find((d) => READY.test((d.textContent || '').trim()) && visible(d));
+    let column = join.parentElement;
+    if (heading) while (column && !column.contains(heading)) column = column.parentElement;
+    return { join, heading: heading || null, column: column && column !== document.body ? column : join.parentElement };
+  }
   // Buttons only: Meet repeats some labels on the caption under the button (a <span aria-label>).
   async function hoverTile() {
     const tile = [...document.querySelectorAll(SEL.tile)].filter(visible).find((t) => t.querySelector('button[aria-label^="More options for "]'));
@@ -353,5 +366,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, prejoin, peopleCount: () => Number((peopleButton()?.innerText || '').trim()) || null, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

@@ -57,9 +57,15 @@
   const VERSION = 1;
   // The hooks on RTCPeerConnection can only be installed once, before Meet freezes it.
   if (window[KEY]) return;
-  const FLAG = 'meetEnhancerE2eeAudio', VIDEO_FLAG = 'meetEnhancerE2eeVideo';
+  // ARMED (meet-mode.js: Automatic and Full, not Off): transforms on every audio and video
+  // transceiver from the start, passing frames through until encryption is on, so it can be turned
+  // on and off at any moment of the call. Meet sets its connection up on the "Ready to join?"
+  // screen already, before anyone picks a mode (measured), so this is read as the page loads.
+  // FLAG / VIDEO_FLAG: encrypt (Full) when the page loads; later changes come as messages.
+  const FLAG = 'meetEnhancerE2eeAudio', VIDEO_FLAG = 'meetEnhancerE2eeVideo', ARMED = 'meetEnhancerE2eeArmed';
   const flagOn = (name = FLAG) => { try { return localStorage.getItem(name) === 'on'; } catch { return false; } };
   const videoOn = () => flagOn(VIDEO_FLAG);
+  const armed = () => flagOn(ARMED) || flagOn(FLAG) || videoOn();
 
   // ---------- Frame encryption (runs in the Worker) ----------
   // state: { sendKey: { id, key }|null, keys: Map(id -> CryptoKey), active, counts, codecs, streams,
@@ -367,13 +373,13 @@
     if (!transceiver) return;
     let kind = null;
     try { kind = transceiver.receiver.track?.kind; } catch {}
-    if (kind === 'audio' && flagOn()) {
+    if (kind === 'audio' && armed()) {
       attach(transceiver.sender, 'send');
       attach(transceiver.receiver, 'recv');
-    } else if (kind === 'video' && videoOn()) {
+    } else if (kind === 'video' && armed()) {
       attach(transceiver.sender, 'send', 'video');
       attach(transceiver.receiver, 'recv', 'video');
-      preferVp9(transceiver.sender);
+      if (page.video) preferVp9(transceiver.sender);
     }
   }
 
@@ -381,13 +387,26 @@
   const isSealable = (codec) => /^video\/(VP8|VP9)$/i.test(codec?.mimeType || '');
   const vp9Of = (codecs = []) => codecs.find((c) => /^video\/VP9$/i.test(c.mimeType) && !/profile-id=[123]/.test(c.sdpFmtpLine || ''))
     || codecs.find((c) => /^video\/VP8$/i.test(c.mimeType)) || null;
-  // Meet picks the codec per encoding: in its parameters, AV1 (or any other) becomes VP9.
-  function rewrite(params) {
+  // Meet picks the codec per encoding: in its parameters, AV1 (or any other) becomes VP9 while
+  // video is encrypted. Meet's own choice is kept, and given back when encryption goes off.
+  const meetCodecs = new Map(); // sender -> the codecs Meet had chosen, per encoding
+  function rewrite(params, sender) {
     const vp9 = vp9Of(params?.codecs);
     if (!vp9 || !params.encodings) return false;
     let changed = false;
+    if (sender && params.encodings.some((e) => !isSealable(e.codec))) meetCodecs.set(sender, params.encodings.map((e) => e.codec));
     for (const e of params.encodings) if (!isSealable(e.codec)) { e.codec = vp9; changed = true; }
     return changed;
+  }
+  function restoreCodecs() {
+    for (const [sender, codecs] of meetCodecs) {
+      meetCodecs.delete(sender);
+      try {
+        const params = sender.getParameters();
+        params.encodings.forEach((e, i) => { const c = codecs[i]; e.codec = c && params.codecs.some((x) => x.mimeType === c.mimeType && x.sdpFmtpLine === c.sdpFmtpLine) ? c : undefined; if (!e.codec) delete e.codec; });
+        Promise.resolve(originalSetParameters.call(sender, params)).catch(() => {});
+      } catch {}
+    }
   }
   let originalSetParameters = null;
   function preferVp9(sender) {
@@ -395,7 +414,7 @@
     let params;
     try { params = sender.getParameters(); } catch { return; }
     // Before negotiation there are no codecs yet: done again after it (scan).
-    if (!params.codecs?.length || !rewrite(params)) return;
+    if (!params.codecs?.length || !rewrite(params, sender)) return;
     Promise.resolve(originalSetParameters.call(sender, params)).catch((error) => count(`video VP9 not set: ${error.name}`));
   }
   try {
@@ -403,7 +422,7 @@
     if (!Object.isFrozen(proto)) {
       originalSetParameters = proto.setParameters;
       proto.setParameters = { setParameters(params) {
-        if (video.send.has(this) && videoOn() && rewrite(params)) count('video codec set by Meet: swapped for VP9');
+        if (video.send.has(this) && page.video && rewrite(params, this)) count('video codec set by Meet: swapped for VP9');
         return originalSetParameters.apply(this, arguments);
       } }.setParameters;
     }
@@ -412,7 +431,7 @@
     try {
       for (const t of pc.getTransceivers()) {
         consider(t);
-        if (video.send.has(t.sender)) preferVp9(t.sender);
+        if (video.send.has(t.sender) && page.video) preferVp9(t.sender);
       }
     } catch {}
   }
@@ -488,7 +507,7 @@
       proto.createEncodedStreams = { createEncodedStreams() {
         let kind = null;
         try { kind = this.track?.kind; } catch {}
-        if ((kind === 'audio' && flagOn()) || (kind === 'video' && videoOn())) {
+        if ((kind === 'audio' || kind === 'video') && armed()) {
           count(`${side} createEncodedStreams ${kind} refused`);
           throw new DOMException('Encoded streams are not available.', 'InvalidStateError');
         }
@@ -512,6 +531,8 @@
   function setVideoActive(on) {
     page.video = !!on;
     worker?.postMessage({ videoActive: page.video });
+    if (page.video) for (const sender of video.send) preferVp9(sender);
+    else restoreCodecs();
   }
 
   function status() {
@@ -520,6 +541,7 @@
       version: VERSION,
       hooked,
       flag: flagOn(),
+      armed: armed(),
       active: page.active,
       senders: live(attached.send),
       receivers: live(attached.recv),
