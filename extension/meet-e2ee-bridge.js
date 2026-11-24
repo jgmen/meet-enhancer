@@ -46,17 +46,16 @@
   }
   async function setVideo(on) { await chrome.storage.local.set({ [VIDEO_STORE]: !!on }); }
 
-  async function apply() {
-    const on = await get();
-    try { if (on) localStorage.setItem(FLAG, 'on'); else localStorage.removeItem(FLAG); } catch {}
-    window.postMessage({ __meetEnhancerE2ee: 'set', active: on }, location.origin);
-    for (const fn of [...listeners]) { try { fn(on); } catch (error) { console.error(error); } }
-  }
-  async function applyVideo() {
-    const on = await getVideo();
-    try { if (on) localStorage.setItem(VIDEO_FLAG, 'on'); else localStorage.removeItem(VIDEO_FLAG); } catch {}
-    window.postMessage({ __meetEnhancerE2ee: 'set-video', active: on }, location.origin);
-    for (const fn of [...videoListeners]) { try { fn(on); } catch (error) { console.error(error); } }
+  function apply(values) {
+    const settings = {};
+    for (const [store, flag, target, follow] of [[STORE, FLAG, 'active', listeners], [VIDEO_STORE, VIDEO_FLAG, 'video', videoListeners]]) {
+      if (!(store in values)) continue;
+      const on = values[store] === true;
+      settings[target] = on;
+      try { if (on) localStorage.setItem(flag, 'on'); else localStorage.removeItem(flag); } catch {}
+      for (const fn of [...follow]) { try { fn(on); } catch (error) { console.error(error); } }
+    }
+    window.postMessage({ __meetEnhancerE2ee: 'media', ...settings }, location.origin);
   }
 
   function status() {
@@ -73,10 +72,16 @@
     });
   }
 
+  const changed = new Set();
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (STORE in changes) void apply();
-    if (VIDEO_STORE in changes) void applyVideo();
+    const values = {};
+    for (const store of [STORE, VIDEO_STORE]) {
+      if (!(store in changes)) continue;
+      changed.add(store);
+      values[store] = changes[store].newValue;
+    }
+    if (Object.keys(values).length) apply(values);
   });
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id || sender.tab) return; // extension pages only
@@ -84,8 +89,11 @@
     status().then((s) => respond(s && { ...s, exchange: exchange.state() }));
     return true;
   });
-  void apply();
-  void applyVideo();
+  void chrome.storage.local.get([STORE, VIDEO_STORE]).then((values) => {
+    const initial = {};
+    for (const store of [STORE, VIDEO_STORE]) if (!changed.has(store)) initial[store] = values[store];
+    if (Object.keys(initial).length) apply(initial);
+  }).catch(() => {});
 
   globalThis.MeetE2ee = {
     get, set, getVideo, setVideo, status,

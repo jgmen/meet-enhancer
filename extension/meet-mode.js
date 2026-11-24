@@ -60,7 +60,15 @@
     const changed = !first && (mode !== 'off') !== armedAtLoad;
     first = false;
     // On the "Ready to join?" screen, before joining: the screen loads again with the new setup.
-    if (changed && globalThis.MeetMap?.prejoin()) location.reload();
+    if (changed && globalThis.MeetMap?.prejoin()) {
+      // Seed the MAIN-world media script before it runs on the reloaded page.
+      try {
+        for (const flag of ['meetEnhancerE2eeAudio', 'meetEnhancerE2eeVideo']) {
+          if (mode === 'full') localStorage.setItem(flag, 'on'); else localStorage.removeItem(flag);
+        }
+      } catch {}
+      location.reload();
+    }
   }
   void ready.then(arm);
 

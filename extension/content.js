@@ -84,7 +84,7 @@
     transcriber = MeetTranscriptUI.start({ ui:MeetUI, recorder, meeting:() => MeetRoom.meetingFromUrl() || '' });
     // Encrypted audio, proof of concept (meet-e2ee-ui.js): listed in Meeting tools after Transcribe.
     // Meet's chat, end-to-end encrypted on the same keys (meet-chat-e2ee.js): reads always, seals with its switch on.
-    chatE2ee = MeetChatE2ee.start();
+    chatE2ee = MeetChatE2ee.start({ notify:(text) => roomUI.notify(text) });
     e2ee = MeetE2eeUI.start({ ui:MeetUI, recorder, chat:chatE2ee, notify:(text, action) => roomUI.notify(text, action) });
     // Captions (meet-captions.js): Meet's own, or ours from the live transcription in the same place;
     // chosen in Meet's captions tray or in the settings popup.

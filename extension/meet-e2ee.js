@@ -8,8 +8,8 @@
 
    Keys: each participant encrypts with its own audio key, and gets everyone else's through the
    key exchange (meet-e2ee-keys.js, over the meeting's room, with ECDH key pairs), relayed by
-   meet-e2ee-bridge.js. No key is built in. Without its own key yet, nothing is sent (silence),
-   never audio in the clear.
+   meet-e2ee-bridge.js. No key is built in. In Full, frames are dropped until a key is ready, and
+   senders without an encryption transform stop.
 
    Opus block on the wire:  [TOC byte, clear] [AES-GCM ciphertext + 16-byte tag] [IV: 12] [key id: 4] ["me" 2]
    The TOC byte (frame size and mode) stays clear, as Jitsi does, in case a server reads it. The key
@@ -43,11 +43,8 @@
    the clear. Screen share has its own connection, made when it starts: encrypted if the switch is
    on by then.
 
-   It acts when localStorage "meetEnhancerE2eeAudio" is "on" as Meet creates the call's connections
-   (set by meet-e2ee-bridge.js from the settings popup's switch). Turning the switch off during the
-   call stops encrypting and decrypting at once (frames pass through).
-
-   (video: "meetEnhancerE2eeVideo").
+   Automatic and Full attach transforms at connection setup. They encrypt while the corresponding
+   audio or video setting is active (mirrored by meet-e2ee-bridge.js).
 
    Limits of this proof of concept: Meet's own code runs in this page and can hear the microphone
    and see the camera before they are encrypted (and could read the keys handed to it). */
@@ -301,6 +298,7 @@
       if (!data) return;
       if ('active' in data) state.active = !!data.active;
       if ('videoActive' in data) state.videoActive = !!data.videoActive;
+      if ('revision' in data) state.revision = data.revision;
       queue = queue.then(async () => {
         if (data.clear) { state.sendKey = null; state.keys.clear(); }
         if (data.sendKey) state.sendKey = { id: data.sendKey.id, key: await importKey(data.sendKey.raw) };
@@ -308,23 +306,29 @@
         if (data.dropKey) state.keys.delete(data.dropKey);
       }).catch(() => { state.counts.errors++; });
     };
-    setInterval(() => self.postMessage({ counts: state.counts, codecs: state.codecs, streams: state.streams, samples: state.samples, sendKey: !!state.sendKey, keys: state.keys.size, video: state.vcounts, vcodecs: state.vcodecs }), 1000);
+    setInterval(() => self.postMessage({ counts: state.counts, codecs: state.codecs, streams: state.streams, samples: state.samples, sendKey: !!state.sendKey, keys: state.keys.size, video: state.vcounts, vcodecs: state.vcodecs, revision: state.revision }), 1000);
     self.onrtctransform = ({ transformer }) => {
       const send = transformer.options?.side === 'send', video = transformer.options?.kind === 'video';
       const transform = video ? (send ? encryptVideo : decryptVideo) : (send ? encrypt : decrypt);
       transformer.readable
         .pipeThrough(new TransformStream({ transform }))
         .pipeTo(transformer.writable)
-        .catch(() => { state.counts.errors++; });
+        .catch(() => {
+          (video ? state.vcounts : state.counts).errors++;
+          if (send) self.postMessage({ failedSender: transformer.options.id });
+        });
     };
   }
 
   // The switch and the keys (raw, from the key exchange), handed to the Worker.
-  const page = { active: flagOn(), video: videoOn() };
+  const page = { active: flagOn(), video: videoOn(), revision: 0 };
   const ring = { send: null, recv: new Map() }; // send: { id, raw }; recv: id -> raw
   let worker = null, report = null; // report: the worker's latest counters
-  const attached = { send: new Set(), recv: new Set() };
-  const video = { send: new Set(), recv: new Set() }; // video senders and receivers with a transform
+  let workerFailed = false, nextSenderId = 0;
+  const outgoing = new Map(); // sender -> transceiver and its original encryption transform
+  const incoming = new Map(); // receiver -> its decryption transform
+  const closedForProtection = new Set();
+  const encryptionOn = (kind) => (kind === 'video' ? page.video : page.active);
   function keyMessage(m) {
     if (m.type === 'send-key') { ring.send = { id: m.id, raw: m.raw }; worker?.postMessage({ sendKey: ring.send }); }
     else if (m.type === 'recv-key') { ring.recv.set(m.id, m.raw); worker?.postMessage({ recvKey: { id: m.id, raw: m.raw } }); }
@@ -346,41 +350,76 @@
     if (worker) return worker;
     const blob = new Blob([`(${workerMain})(${frameCrypto}, ${newState}, ${page.active}, ${page.video});`], { type: 'text/javascript' });
     worker = new Worker(scriptURL(URL.createObjectURL(blob)), { name: 'meet-enhancer-e2ee' });
-    worker.onmessage = ({ data }) => { report = data; };
-    worker.postMessage({ active: page.active, videoActive: page.video });
+    worker.onmessage = ({ data }) => {
+      if (data.failedSender === undefined) { report = data; return; }
+      for (const [sender, entry] of outgoing) {
+        if (entry.id !== data.failedSender) continue;
+        entry.failed = true;
+        checkSender(sender, entry);
+        break;
+      }
+    };
+    worker.onerror = worker.onmessageerror = failWorker;
+    sendMode();
     if (ring.send) worker.postMessage({ sendKey: ring.send });
     for (const [id, raw] of ring.recv) worker.postMessage({ recvKey: { id, raw } });
     return worker;
   }
 
   let ours = false; // true while this file sets a transform (diagnostics below)
-  function attach(object, side, kind = 'audio') {
-    const set = (kind === 'video' ? video : attached)[side];
-    if (!object || set.has(object) || object.transform) return;
+  let guardsSending = false;
+  function attach(object, side, kind, id) {
+    if (!object || workerFailed || typeof RTCRtpScriptTransform !== 'function') return null;
     try {
+      if (object.transform) return null;
       ours = true;
-      object.transform = new RTCRtpScriptTransform(ensureWorker(), { side, kind });
-      set.add(object);
+      const transform = new RTCRtpScriptTransform(ensureWorker(), { side, kind, id });
+      object.transform = transform;
+      return object.transform === transform ? transform : null;
     } catch (error) {
       console.warn('[Meet Enhancer] e2ee could not attach', side, error);
+      return null;
     } finally {
       ours = false;
     }
   }
 
-  // A transceiver Meet just created or negotiated: both directions, before media flows.
-  function consider(transceiver) {
-    if (!transceiver) return;
-    let kind = null;
-    try { kind = transceiver.receiver.track?.kind; } catch {}
-    if (kind === 'audio' && armed()) {
-      attach(transceiver.sender, 'send');
-      attach(transceiver.receiver, 'recv');
-    } else if (kind === 'video' && armed()) {
-      attach(transceiver.sender, 'send', 'video');
-      attach(transceiver.receiver, 'recv', 'video');
-      if (page.video) preferVp9(transceiver.sender);
+  function isProtected(sender, entry) {
+    return !!entry.transform && !workerFailed && !entry.failed && sender.transform === entry.transform;
+  }
+
+  function checkSender(sender, entry, hasTrack = sender.track?.readyState === 'live' || entry.replacing > 0 || !guardsSending) {
+    if (!encryptionOn(entry.kind) || !hasTrack || entry.pc.signalingState === 'closed') return;
+    if (entry.blocked || isProtected(sender, entry)) return;
+    entry.blocked = true;
+    // A transform can only be trusted if it was installed before the sender started. Stopping
+    // the transceiver also prevents a pending replaceTrack from starting it without protection.
+    try { entry.transceiver.stop(); } catch {
+      closedForProtection.add(entry.kind);
+      entry.pc.close();
     }
+  }
+
+  function failWorker() {
+    workerFailed = true;
+    for (const [sender, entry] of outgoing) checkSender(sender, entry);
+  }
+
+  // Remember even senders created in Off. A later switch to Full must stop unprotected ones.
+  function consider(pc, transceiver) {
+    if (!transceiver) return;
+    const { sender, receiver } = transceiver;
+    const kind = receiver.track?.kind;
+    if (kind !== 'audio' && kind !== 'video') return;
+    let entry = outgoing.get(sender);
+    if (!entry) {
+      entry = { pc, transceiver, kind, id: nextSenderId++, transform: null, replacing: 0 };
+      outgoing.set(sender, entry);
+      if (armed() && guardsSending) entry.transform = attach(sender, 'send', kind, entry.id);
+      if (armed()) incoming.set(receiver, { pc, kind, transform: attach(receiver, 'recv', kind) });
+    }
+    checkSender(sender, entry);
+    if (kind === 'video' && page.video && isProtected(sender, entry) && !entry.blocked) preferVp9(sender);
   }
 
   // ---------- Encrypted video goes as VP9 (AV1 cannot carry it) ----------
@@ -422,23 +461,18 @@
     if (!Object.isFrozen(proto)) {
       originalSetParameters = proto.setParameters;
       proto.setParameters = { setParameters(params) {
-        if (video.send.has(this) && page.video && rewrite(params, this)) count('video codec set by Meet: swapped for VP9');
+        if (page.video && outgoing.get(this)?.kind === 'video' && rewrite(params, this)) count('video codec set by Meet: swapped for VP9');
         return originalSetParameters.apply(this, arguments);
       } }.setParameters;
     }
   } catch {}
   function scan(pc) {
-    try {
-      for (const t of pc.getTransceivers()) {
-        consider(t);
-        if (video.send.has(t.sender) && page.video) preferVp9(t.sender);
-      }
-    } catch {}
+    for (const transceiver of pc.getTransceivers()) consider(pc, transceiver);
   }
 
   // ---------- Hooks on RTCPeerConnection (before Meet freezes it) ----------
   let hooked = false;
-  const onTrack = (event) => consider(event.transceiver);
+  const onTrack = (event) => consider(event.currentTarget, event.transceiver);
   const listening = new WeakSet();
   function listen(pc) {
     if (listening.has(pc)) return;
@@ -447,7 +481,7 @@
   }
   try {
     const proto = RTCPeerConnection.prototype;
-    if (typeof RTCRtpScriptTransform !== 'function' || Object.isFrozen(proto)) throw new Error('unavailable');
+    if (Object.isFrozen(proto)) throw new Error('unavailable');
     const original = {
       addTransceiver: proto.addTransceiver,
       addTrack: proto.addTrack,
@@ -459,7 +493,7 @@
       addTransceiver() {
         listen(this);
         const transceiver = original.addTransceiver.apply(this, arguments);
-        consider(transceiver);
+        consider(this, transceiver);
         return transceiver;
       },
       addTrack() {
@@ -470,14 +504,16 @@
       },
       setRemoteDescription() {
         listen(this);
+        scan(this);
         const done = original.setRemoteDescription.apply(this, arguments);
-        Promise.resolve(done).then(() => scan(this), () => {});
+        void done.then(() => scan(this), () => {});
         return done;
       },
       setLocalDescription() {
         listen(this);
+        scan(this);
         const done = original.setLocalDescription.apply(this, arguments);
-        Promise.resolve(done).then(() => scan(this), () => {});
+        void done.then(() => scan(this), () => {});
         return done;
       },
     };
@@ -499,6 +535,27 @@
   // <audio> elements), where our transform decrypts, as with accounts that never use NetEq.
   const others = {}; // diagnostics: what Meet does with the encoded frames
   const count = (id) => { others[id] = (others[id] || 0) + 1; };
+  const noEncryption = () => new DOMException('Outgoing media encryption is unavailable.', 'InvalidStateError');
+  const senderProto = globalThis.RTCRtpSender?.prototype;
+  const replace = senderProto && Object.getOwnPropertyDescriptor(senderProto, 'replaceTrack');
+  const senderTransform = senderProto && Object.getOwnPropertyDescriptor(senderProto, 'transform');
+  if (hooked && replace?.configurable && senderTransform?.configurable && senderTransform.set) {
+    Object.defineProperty(senderProto, 'replaceTrack', { ...replace, value: { replaceTrack(track) {
+      const entry = outgoing.get(this);
+      if (track && encryptionOn(track.kind) && (!entry || entry.blocked || !isProtected(this, entry))) {
+        if (entry) checkSender(this, entry, true);
+        return Promise.reject(noEncryption());
+      }
+      const done = replace.value.apply(this, arguments);
+      if (track && entry) {
+        entry.replacing++;
+        const settled = () => { entry.replacing--; checkSender(this, entry); };
+        void done.then(settled, settled);
+      }
+      return done;
+    } }.replaceTrack });
+    guardsSending = true;
+  }
   for (const [side, Class] of [['recv', globalThis.RTCRtpReceiver], ['send', globalThis.RTCRtpSender]]) {
     const proto = Class?.prototype;
     if (!proto || Object.isFrozen(proto)) continue;
@@ -518,41 +575,71 @@
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'transform');
     if (descriptor?.set && descriptor.configurable) {
       Object.defineProperty(proto, 'transform', { ...descriptor, set: Object.getOwnPropertyDescriptor({ set transform(value) {
-        if (!ours) count(`${side} transform set by Meet${value ? '' : ' (null)'}`);
+        if (!ours) {
+          count(`${side} transform set by Meet${value ? '' : ' (null)'}`);
+          const entry = side === 'send' && outgoing.get(this);
+          if (entry && encryptionOn(entry.kind) && entry.transform && value !== entry.transform
+              && entry.pc.signalingState !== 'closed' && entry.transceiver.direction !== 'stopped') throw noEncryption();
+        }
         return descriptor.set.call(this, value);
       } }, 'transform').set });
     }
   }
 
-  function setActive(on) {
-    page.active = !!on;
-    worker?.postMessage({ active: page.active });
+  function sendMode() {
+    try { worker?.postMessage({ active: page.active, videoActive: page.video, revision: page.revision }); }
+    catch { failWorker(); }
   }
-  function setVideoActive(on) {
-    page.video = !!on;
-    worker?.postMessage({ videoActive: page.video });
-    if (page.video) for (const sender of video.send) preferVp9(sender);
-    else restoreCodecs();
+
+  function setMedia(active, videoActive) {
+    const videoChanged = page.video !== videoActive;
+    if (page.active === active && !videoChanged) return;
+    page.active = active;
+    page.video = videoActive;
+    page.revision++;
+    for (const [sender, entry] of outgoing) checkSender(sender, entry);
+    sendMode();
+    if (!videoChanged) return;
+    if (page.video) {
+      for (const [sender, entry] of outgoing) {
+        if (entry.kind === 'video' && !entry.blocked && isProtected(sender, entry)) preferVp9(sender);
+      }
+    } else restoreCodecs();
+  }
+  function setActive(on) { setMedia(!!on, page.video); }
+  function setVideoActive(on) { setMedia(page.active, !!on); }
+
+  function mediaStatus(kind) {
+    let senders = 0, receivers = 0, blocked = Number(closedForProtection.has(kind));
+    for (const [sender, entry] of outgoing) {
+      if (entry.pc.signalingState === 'closed') { outgoing.delete(sender); meetCodecs.delete(sender); continue; }
+      if (entry.kind !== kind) continue;
+      if (entry.blocked) blocked++;
+      else if (sender.track?.readyState === 'live' && isProtected(sender, entry)) senders++;
+    }
+    for (const [receiver, entry] of incoming) {
+      if (entry.pc.signalingState === 'closed') { incoming.delete(receiver); continue; }
+      if (entry.kind === kind && entry.transform && receiver.transform === entry.transform && receiver.track?.readyState === 'live') receivers++;
+    }
+    return { senders, receivers, blocked, active: encryptionOn(kind) };
   }
 
   function status() {
-    const live = (set) => [...set].filter((o) => { try { return o.track?.readyState !== 'ended'; } catch { return false; } }).length;
     return {
       version: VERSION,
       hooked,
       flag: flagOn(),
       armed: armed(),
-      active: page.active,
-      senders: live(attached.send),
-      receivers: live(attached.recv),
+      ...mediaStatus('audio'),
+      workerReady: !workerFailed && report?.revision === page.revision,
       counts: report?.counts ?? null,
       codecs: report?.codecs ?? {},
       streams: report?.streams ?? {},
       samples: report?.samples ?? [],
-      sendKey: !!ring.send,
+      sendKey: !!report?.sendKey,
       keys: ring.recv.size,
       video: {
-        flag: videoOn(), active: page.video, senders: live(video.send), receivers: live(video.recv),
+        flag: videoOn(), ...mediaStatus('video'),
         counts: report?.video ?? null, codecs: report?.vcodecs ?? {},
       },
       others: { ...others },
@@ -563,8 +650,7 @@
   addEventListener('message', (event) => {
     const d = event.data;
     if (event.source !== window || !d || typeof d.__meetEnhancerE2ee !== 'string') return;
-    if (d.__meetEnhancerE2ee === 'set') setActive(d.active);
-    else if (d.__meetEnhancerE2ee === 'set-video') setVideoActive(d.active);
+    if (d.__meetEnhancerE2ee === 'media') setMedia(!!(d.active ?? page.active), !!(d.video ?? page.video));
     else if (d.__meetEnhancerE2ee === 'key' && d.key && (d.key.type === 'clear' || Number.isInteger(d.key.id)) && (d.key.raw === undefined || d.key.raw instanceof ArrayBuffer)) keyMessage(d.key);
     else if (d.__meetEnhancerE2ee === 'status?') window.postMessage({ __meetEnhancerE2ee: 'status', id: d.id, status: status() }, location.origin);
   });

@@ -277,7 +277,7 @@ const openChat = async (session) => { for (let i = 0; i < 6 && !await evaluate(s
 const pageText = (session) => evaluate(session, 'document.body.innerText').catch(() => '');
 await openChat(page); await openChat(guest);
 // You -> the guest: typed and sent with the real keyboard.
-const mine = `Mensagem secreta do chat ${Date.now().toString(36)}`;
+const mine = `Mensagem do chat com o texto literal mex1: ${Date.now().toString(36)}`;
 await clickAt(page, CHAT_BOX);
 await ev(`(() => { const b = ${CHAT_BOX}; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
 await send('Input.insertText', { text: mine }, page);
@@ -288,15 +288,24 @@ const guestScreen = await pageText(guest);
 ok('chat: what Google delivers is only a code (the guest\'s screen, no extension)', !!token && !guestScreen.includes(mine), token ? `mex1:${token.slice(0, 40)}…` : '(no message arrived)');
 const openedByGuest = token ? await guestKeys.openText(token) : null;
 ok('chat: with the exchanged keys, the guest reads it', openedByGuest === mine, String(openedByGuest));
-const sealedBubble = (text) => ev(`[...document.querySelectorAll('[data-mex-sealed]')].some((b) => b.textContent.includes(${JSON.stringify(text)}) && !b.textContent.includes('mex1:') && getComputedStyle(b, '::after').content !== 'none')`);
-ok('chat: your own message shows as plain text, its bubble with the lock', (await pageText(page)).includes(mine) && !(await pageText(page)).includes(`🔒 ${mine}`) && await sealedBubble(mine));
+const lockByTime = (text) => ev(`(() => {
+  const bubble = [...document.querySelectorAll('[data-mex-sealed]')].find((b) => b.textContent.includes(${JSON.stringify(text)}) && !/mex1:[A-Za-z0-9_-]{40,}/.test(b.textContent));
+  if (!bubble || getComputedStyle(bubble, '::after').content !== 'none') return false;
+  for (let row = bubble.parentElement; row && !row.matches('[role="log"], [data-panel-id="2"]'); row = row.parentElement) {
+    if (row.querySelectorAll('button[data-message-id]').length > 1) return false;
+    const time = row.querySelector('[data-mex-sealed-time]');
+    if (time) return !bubble.contains(time) && getComputedStyle(time, '::before').content === '""';
+  }
+  return false;
+})()`);
+ok('chat: your own message is readable, with a lock before its timestamp', (await pageText(page)).includes(mine) && !(await pageText(page)).includes(`🔒 ${mine}`) && await lockByTime(mine));
 // The guest -> you: sealed with the guest's key, sent through its chat box.
 const theirs = `Resposta criptografada do convidado ${Date.now().toString(36)}`;
 const sealed = `🔒 Encrypted message (Meet Enhancer) mex1:${await guestKeys.sealText(theirs)}`;
 await gev(`(async () => { const b = ${CHAT_BOX}; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(sealed)}); b.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); document.querySelector('button[jsname="SoqoBf"],button[aria-label="Send a message"],button[aria-label="Enviar uma mensagem"]').click(); return 1; })()`);
 let shown = false;
-for (let i = 0; i < 20 && !shown; i++) { await sleep(1000); shown = (await pageText(page)).includes(theirs) && await sealedBubble(theirs); }
-ok('chat: a message the guest sealed shows as plain text in your chat, its bubble with the lock', shown, shown ? theirs : (await pageText(page)).match(/mex1:\S{0,30}/)?.[0] || '(not arrived)');
+for (let i = 0; i < 20 && !shown; i++) { await sleep(1000); shown = (await pageText(page)).includes(theirs) && await lockByTime(theirs); }
+ok('chat: the guest’s encrypted message is readable, with a lock before its timestamp', shown, shown ? theirs : (await pageText(page)).match(/mex1:\S{0,30}/)?.[0] || '(not arrived)');
 if (process.env.E2EE_SHOTS) fs.writeFileSync(path.join(process.env.E2EE_SHOTS, 'chat.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, page)).data, 'base64'));
 
 // ---- Control: the guest's encryption off, Google's captions must work ----

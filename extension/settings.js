@@ -266,11 +266,13 @@ void load().then(refresh).then(refreshCaptions);
     const result = $('e2ee-result');
     if (mode !== 'full') { result.textContent = ''; return; }
     const s = meetTab ? await ask({ type: 'MEET_E2EE_STATUS' }) : null;
-    if (!s || s.unreachable) { result.textContent = meetTab ? 'Reload the Meet tab to use it.' : 'Encrypted from the moment you join a call.'; return; }
-    if (!s.hooked) { result.textContent = 'Reload the Meet tab to use it.'; return; }
-    if (s.senders + s.receivers === 0) { result.textContent = 'Rejoin the call (or reload the Meet tab) to start encrypting.'; return; }
+    if (!s || s.unreachable) { result.textContent = meetTab ? 'Reload the Meet tab to start encryption.' : 'Full mode selected for the next meeting.'; return; }
+    if (!s.hooked) { result.textContent = 'Reload the Meet tab to start encryption.'; return; }
+    if (s.blocked || s.video?.blocked) { result.textContent = 'Outgoing media blocked. Reload and rejoin to start encryption.'; return; }
+    if (!s.active || !s.video?.active) { result.textContent = 'Starting encryption…'; return; }
+    if (s.senders + s.video.senders === 0) { result.textContent = 'No outgoing audio or video.'; return; }
     const c = s.counts;
-    if (!c) { result.textContent = 'Starting…'; return; }
+    if (!s.workerReady || !s.sendKey || !c) { result.textContent = 'Starting encryption…'; return; }
     const x = s.exchange;
     result.textContent = `Encrypting.${x?.code ? ` Security code ${x.code} (keys with ${x.peers}).` : x && !x.connected ? ' Not connected to the room: keys cannot be exchanged.' : ''} Audio frames sent encrypted: ${c.encrypted} · decrypted: ${c.decrypted}.`;
   }
