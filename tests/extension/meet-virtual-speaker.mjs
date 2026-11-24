@@ -8,7 +8,8 @@
 //   node tests/extension/meet-virtual-speaker.mjs [voice.ogg|.wav|.mp3] [name]   join and speak
 //   node tests/extension/meet-virtual-speaker.mjs --leave                         remove every virtual participant
 //   node tests/extension/meet-virtual-speaker.mjs --e2ee [voice] [name]           join with encrypted audio
-//     (extension/meet-e2ee.js with its switch on, same fixed key as the extension: proof of concept)
+//     (extension/meet-e2ee.js with audio and video encryption on; its keys come from whoever runs the
+//     key exchange for it, e.g. e2ee-live.mjs)
 //
 // Without a file it speaks Brazilian Portuguese: "Bolinho de Chuva" from the Spoken Portuguese
 // Wikipedia (Wikimedia Commons, CC BY-SA), downloaded once into tests/extension/.cache/.
@@ -103,6 +104,25 @@ const injected = `(() => {
     }
     return canvas.captureStream(10).getVideoTracks()[0];
   }
+  // "Present now": a canvas instead of Chrome's picker, so the guest can share a screen too.
+  md.getDisplayMedia = async () => {
+    const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+    const g = c.getContext('2d');
+    const draw = () => {
+      g.fillStyle = '#f1f3f4'; g.fillRect(0, 0, 1280, 720);
+      g.fillStyle = '#174ea6'; g.font = '600 64px sans-serif'; g.textAlign = 'center'; g.fillText('Apresentação de teste', 640, 330);
+      g.fillStyle = '#3c4043'; g.font = '40px sans-serif'; g.fillText(NAME + ' · ' + new Date().toLocaleTimeString(), 640, 420);
+    };
+    draw(); setInterval(draw, 500);
+    const stream = c.captureStream(10);
+    // Meet refuses a track that does not say what was shared ("Something went wrong when screen
+    // sharing"): it passes for a tab.
+    const t = stream.getVideoTracks()[0], settings = t.getSettings.bind(t), caps = t.getCapabilities?.bind(t);
+    t.getSettings = () => ({ ...settings(), displaySurface: 'browser', logicalSurface: true, cursor: 'never', width: 1280, height: 720 });
+    t.getCapabilities = () => ({ ...(caps?.() || {}), displaySurface: 'browser', logicalSurface: true });
+    Object.defineProperty(t, 'label', { value: 'web-contents-media-stream://1:1' });
+    return stream;
+  };
   md.getUserMedia = async (constraints = {}) => {
     const out = new MediaStream();
     if (constraints.audio) out.addTrack(await voice());
@@ -127,7 +147,7 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: injected }, sessio
 if (e2ee) {
   // Encrypted audio (proof of concept): the extension's page script with its switch on, before Meet loads.
   const script = fs.readFileSync(new URL('../../extension/meet-e2ee.js', import.meta.url), 'utf8');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('meetEnhancerE2eeAudio', 'on'); } catch {}\n${script}` }, sessionId);
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('meetEnhancerE2eeAudio', 'on'); localStorage.setItem('meetEnhancerE2eeVideo', 'on'); } catch {}\n${script}` }, sessionId);
 }
 await send('Browser.grantPermissions', { browserContextId, origin: 'https://meet.google.com', permissions: ['audioCapture', 'videoCapture'] });
 await send('Page.navigate', { url: meetingUrl }, sessionId);

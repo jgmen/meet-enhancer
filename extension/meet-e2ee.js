@@ -1,5 +1,5 @@
-/* Proof of concept (branch e2ee-audio-poc): end-to-end encrypted audio over Google Meet.
-   Runs in Meet's own page (MAIN world) from document_start.
+/* Proof of concept (branch e2ee-audio-poc): end-to-end encrypted audio and video over Google Meet.
+   Runs in Meet's own page (MAIN world) from document_start. Audio and video have a switch each.
 
    Every audio frame is encrypted after Opus encodes it and before WebRTC sends it, and decrypted
    after it arrives and before it is decoded. Meet's servers only forward the frames, so they carry
@@ -32,20 +32,34 @@
      taking the frames with receiver.createEncodedStreams(). That is refused for audio while
      encryption is on, and Meet falls back to Chrome's decoder (see below).
 
+   Video (camera and screen share, their own switch): each frame is sealed the same way, keeping
+   its first bytes clear as Jitsi does (10 on a key frame, 3 otherwise: VP8's frame tag and size,
+   VP9's header start), which decoders and servers read:
+     [first bytes, clear] [ciphertext + tag] [IV: 12] [key id: 4] [clear bytes: 1] ["me" 3]
+   Meet sends AV1, whose RTP packetizer parses the frame (OBUs): a sealed AV1 frame never decodes
+   (measured: 0 frames; VP8 and VP9 sealed decode fine). So encrypted senders send VP9: AV1 is
+   swapped for VP9 in setParameters (Meet picks the codec per encoding there) and right after
+   negotiation; Meet keeps it (measured). An AV1 frame that still comes is dropped, never sent in
+   the clear. Screen share has its own connection, made when it starts: encrypted if the switch is
+   on by then.
+
    It acts when localStorage "meetEnhancerE2eeAudio" is "on" as Meet creates the call's connections
    (set by meet-e2ee-bridge.js from the settings popup's switch). Turning the switch off during the
    call stops encrypting and decrypting at once (frames pass through).
 
-   Limits of this proof of concept: video is not encrypted; Meet's own code runs in this page and
-   can hear the microphone before it is encrypted (and could read the audio keys handed to it). */
+   (video: "meetEnhancerE2eeVideo").
+
+   Limits of this proof of concept: Meet's own code runs in this page and can hear the microphone
+   and see the camera before they are encrypted (and could read the keys handed to it). */
 (() => {
   'use strict';
   const KEY = '__meetEnhancerE2ee';
   const VERSION = 1;
   // The hooks on RTCPeerConnection can only be installed once, before Meet freezes it.
   if (window[KEY]) return;
-  const FLAG = 'meetEnhancerE2eeAudio';
-  const flagOn = () => { try { return localStorage.getItem(FLAG) === 'on'; } catch { return false; } };
+  const FLAG = 'meetEnhancerE2eeAudio', VIDEO_FLAG = 'meetEnhancerE2eeVideo';
+  const flagOn = (name = FLAG) => { try { return localStorage.getItem(name) === 'on'; } catch { return false; } };
+  const videoOn = () => flagOn(VIDEO_FLAG);
 
   // ---------- Frame encryption (runs in the Worker) ----------
   // state: { sendKey: { id, key }|null, keys: Map(id -> CryptoKey), active, counts, codecs, streams,
@@ -188,11 +202,80 @@
       }
     }
 
-    return { encrypt, decrypt };
+    // ---- Video: [first bytes clear][ciphertext + tag][IV][key id][clear bytes: 1][VMAGIC] ----
+    const VMAGIC = [0x6d, 0x65, 0x03]; // "me", format 3 (video)
+    const VTRAILER = IV + ID + 1 + VMAGIC.length;
+    const SEALABLE = new Set(['video/VP8', 'video/VP9']);
+    const vcounts = state.vcounts;
+    const vtagged = (d) => d.length >= TAG + VTRAILER && d[d.length - 3] === VMAGIC[0] && d[d.length - 2] === VMAGIC[1] && d[d.length - 1] === VMAGIC[2];
+    function vnote(side, frame) {
+      const mime = frame.getMetadata?.().mimeType || 'unknown';
+      state.vcodecs[side] ??= {};
+      state.vcodecs[side][mime] = (state.vcodecs[side][mime] || 0) + 1;
+      return mime;
+    }
+    async function encryptVideo(frame, controller) {
+      vcounts.sent++;
+      const data = new Uint8Array(frame.data);
+      const mime = vnote('send', frame);
+      if (!data.length) { vcounts.empty++; controller.enqueue(frame); return; }
+      if (!state.videoActive) { vcounts.clear++; controller.enqueue(frame); return; }
+      const sendKey = state.sendKey;
+      // Never sent in the clear: no key yet, or a codec that cannot carry it (AV1): dropped.
+      if (!sendKey) { vcounts.waiting++; return; }
+      if (!SEALABLE.has(mime)) { vcounts.codec++; return; }
+      try {
+        const clear = Math.min(frame.type === 'key' ? 10 : 3, data.length);
+        const iv = crypto.getRandomValues(new Uint8Array(IV));
+        const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: data.subarray(0, clear) }, sendKey.key, data.subarray(clear)));
+        const out = new Uint8Array(clear + sealed.length + VTRAILER);
+        out.set(data.subarray(0, clear));
+        out.set(sealed, clear);
+        const at = clear + sealed.length;
+        out.set(iv, at);
+        new DataView(out.buffer).setUint32(at + IV, sendKey.id);
+        out[at + IV + ID] = clear;
+        out.set(VMAGIC, out.length - VMAGIC.length);
+        frame.data = out.buffer;
+        vcounts.encrypted++;
+        controller.enqueue(frame);
+      } catch {
+        vcounts.errors++;
+      }
+    }
+    async function decryptVideo(frame, controller) {
+      vcounts.received++;
+      const data = new Uint8Array(frame.data);
+      vnote('recv', frame);
+      if (!vtagged(data)) { vcounts.plain++; controller.enqueue(frame); return; }
+      if (!state.videoActive) { vcounts.passed++; controller.enqueue(frame); return; }
+      try {
+        const at = data.length - VTRAILER;
+        const clear = data[at + IV + ID];
+        if (clear > at) throw new Error('bad frame');
+        const key = state.keys.get(new DataView(data.buffer, data.byteOffset, data.length).getUint32(at + IV));
+        if (!key) throw { unknown: true };
+        const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(at, at + IV), additionalData: data.subarray(0, clear) }, key, data.subarray(clear, at)));
+        const out = new Uint8Array(clear + plain.length);
+        out.set(data.subarray(0, clear));
+        out.set(plain, clear);
+        frame.data = out.buffer;
+        vcounts.decrypted++;
+        controller.enqueue(frame);
+      } catch (error) {
+        // Dropped: the decoder asks for a new key frame.
+        if (error?.unknown) vcounts.nokey++; else vcounts.failed++;
+      }
+    }
+
+    return { encrypt, decrypt, encryptVideo, decryptVideo };
   }
 
-  const newState = (active) => ({
-    sendKey: null, keys: new Map(), active,
+  const newState = (active, videoActive = false) => ({
+    sendKey: null, keys: new Map(), active, videoActive,
+    // video: as audio, plus codec (a frame the codec cannot carry encrypted, AV1: dropped)
+    vcounts: { sent: 0, encrypted: 0, clear: 0, empty: 0, waiting: 0, codec: 0, received: 0, decrypted: 0, plain: 0, passed: 0, nokey: 0, failed: 0, errors: 0 },
+    vcodecs: {},
     // sent = encrypted + clear (switched off) + empty + waiting (no key yet, dropped) + errors (dropped)
     // received = decrypted + plain (not encrypted) + passed (switched off) + nokey + failed
     counts: { sent: 0, encrypted: 0, clear: 0, empty: 0, waiting: 0, received: 0, decrypted: 0, plain: 0, passed: 0, nokey: 0, failed: 0, errors: 0 },
@@ -202,15 +285,16 @@
   // ---------- Worker: the RTCRtpScriptTransforms ----------
   // active: the switch when the Worker is made (later changes come as messages), so no frame
   // leaves in the clear while the first message is on its way.
-  function workerMain(frameCrypto, newState, active) {
-    const state = newState(active);
-    const { encrypt, decrypt } = frameCrypto(state);
+  function workerMain(frameCrypto, newState, active, videoActive) {
+    const state = newState(active, videoActive);
+    const { encrypt, decrypt, encryptVideo, decryptVideo } = frameCrypto(state);
     // Keys arrive raw and are imported in order (a key dropped right after it came must stay dropped).
     const importKey = (raw) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
     let queue = Promise.resolve();
     self.onmessage = ({ data }) => {
       if (!data) return;
       if ('active' in data) state.active = !!data.active;
+      if ('videoActive' in data) state.videoActive = !!data.videoActive;
       queue = queue.then(async () => {
         if (data.clear) { state.sendKey = null; state.keys.clear(); }
         if (data.sendKey) state.sendKey = { id: data.sendKey.id, key: await importKey(data.sendKey.raw) };
@@ -218,21 +302,23 @@
         if (data.dropKey) state.keys.delete(data.dropKey);
       }).catch(() => { state.counts.errors++; });
     };
-    setInterval(() => self.postMessage({ counts: state.counts, codecs: state.codecs, streams: state.streams, samples: state.samples, sendKey: !!state.sendKey, keys: state.keys.size }), 1000);
+    setInterval(() => self.postMessage({ counts: state.counts, codecs: state.codecs, streams: state.streams, samples: state.samples, sendKey: !!state.sendKey, keys: state.keys.size, video: state.vcounts, vcodecs: state.vcodecs }), 1000);
     self.onrtctransform = ({ transformer }) => {
-      const send = transformer.options?.side === 'send';
+      const send = transformer.options?.side === 'send', video = transformer.options?.kind === 'video';
+      const transform = video ? (send ? encryptVideo : decryptVideo) : (send ? encrypt : decrypt);
       transformer.readable
-        .pipeThrough(new TransformStream({ transform: send ? encrypt : decrypt }))
+        .pipeThrough(new TransformStream({ transform }))
         .pipeTo(transformer.writable)
         .catch(() => { state.counts.errors++; });
     };
   }
 
   // The switch and the keys (raw, from the key exchange), handed to the Worker.
-  const page = { active: flagOn() };
+  const page = { active: flagOn(), video: videoOn() };
   const ring = { send: null, recv: new Map() }; // send: { id, raw }; recv: id -> raw
   let worker = null, report = null; // report: the worker's latest counters
   const attached = { send: new Set(), recv: new Set() };
+  const video = { send: new Set(), recv: new Set() }; // video senders and receivers with a transform
   function keyMessage(m) {
     if (m.type === 'send-key') { ring.send = { id: m.id, raw: m.raw }; worker?.postMessage({ sendKey: ring.send }); }
     else if (m.type === 'recv-key') { ring.recv.set(m.id, m.raw); worker?.postMessage({ recvKey: { id: m.id, raw: m.raw } }); }
@@ -252,22 +338,23 @@
 
   function ensureWorker() {
     if (worker) return worker;
-    const blob = new Blob([`(${workerMain})(${frameCrypto}, ${newState}, ${page.active});`], { type: 'text/javascript' });
+    const blob = new Blob([`(${workerMain})(${frameCrypto}, ${newState}, ${page.active}, ${page.video});`], { type: 'text/javascript' });
     worker = new Worker(scriptURL(URL.createObjectURL(blob)), { name: 'meet-enhancer-e2ee' });
     worker.onmessage = ({ data }) => { report = data; };
-    worker.postMessage({ active: page.active });
+    worker.postMessage({ active: page.active, videoActive: page.video });
     if (ring.send) worker.postMessage({ sendKey: ring.send });
     for (const [id, raw] of ring.recv) worker.postMessage({ recvKey: { id, raw } });
     return worker;
   }
 
   let ours = false; // true while this file sets a transform (diagnostics below)
-  function attach(object, side) {
-    if (!object || attached[side].has(object) || object.transform) return;
+  function attach(object, side, kind = 'audio') {
+    const set = (kind === 'video' ? video : attached)[side];
+    if (!object || set.has(object) || object.transform) return;
     try {
       ours = true;
-      object.transform = new RTCRtpScriptTransform(ensureWorker(), { side });
-      attached[side].add(object);
+      object.transform = new RTCRtpScriptTransform(ensureWorker(), { side, kind });
+      set.add(object);
     } catch (error) {
       console.warn('[Meet Enhancer] e2ee could not attach', side, error);
     } finally {
@@ -275,16 +362,60 @@
     }
   }
 
-  // An audio transceiver Meet just created or negotiated: both directions, before media flows.
+  // A transceiver Meet just created or negotiated: both directions, before media flows.
   function consider(transceiver) {
-    if (!transceiver || !flagOn()) return;
+    if (!transceiver) return;
     let kind = null;
     try { kind = transceiver.receiver.track?.kind; } catch {}
-    if (kind !== 'audio') return;
-    attach(transceiver.sender, 'send');
-    attach(transceiver.receiver, 'recv');
+    if (kind === 'audio' && flagOn()) {
+      attach(transceiver.sender, 'send');
+      attach(transceiver.receiver, 'recv');
+    } else if (kind === 'video' && videoOn()) {
+      attach(transceiver.sender, 'send', 'video');
+      attach(transceiver.receiver, 'recv', 'video');
+      preferVp9(transceiver.sender);
+    }
   }
-  function scan(pc) { try { for (const t of pc.getTransceivers()) consider(t); } catch {} }
+
+  // ---------- Encrypted video goes as VP9 (AV1 cannot carry it) ----------
+  const isSealable = (codec) => /^video\/(VP8|VP9)$/i.test(codec?.mimeType || '');
+  const vp9Of = (codecs = []) => codecs.find((c) => /^video\/VP9$/i.test(c.mimeType) && !/profile-id=[123]/.test(c.sdpFmtpLine || ''))
+    || codecs.find((c) => /^video\/VP8$/i.test(c.mimeType)) || null;
+  // Meet picks the codec per encoding: in its parameters, AV1 (or any other) becomes VP9.
+  function rewrite(params) {
+    const vp9 = vp9Of(params?.codecs);
+    if (!vp9 || !params.encodings) return false;
+    let changed = false;
+    for (const e of params.encodings) if (!isSealable(e.codec)) { e.codec = vp9; changed = true; }
+    return changed;
+  }
+  let originalSetParameters = null;
+  function preferVp9(sender) {
+    if (!sender || !originalSetParameters) return;
+    let params;
+    try { params = sender.getParameters(); } catch { return; }
+    // Before negotiation there are no codecs yet: done again after it (scan).
+    if (!params.codecs?.length || !rewrite(params)) return;
+    Promise.resolve(originalSetParameters.call(sender, params)).catch((error) => count(`video VP9 not set: ${error.name}`));
+  }
+  try {
+    const proto = RTCRtpSender.prototype;
+    if (!Object.isFrozen(proto)) {
+      originalSetParameters = proto.setParameters;
+      proto.setParameters = { setParameters(params) {
+        if (video.send.has(this) && videoOn() && rewrite(params)) count('video codec set by Meet: swapped for VP9');
+        return originalSetParameters.apply(this, arguments);
+      } }.setParameters;
+    }
+  } catch {}
+  function scan(pc) {
+    try {
+      for (const t of pc.getTransceivers()) {
+        consider(t);
+        if (video.send.has(t.sender)) preferVp9(t.sender);
+      }
+    } catch {}
+  }
 
   // ---------- Hooks on RTCPeerConnection (before Meet freezes it) ----------
   let hooked = false;
@@ -357,8 +488,8 @@
       proto.createEncodedStreams = { createEncodedStreams() {
         let kind = null;
         try { kind = this.track?.kind; } catch {}
-        if (kind === 'audio' && flagOn()) {
-          count(`${side} createEncodedStreams audio refused`);
+        if ((kind === 'audio' && flagOn()) || (kind === 'video' && videoOn())) {
+          count(`${side} createEncodedStreams ${kind} refused`);
           throw new DOMException('Encoded streams are not available.', 'InvalidStateError');
         }
         count(`${side} createEncodedStreams ${kind}`);
@@ -378,6 +509,10 @@
     page.active = !!on;
     worker?.postMessage({ active: page.active });
   }
+  function setVideoActive(on) {
+    page.video = !!on;
+    worker?.postMessage({ videoActive: page.video });
+  }
 
   function status() {
     const live = (set) => [...set].filter((o) => { try { return o.track?.readyState !== 'ended'; } catch { return false; } }).length;
@@ -394,6 +529,10 @@
       samples: report?.samples ?? [],
       sendKey: !!ring.send,
       keys: ring.recv.size,
+      video: {
+        flag: videoOn(), active: page.video, senders: live(video.send), receivers: live(video.recv),
+        counts: report?.video ?? null, codecs: report?.vcodecs ?? {},
+      },
       others: { ...others },
     };
   }
@@ -403,9 +542,10 @@
     const d = event.data;
     if (event.source !== window || !d || typeof d.__meetEnhancerE2ee !== 'string') return;
     if (d.__meetEnhancerE2ee === 'set') setActive(d.active);
+    else if (d.__meetEnhancerE2ee === 'set-video') setVideoActive(d.active);
     else if (d.__meetEnhancerE2ee === 'key' && d.key && (d.key.type === 'clear' || Number.isInteger(d.key.id)) && (d.key.raw === undefined || d.key.raw instanceof ArrayBuffer)) keyMessage(d.key);
     else if (d.__meetEnhancerE2ee === 'status?') window.postMessage({ __meetEnhancerE2ee: 'status', id: d.id, status: status() }, location.origin);
   });
 
-  Object.defineProperty(window, KEY, { value: { version: VERSION, status, setActive, key: keyMessage }, configurable: true });
+  Object.defineProperty(window, KEY, { value: { version: VERSION, status, setActive, setVideoActive, key: keyMessage }, configurable: true });
 })();

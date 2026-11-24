@@ -85,7 +85,7 @@ for (const t of await targets()) {
   if (await evaluate(s, 'chrome.runtime.getManifest().name').catch(() => '') === 'Meet Enhancer') { worker = s; break; }
 }
 if (!worker) { console.error('Meet Enhancer is not loaded in this Chromium.'); process.exit(2); }
-await evaluate(worker, `chrome.storage.local.set({ meetE2eeAudio: true, meetCaptions: { provider: 'meet' } }).then(() => setTimeout(() => chrome.runtime.reload(), 100)), 1`).catch(() => {});
+await evaluate(worker, `chrome.storage.local.set({ meetE2eeAudio: true, meetE2eeVideo: true, meetCaptions: { provider: 'meet' } }).then(() => setTimeout(() => chrome.runtime.reload(), 100)), 1`).catch(() => {});
 await sleep(5000);
 
 // ---- Your tab: to the meeting, in the call ----
@@ -185,6 +185,45 @@ ok('your tab decrypts the guest', h1.decrypted - h0.decrypted > 100 && h1.failed
 ok('the guest decrypts your tab', g1.decrypted - g0.decrypted > 100 && g1.failed === 0, `decrypted +${g1.decrypted - g0.decrypted}, failed ${g1.failed}`);
 ok('your tab sends encrypted, nothing in the clear', h1.encrypted - h0.encrypted > 100 && h1.clear === 0, `encrypted +${h1.encrypted - h0.encrypted}, clear ${h1.clear}`);
 
+// ---- Video: cameras and a screen share, encrypted as VP9 ----
+const vstatus = async (session) => (await evaluate(session, 'window.__meetEnhancerE2ee.status().video').catch(() => null)) || {};
+// Frames Chrome actually decoded in your tab, per incoming video stream.
+const decodedVideo = () => ev(`(async () => { const o = {}; for (const { object, track } of window.__meetEnhancerMedia.receivers()) { if (track?.kind !== 'video') continue; (await object.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.packetsReceived) o[r.ssrc] = { decoded: r.framesDecoded || 0, w: r.frameWidth || 0, h: r.frameHeight || 0 }; }); } return o; })()`);
+const gained = (a, b) => Object.entries(b).map(([k, v]) => ({ ssrc: k, frames: v.decoded - (a[k]?.decoded || 0), size: `${v.w}x${v.h}` })).filter((x) => x.frames > 0);
+let hv0 = await vstatus(page), gv0 = await vstatus(guest), d0 = await decodedVideo();
+await sleep(6000);
+let hv1 = await vstatus(page), gv1 = await vstatus(guest), d1 = await decodedVideo();
+const vdelta = (a, b, k) => (b.counts?.[k] || 0) - (a.counts?.[k] || 0);
+ok('video: your camera goes out encrypted, as VP9, nothing in the clear', vdelta(hv0, hv1, 'encrypted') > 30 && !hv1.counts.clear && !!hv1.codecs.send?.['video/VP9'],
+  `encrypted +${vdelta(hv0, hv1, 'encrypted')}, clear ${hv1.counts?.clear}, AV1 dropped before the switch ${hv1.counts?.codec}, codecs ${JSON.stringify(hv1.codecs.send)}`);
+ok('video: the guest\'s camera goes out encrypted, as VP9', vdelta(gv0, gv1, 'encrypted') > 5 && !gv1.counts.clear, `encrypted +${vdelta(gv0, gv1, 'encrypted')}, codecs ${JSON.stringify(gv1.codecs.send)}`);
+ok('video: the guest decrypts your camera', vdelta(gv0, gv1, 'decrypted') > 30 && !vdelta(gv0, gv1, 'failed'), `decrypted +${vdelta(gv0, gv1, 'decrypted')}, failed ${vdelta(gv0, gv1, 'failed')}`);
+const camera = gained(d0, d1);
+ok('video: your tab decrypts the guest\'s camera and Chrome decodes the picture', vdelta(hv0, hv1, 'decrypted') > 5 && !vdelta(hv0, hv1, 'failed') && camera.length > 0,
+  `decrypted +${vdelta(hv0, hv1, 'decrypted')}, failed ${vdelta(hv0, hv1, 'failed')}, decoded ${JSON.stringify(camera)}`);
+if (process.env.E2EE_SHOTS) fs.writeFileSync(path.join(process.env.E2EE_SHOTS, 'camera.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, page)).data, 'base64'));
+// The guest presents (its "screen" is a canvas): a new connection, encrypted from its start.
+const PRESENT = `[...document.querySelectorAll('button')].find((b) => /^(Share screen|Present now|Apresentar agora|Compartilhar tela)$/i.test(b.getAttribute('aria-label') || ''))`;
+// The guest's window is in the background: its buttons are clicked from its page, as a user
+// gesture (screen sharing needs one; mouse events do not reach it while it presents).
+const gclick = (expr) => send('Runtime.evaluate', { expression: `(${expr})?.click()`, userGesture: true }, guest);
+await gclick(PRESENT);
+let presenting = null;
+for (let i = 0; i < 20 && !presenting; i++) {
+  await sleep(1500);
+  const d = await decodedVideo();
+  presenting = Object.entries(d).find(([, v]) => v.w >= 960) || null;
+}
+const hv2 = await vstatus(page), d2 = await decodedVideo();
+await sleep(5000);
+const hv3 = await vstatus(page), d3 = await decodedVideo();
+const screen = gained(d2, d3).filter((x) => /^(9[6-9]\d|1\d{3,})x/.test(x.size));
+ok('screen share: the guest\'s presentation reaches your tab encrypted and Chrome decodes it', !!presenting && vdelta(hv2, hv3, 'decrypted') > 10 && !vdelta(hv2, hv3, 'failed') && screen.length > 0,
+  `presenting ${presenting ? presenting[1].w + 'x' + presenting[1].h : 'no'}, decrypted +${vdelta(hv2, hv3, 'decrypted')}, failed ${vdelta(hv2, hv3, 'failed')}, decoded ${JSON.stringify(screen)}, guest sends ${JSON.stringify((await vstatus(guest)).codecs?.send)}`);
+if (process.env.E2EE_SHOTS) fs.writeFileSync(path.join(process.env.E2EE_SHOTS, 'screen.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, page)).data, 'base64'));
+await gclick(`[...document.querySelectorAll('button')].find((b) => /(Stop presenting|Parar apresentação|Parar de apresentar)/i.test((b.getAttribute('aria-label') || '') + b.textContent))`);
+await sleep(2000);
+
 // ---- Google Meet's captions: nothing ----
 const CAPTIONS_BUTTON = `document.querySelector('button[aria-label="Captions and translation"],button[aria-label="Legendas e tradução"]')`;
 const REGION = `document.querySelector('[role="region"][aria-label="Legendas"],[role="region"][aria-label="Captions"]')`;
@@ -232,13 +271,14 @@ ok('Meet Enhancer transcription writes what the guest says', ourText.split(/\s+/
 // ---- Meet's chat, encrypted (meet-chat-e2ee.js) ----
 const CHAT_BUTTON = `[...document.querySelectorAll('button')].find((b) => /^(Chat com todos|Chat with everyone|Conversar com todos)/i.test(b.getAttribute('aria-label') || ''))`;
 const CHAT_BOX = `document.querySelector('textarea[jsname="YPqjbf"],textarea[aria-label="Send a message"],textarea[aria-label="Enviar uma mensagem"]')`;
-const openChat = async (session) => { for (let i = 0; i < 6 && !await evaluate(session, `!!${CHAT_BOX}?.offsetWidth`).catch(() => false); i++) { await clickAt(session, CHAT_BUTTON); await sleep(1500); } };
+const openChat = async (session) => { for (let i = 0; i < 6 && !await evaluate(session, `!!${CHAT_BOX}?.offsetWidth`).catch(() => false); i++) { if (session === guest) await gclick(CHAT_BUTTON); else await clickAt(session, CHAT_BUTTON); await sleep(1500); } };
 const pageText = (session) => evaluate(session, 'document.body.innerText').catch(() => '');
 await evx(`chrome.storage.local.set({ meetE2eeChat: true })`);
 await openChat(page); await openChat(guest);
 // You -> the guest: typed and sent with the real keyboard.
 const mine = `Mensagem secreta do chat ${Date.now().toString(36)}`;
 await clickAt(page, CHAT_BOX);
+await ev(`(() => { const b = ${CHAT_BOX}; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
 await send('Input.insertText', { text: mine }, page);
 for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) }, page);
 let token = null;
@@ -260,8 +300,10 @@ await evx(`chrome.storage.local.set({ meetE2eeChat: false })`);
 // ---- Control: the guest's encryption off, Google's captions must work ----
 await evx(`globalThis.__meetEnhancerSupportController.captions().choose('meet')`).catch(() => {});
 await gev('window.__meetEnhancerE2ee.setActive(false); window.__virtualSpeaker.restart(); 1');
+const gc0 = (await evaluate(guest, 'window.__meetEnhancerE2ee.status().counts')).clear;
 const control = await googleCaptions(30);
-ok('control, guest NOT encrypted: Google Meet captions do work', control.length > 0, control.slice(-5).join(' | '));
+const gc1 = (await evaluate(guest, 'window.__meetEnhancerE2ee.status().counts')).clear;
+ok('control, guest NOT encrypted: Google Meet captions do work', control.length > 0, control.length ? control.slice(-5).join(' | ') : `(nothing; the guest sent ${gc1 - gc0} audio frames in the clear meanwhile)`);
 await gev('window.__meetEnhancerE2ee.setActive(true); 1');
 await evx(`globalThis.__meetEnhancerSupportController.captions().choose('enhancer')`).catch(() => {});
 

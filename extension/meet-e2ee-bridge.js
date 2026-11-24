@@ -16,12 +16,13 @@
      await MeetE2ee.set(true);    // saves it; every Meet tab and the popup follow
      await MeetE2ee.status();     // meet-e2ee.js status() in this page, or null
      MeetE2ee.keys();             // the key exchange: { connected, peers, known, code }
-     MeetE2ee.onChange((on) => …) // the switch; MeetE2ee.onKeys((keys) => …) the key exchange */
+     MeetE2ee.onChange((on) => …) // the audio switch; getVideo / setVideo / onVideoChange the video's
+     MeetE2ee.onKeys((keys) => …) // the key exchange */
 (() => {
   'use strict';
-  const STORE = 'meetE2eeAudio';
-  const FLAG = 'meetEnhancerE2eeAudio'; // same name in meet-e2ee.js
-  const listeners = new Set(), keyListeners = new Set();
+  const STORE = 'meetE2eeAudio', VIDEO_STORE = 'meetE2eeVideo';
+  const FLAG = 'meetEnhancerE2eeAudio', VIDEO_FLAG = 'meetEnhancerE2eeVideo'; // same names in meet-e2ee.js
+  const listeners = new Set(), keyListeners = new Set(), videoListeners = new Set();
 
   // Key exchange over the meeting's room; the keys go to meet-e2ee.js.
   const exchange = MeetE2eeKeys.start({
@@ -40,12 +41,22 @@
     try { return (await chrome.storage.local.get(STORE))[STORE] === true; } catch { return false; }
   }
   async function set(on) { await chrome.storage.local.set({ [STORE]: !!on }); }
+  async function getVideo() {
+    try { return (await chrome.storage.local.get(VIDEO_STORE))[VIDEO_STORE] === true; } catch { return false; }
+  }
+  async function setVideo(on) { await chrome.storage.local.set({ [VIDEO_STORE]: !!on }); }
 
   async function apply() {
     const on = await get();
     try { if (on) localStorage.setItem(FLAG, 'on'); else localStorage.removeItem(FLAG); } catch {}
     window.postMessage({ __meetEnhancerE2ee: 'set', active: on }, location.origin);
     for (const fn of [...listeners]) { try { fn(on); } catch (error) { console.error(error); } }
+  }
+  async function applyVideo() {
+    const on = await getVideo();
+    try { if (on) localStorage.setItem(VIDEO_FLAG, 'on'); else localStorage.removeItem(VIDEO_FLAG); } catch {}
+    window.postMessage({ __meetEnhancerE2ee: 'set-video', active: on }, location.origin);
+    for (const fn of [...videoListeners]) { try { fn(on); } catch (error) { console.error(error); } }
   }
 
   function status() {
@@ -62,7 +73,11 @@
     });
   }
 
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && STORE in changes) void apply(); });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (STORE in changes) void apply();
+    if (VIDEO_STORE in changes) void applyVideo();
+  });
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id || sender.tab) return; // extension pages only
     if (message?.type !== 'MEET_E2EE_STATUS') return;
@@ -70,13 +85,15 @@
     return true;
   });
   void apply();
+  void applyVideo();
 
   globalThis.MeetE2ee = {
-    get, set, status,
+    get, set, getVideo, setVideo, status,
     keys: () => exchange.state(),
     sealText: (text) => exchange.sealText(text),
     openText: (token) => exchange.openText(token),
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    onVideoChange(fn) { videoListeners.add(fn); return () => videoListeners.delete(fn); },
     onKeys(fn) { keyListeners.add(fn); return () => keyListeners.delete(fn); },
   };
 })();

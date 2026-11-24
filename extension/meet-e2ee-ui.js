@@ -119,6 +119,13 @@
     const rejoin = el('button', { type: 'button', hidden: true, onclick: () => location.reload() }, icon(PATHS.refresh), tr('Reload and rejoin', 'Recarregar e entrar de novo'));
     const alertText = el('span', {});
     const alert = el('div', { class: 'alert', role: 'status', hidden: true }, icon(PATHS.warning), alertText);
+    const videoToggle = el('input', { type: 'checkbox', role: 'switch', onchange: () => { void MeetE2ee.setVideo(videoToggle.checked).then(refresh); } });
+    const videoTitle = el('p', { class: 'title' });
+    const videoSub = el('span', { class: 'sub' });
+    const videoIcon = el('span', { style: 'display:contents' });
+    const videoStateRow = el('div', { class: 'row state' }, videoIcon, el('div', { class: 'grow' }, videoTitle, videoSub));
+    const videoCounts = el('p', { class: 'counts', hidden: true });
+    const videoRejoin = el('button', { type: 'button', hidden: true, onclick: () => location.reload() }, icon(PATHS.refresh), tr('Reload and rejoin', 'Recarregar e entrar de novo'));
     const chatToggle = el('input', { type: 'checkbox', role: 'switch', onchange: () => { void chat.set(chatToggle.checked).then(refresh); } });
     const chatState = el('p', { class: 'counts' });
 
@@ -131,6 +138,12 @@
             el('span', { class: 'sub' }, tr('Best turned on before joining. Everyone in the call needs it on.', 'Melhor ligar antes de entrar. Todos na chamada precisam ligar.'))),
           el('span', { class: 'switch' }, toggle, el('span', { class: 'knob' }, icon(PATHS.check)))),
         state, code, counts, alert, rejoin),
+      el('section', { class: 'card' },
+        el('label', { class: 'option' },
+          el('span', { class: 'grow' }, el('span', { class: 'title' }, tr('Encrypt video (camera and screen share)', 'Criptografar o vídeo (câmera e apresentação)')),
+            el('span', { class: 'sub' }, tr('Best turned on before joining; a presentation started after it is on is encrypted too. People without it see a frozen or broken picture.', 'Melhor ligar antes de entrar; uma apresentação iniciada depois de ligar já sai criptografada. Quem não ligar vê a imagem travada ou quebrada.'))),
+          el('span', { class: 'switch' }, videoToggle, el('span', { class: 'knob' }, icon(PATHS.check)))),
+        videoStateRow, videoCounts, videoRejoin),
       el('section', { class: 'card' },
         el('label', { class: 'option' },
           el('span', { class: 'grow' }, el('span', { class: 'title' }, tr('Encrypt chat messages', 'Criptografar as mensagens do chat')),
@@ -161,11 +174,29 @@
       }
       stateTitle.textContent = view.title;
       stateSub.textContent = view.sub;
+      // Video: the same states as the audio.
+      const videoSwitch = await MeetE2ee.getVideo();
+      const v = s?.video;
+      const vview = !s?.hooked ? { kind: 'reload', title: view.title, sub: view.sub }
+        : !videoSwitch ? { kind: 'off', title: tr('Off', 'Desligada'), sub: tr('Camera and screen share go through Meet as usual.', 'Câmera e apresentação passam pelo Meet normalmente.') }
+        : v && v.senders + v.receivers > 0 ? { kind: 'on', title: tr('Encrypting the video', 'Criptografando o vídeo'), sub: tr('Sent as VP9: Google’s servers relay only what they cannot see.', 'Vai em VP9: os servidores do Google só repassam o que não conseguem ver.') }
+        : MeetMap.leave?.() ? { kind: 'rejoin', title: tr('Rejoin the call to encrypt the camera', 'Entre de novo na chamada para criptografar a câmera'), sub: tr('A presentation you start from now on is already encrypted.', 'Uma apresentação que você iniciar agora já sai criptografada.') }
+        : { kind: 'ready', title: tr('On', 'Ligada'), sub: tr('Encrypted as soon as you join.', 'Criptografado assim que você entrar.') };
+      videoToggle.checked = videoSwitch;
+      videoIcon.replaceChildren(icon(vview.kind === 'on' || vview.kind === 'ready' ? LOCK : PATHS.lockOpen));
+      videoStateRow.className = `row state ${vview.kind === 'on' ? 'on' : vview.kind === 'rejoin' || vview.kind === 'reload' ? 'pending' : ''}`;
+      videoTitle.textContent = vview.title;
+      videoSub.textContent = vview.sub;
+      videoRejoin.hidden = vview.kind !== 'rejoin';
+      const vc = v?.counts;
+      videoCounts.hidden = vview.kind !== 'on' || !vc;
+      if (!videoCounts.hidden) videoCounts.textContent = tr(`Frames sent encrypted: ${number(vc.encrypted)} · Received and decrypted: ${number(vc.decrypted)}`, `Quadros enviados criptografados: ${number(vc.encrypted)} · Recebidos e decifrados: ${number(vc.decrypted)}`);
       const cs = chat.status();
       chatToggle.checked = cs.on;
       chatState.textContent = !cs.on ? tr('Off: chat messages go as usual. Encrypted messages from others are still read.', 'Desligada: as mensagens vão normalmente. Mensagens criptografadas dos outros continuam sendo lidas.')
         : tr(`On · messages read here: ${number(cs.opened)}${cs.unreadable ? ` · waiting for a key: ${number(cs.unreadable)}` : ''}`, `Ligada · mensagens lidas aqui: ${number(cs.opened)}${cs.unreadable ? ` · esperando a chave: ${number(cs.unreadable)}` : ''}`);
-      entry.setSubtitle(`${tr('Audio', 'Áudio')}: ${view.short.toLowerCase()} · Chat: ${cs.on ? tr('on', 'ligado') : tr('off', 'desligado')}`);
+      const onNames = [on && tr('audio', 'áudio'), videoSwitch && tr('video', 'vídeo'), cs.on && 'chat'].filter(Boolean);
+      entry.setSubtitle(onNames.length ? `${tr('On', 'Ligada')}: ${onNames.join(', ')}${view.kind === 'rejoin' || vview.kind === 'rejoin' ? ` · ${tr('rejoin to apply', 'entre de novo')}` : ''}` : tr('Off', 'Desligada'));
       rejoin.hidden = !(view.kind === 'rejoin' || view.kind === 'reload');
       rejoin.lastChild.textContent = view.kind === 'reload' ? tr('Reload', 'Recarregar') : tr('Reload and rejoin', 'Recarregar e entrar de novo');
       const c = s?.counts;
@@ -192,12 +223,13 @@
     const offChange = MeetE2ee.onChange(() => { void refresh(); });
     const offKeys = MeetE2ee.onKeys(() => { void refresh(); });
     const offChat = chat.onChange(() => { void refresh(); });
+    const offVideo = MeetE2ee.onVideoChange(() => { void refresh(); });
     const timer = setInterval(() => { void refresh(); }, 2000);
     void refresh();
 
     return {
       window: win,
-      stop() { clearInterval(timer); offChange(); offKeys(); offChat(); entry.remove(); win.destroy(); },
+      stop() { clearInterval(timer); offChange(); offKeys(); offChat(); offVideo(); entry.remove(); win.destroy(); },
     };
   }
 
