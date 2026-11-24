@@ -16,6 +16,10 @@
      so the server cannot pass a message off as someone else's or redirect it. A message whose key
      has not arrived yet waits for it (KEY_WAIT_MS). Only this exchange ({ ch: 'e2ee' }) travels in
      the clear: public keys and sealed keys.
+   - Meet chat messages (sealText / openText, for meet-chat-e2ee.js): text sealed with the sender's
+     key into a token for Meet's chat: base64url of [1][key id: 4][IV: 12][ciphertext], bound to
+     the meeting code. Chat stays on screen after keys change, so every key seen in this session is
+     kept for it.
    - Someone leaves: everyone draws a new key, so the one who left cannot read what follows. Peers
      get it before it is used (ROTATE_DELAY_MS).
    - Security code: 6 digits from every public key in use. Everyone seeing the same code means
@@ -26,6 +30,7 @@
      const keys = MeetE2eeKeys.start({ post, meeting: () => code, onChange });
      connection.setCrypto(keys.crypto); keys.attach(connection);
      keys.state();              // { connected, peers, known, code }
+     await keys.sealText('hi'); await keys.openText(token);  // Meet chat (null if not readable)
    post({ type: 'send-key', id, raw } | { type: 'recv-key', id, raw } | { type: 'drop-key', id })
    hands the audio keys to meet-e2ee.js (which uses them only while encrypted audio is on). */
 (() => {
@@ -50,6 +55,7 @@
     // participantId -> { pub, seal: Promise<CryptoKey>, keys: Map(id -> { message: Promise<CryptoKey> }), order: [ids] }
     const peers = new Map();
     const waiting = new Map(); // `${peer}|${id}` -> [resolve]: messages waiting for that key
+    const session = new Map(); // key id -> Promise<CryptoKey>: every message key seen, for chat history
     let code = '';
 
     const self = () => connection?.self?.participantId || '';
@@ -69,6 +75,7 @@
       const raw = crypto.getRandomValues(new Uint8Array(32)).buffer;
       const key = { id: randomId(), raw };
       key.derived = derive(raw);
+      session.set(key.id, key.derived.then((d) => d.message));
       return key;
     }
     let mine = newKey(); // this instance's key, the one it seals with
@@ -138,6 +145,7 @@
           const raw = await subtle.decrypt({ name: 'AES-GCM', iv: unb64(m.iv), additionalData: enc.encode(`${from}>${self()}|${m.id}`) }, await p.seal, unb64(m.box));
           const derived = derive(raw);
           p.keys.set(m.id, { message: derived.then((d) => d.message) });
+          session.set(m.id, p.keys.get(m.id).message);
           p.order.push(m.id);
           post({ type: 'recv-key', id: m.id, raw: await (await derived).audio });
           for (const resolve of waiting.get(`${from}|${m.id}`) || []) resolve();
@@ -182,6 +190,32 @@
       },
     };
 
+    // ---- Meet chat ----
+    const chatData = () => enc.encode(`meet chat v1|${meeting()}`);
+    const b64url = (bytes) => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const unb64url = (text) => unb64(text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4));
+    async function sealText(text) {
+      const key = mine, { message } = await key.derived;
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const c = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: chatData() }, await message, enc.encode(text)));
+      const out = new Uint8Array(1 + 4 + 12 + c.length);
+      out[0] = 1;
+      new DataView(out.buffer).setUint32(1, key.id);
+      out.set(iv, 5);
+      out.set(c, 17);
+      return b64url(out);
+    }
+    // The text, or null: not a token, a key this instance never got, or forged.
+    async function openText(token) {
+      try {
+        const bytes = unb64url(token);
+        if (bytes.length < 1 + 4 + 12 + 16 || bytes[0] !== 1) return null;
+        const key = session.get(new DataView(bytes.buffer, bytes.byteOffset).getUint32(1));
+        if (!key) return null;
+        return dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(5, 17), additionalData: chatData() }, await key, bytes.subarray(17)));
+      } catch { return null; }
+    }
+
     async function refreshCode() {
       const pubs = [...peers.values()].map((p) => p.pub);
       if (!pubs.length) { code = ''; return; }
@@ -220,7 +254,7 @@
       };
     }
 
-    return { attach, crypto: crypto_, state, stop() { attach(null); } };
+    return { attach, crypto: crypto_, state, sealText, openText, stop() { attach(null); } };
   }
 
   globalThis.MeetE2eeKeys = { start };

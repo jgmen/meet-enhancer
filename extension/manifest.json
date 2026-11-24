@@ -66,6 +66,7 @@
         "meet-captions.js",
         "meet-e2ee-keys.js",
         "meet-e2ee-bridge.js",
+        "meet-chat-e2ee.js",
         "meet-e2ee-ui.js",
         "content.js"
       ],

@@ -74,6 +74,8 @@
   globalThis.MeetE2ee = {
     get, set, status,
     keys: () => exchange.state(),
+    sealText: (text) => exchange.sealText(text),
+    openText: (token) => exchange.openText(token),
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     onKeys(fn) { keyListeners.add(fn); return () => keyListeners.delete(fn); },
   };

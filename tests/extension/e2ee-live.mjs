@@ -229,6 +229,34 @@ for (let end = Date.now() + 180000; Date.now() < end;) {
 const ourText = [...heard.values()].join(' … ');
 ok('Meet Enhancer transcription writes what the guest says', ourText.split(/\s+/).filter(Boolean).length >= 15, ourText.slice(-300) || JSON.stringify(ours));
 
+// ---- Meet's chat, encrypted (meet-chat-e2ee.js) ----
+const CHAT_BUTTON = `[...document.querySelectorAll('button')].find((b) => /^(Chat com todos|Chat with everyone|Conversar com todos)/i.test(b.getAttribute('aria-label') || ''))`;
+const CHAT_BOX = `document.querySelector('textarea[jsname="YPqjbf"],textarea[aria-label="Send a message"],textarea[aria-label="Enviar uma mensagem"]')`;
+const openChat = async (session) => { for (let i = 0; i < 6 && !await evaluate(session, `!!${CHAT_BOX}?.offsetWidth`).catch(() => false); i++) { await clickAt(session, CHAT_BUTTON); await sleep(1500); } };
+const pageText = (session) => evaluate(session, 'document.body.innerText').catch(() => '');
+await evx(`chrome.storage.local.set({ meetE2eeChat: true })`);
+await openChat(page); await openChat(guest);
+// You -> the guest: typed and sent with the real keyboard.
+const mine = `Mensagem secreta do chat ${Date.now().toString(36)}`;
+await clickAt(page, CHAT_BOX);
+await send('Input.insertText', { text: mine }, page);
+for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) }, page);
+let token = null;
+for (let i = 0; i < 20 && !token; i++) { await sleep(1000); token = (await pageText(guest)).match(/mex1:([A-Za-z0-9_-]{40,})/)?.[1] ?? null; }
+const guestScreen = await pageText(guest);
+ok('chat: what Google delivers is only a code (the guest\'s screen, no extension)', !!token && !guestScreen.includes(mine), token ? `mex1:${token.slice(0, 40)}…` : '(no message arrived)');
+const openedByGuest = token ? await guestKeys.openText(token) : null;
+ok('chat: with the exchanged keys, the guest reads it', openedByGuest === mine, String(openedByGuest));
+ok('chat: your own message shows as text, with a lock, in your chat', (await pageText(page)).includes(`🔒 ${mine}`));
+// The guest -> you: sealed with the guest's key, sent through its chat box.
+const theirs = `Resposta criptografada do convidado ${Date.now().toString(36)}`;
+const sealed = `🔒 Encrypted message (Meet Enhancer) mex1:${await guestKeys.sealText(theirs)}`;
+await gev(`(async () => { const b = ${CHAT_BOX}; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(b, ${JSON.stringify(sealed)}); b.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); document.querySelector('button[jsname="SoqoBf"],button[aria-label="Send a message"],button[aria-label="Enviar uma mensagem"]').click(); return 1; })()`);
+let shown = false;
+for (let i = 0; i < 20 && !shown; i++) { await sleep(1000); shown = (await pageText(page)).includes(`🔒 ${theirs}`); }
+ok('chat: a message the guest sealed shows as text in your chat', shown, shown ? theirs : (await pageText(page)).match(/mex1:\S{0,30}/)?.[0] || '(not arrived)');
+await evx(`chrome.storage.local.set({ meetE2eeChat: false })`);
+
 // ---- Control: the guest's encryption off, Google's captions must work ----
 await evx(`globalThis.__meetEnhancerSupportController.captions().choose('meet')`).catch(() => {});
 await gev('window.__meetEnhancerE2ee.setActive(false); window.__virtualSpeaker.restart(); 1');

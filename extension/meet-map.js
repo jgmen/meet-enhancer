@@ -41,6 +41,9 @@
     aside: 'aside',
     heading: '[role="heading"]',
     chatByLabel: 'button[aria-label="Chat with everyone"],button[aria-label="Conversar com todos"]',
+    // The chat's message box and its send button (Meet keeps the panel in the page once opened).
+    chatInput: 'textarea[jsname="YPqjbf"],textarea[aria-label="Send a message"],textarea[aria-label="Enviar uma mensagem"]',
+    chatSend: 'button[jsname="SoqoBf"],button[aria-label="Send a message"],button[aria-label="Enviar uma mensagem"]',
     panelClose: 'button[aria-label="Close"],button[aria-label="Fechar"]',
     callOptionsButton: 'button[jsname="NakZHc"][aria-haspopup="menu"],button[aria-label="More options"],button[aria-label="Mais opções"]',
     callOptionsMenu: 'ul[role="menu"]',
