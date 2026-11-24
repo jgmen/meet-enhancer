@@ -189,8 +189,9 @@
       const blocks = mime === 'audio/red' ? parseRed(data) : null;
       const sealed = blocks ? blocks.some((b) => tagged(b.data)) : tagged(data);
       if (!sealed) { counts.plain++; controller.enqueue(frame); return; }
-      // Switched off: encrypted frames go on as they are (what Meet's servers get).
-      if (!state.active) { counts.passed++; controller.enqueue(frame); return; }
+      // Switched off, a frame from someone still in Full (the call switches over within a moment)
+      // is still decrypted when its key is here; otherwise it goes on as it is.
+      const active = state.active;
       try {
         let out;
         if (blocks) {
@@ -207,6 +208,7 @@
         counts.decrypted++;
         controller.enqueue(frame);
       } catch (error) {
+        if (!active) { counts.passed++; controller.enqueue(frame); return; }
         // Dropped, so the decoder conceals it instead of playing noise: a key not here (yet), or
         // another key, or damaged.
         if (error?.unknown) counts.nokey++; else counts.failed++;
@@ -259,7 +261,7 @@
       const data = new Uint8Array(frame.data);
       vnote('recv', frame);
       if (!vtagged(data)) { vcounts.plain++; controller.enqueue(frame); return; }
-      if (!state.videoActive) { vcounts.passed++; controller.enqueue(frame); return; }
+      const active = state.videoActive; // switched off: as for audio
       try {
         const at = data.length - VTRAILER;
         const clear = data[at + IV + ID];
@@ -274,6 +276,7 @@
         vcounts.decrypted++;
         controller.enqueue(frame);
       } catch (error) {
+        if (!active) { vcounts.passed++; controller.enqueue(frame); return; }
         // Dropped: the decoder asks for a new key frame.
         if (error?.unknown) vcounts.nokey++; else vcounts.failed++;
       }

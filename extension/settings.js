@@ -268,7 +268,7 @@ void load().then(refresh).then(refreshCaptions);
     if ((s?.mode ?? preference) !== 'full') { result.textContent = ''; return; }
     const prefix = preference === 'auto' ? 'Full mode is on for this meeting. ' : '';
     const showStatus = (text) => { result.textContent = prefix + text; };
-    if (!s || s.unreachable) { showStatus(meetTab ? 'Reload the Meet tab to start encryption.' : 'Full mode selected for the next meeting.'); return; }
+    if (!s || s.unreachable) { showStatus(meetTab ? 'Reload the Meet tab to start encryption.' : 'Full: encryption turns on when you meet someone with Meet Enhancer.'); return; }
     if (!s.hooked) { showStatus('Reload the Meet tab to start encryption.'); return; }
     if (s.blocked || s.video?.blocked) { showStatus('Outgoing media blocked. Reload and rejoin to start encryption.'); return; }
     if (!s.active || !s.video?.active) { showStatus('Starting encryption…'); return; }

@@ -1,21 +1,28 @@
-/* A two-person Full mode offer. Mode changes and votes travel through the encrypted room. */
+/* A two-person Full mode offer, made as the call begins: once both people are in the call with
+   Meet Enhancer (each heard from the other through the call's shared mode, meet-call-mode.js) and
+   their keys are exchanged, after OFFER_AFTER_MS for the call to settle. Only while no one has
+   chosen a mode for this call yet (fresh): after a choice, a "no", or Full turned off, it isn't
+   offered again (onDecline marks the call decided). With the Full preference (autoAgree) this side
+   agrees without asking. Mode changes and votes travel through the encrypted room. */
 (() => {
   'use strict';
-  const OFFER_AFTER_MS = 30000;
+  const OFFER_AFTER_MS = 2000;
   const NEGOTIATION_TIMEOUT_MS = 12000;
   const START_LEAD_MS = 2000;
 
-  function start({ notify }) {
+  // peers: the room participants in the call with Meet Enhancer; fresh: no mode chosen in this call yet.
+  function start({ notify, setMode, peers = null, fresh = () => true, autoAgree = () => false, onDecline = () => {} }) {
     const pt = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
     const tr = (en, br) => pt ? br : en;
     let mode, connection, pair, unsubscribe = [];
 
     function eligiblePeer() {
       const room = MeetRoom.current();
-      if (mode !== 'auto' || connection?.status !== 'open' || connection.peers.size !== 1 || !connection.self ||
+      if (mode !== 'auto' || !fresh() || connection?.status !== 'open' || !connection.self ||
           room?.connection !== connection || room.meeting !== MeetRoom.meetingFromUrl() ||
-          !MeetMap.leave() || MeetMap.callPeopleCount() !== 2 || MeetE2ee.keys().peers !== 1) return null;
-      return connection.peers.values().next().value;
+          !MeetMap.leave() || MeetMap.callPeopleCount() !== 2 || MeetE2ee.keys().peers < 1) return null;
+      const ids = peers ? peers() : [...connection.peers.keys()];
+      return ids.length === 1 ? connection.peers.get(ids[0]) ?? null : null;
     }
     const isCurrent = (trial) => trial === pair && eligiblePeer() === trial.peer;
 
@@ -45,6 +52,7 @@
       if (!isCurrent(trial) || trial.phase === 'finished') return;
       send(trial, 'decline');
       finish(trial);
+      onDecline();
     }
 
     function prepare(trial) {
@@ -56,25 +64,28 @@
       send(trial, 'prepare');
     }
 
+    function agree(trial) {
+      if (!isCurrent(trial) || trial.phase !== 'offered') return;
+      trial.mine = true;
+      send(trial, 'accept');
+      prepare(trial);
+      if (!trial.theirs) {
+        trial.dismiss = notify(tr('Waiting for the other person to agree.', 'Aguardando a outra pessoa aceitar.'));
+        trial.timer = setTimeout(() => decline(trial), NEGOTIATION_TIMEOUT_MS + 15000);
+      }
+    }
+
     function offer(trial) {
       if (!isCurrent(trial)) return;
       trial.phase = 'offered';
+      if (autoAgree()) { agree(trial); return; }
       trial.dismiss = notify(tr(
         'Turn on end-to-end encryption for audio, video and chat? Full mode starts when both people agree.',
         'Ativar criptografia de ponta a ponta no áudio, vídeo e chat? O modo Completo começa quando os dois aceitarem.'), {
         label: tr('Agree', 'Aceitar'),
         dismiss: tr('Stay in Automatic', 'Continuar no Automático'),
         onDismiss: () => decline(trial),
-        run: () => {
-          if (!isCurrent(trial) || trial.phase !== 'offered') return;
-          trial.mine = true;
-          send(trial, 'accept');
-          prepare(trial);
-          if (!trial.theirs) {
-            trial.dismiss = notify(tr('Waiting for the other person to agree.', 'Aguardando a outra pessoa aceitar.'));
-            trial.timer = setTimeout(() => decline(trial), NEGOTIATION_TIMEOUT_MS + 15000);
-          }
-        },
+        run: () => agree(trial),
       });
     }
 
@@ -83,7 +94,7 @@
       trial.phase = 'scheduled';
       trial.timer = setTimeout(() => {
         if (!isCurrent(trial) || trial.phase !== 'scheduled') return;
-        void MeetMode.setForCall('full');
+        setMode('full');
       }, Math.max(0, trial.at - performance.now()));
     }
 
@@ -96,7 +107,7 @@
       if (message.step === 'hello') {
         if (typeof message.id !== 'string' || message.id.length !== 36 || message.id === trial.remote) return;
         finish(trial);
-        // Bind votes to this pair of browser sessions. A rejoin starts a fresh 30-second wait.
+        // Bind votes to this pair of browser sessions. A rejoin starts a fresh wait.
         Object.assign(trial, { remote: message.id, phase: 'waiting', mine: false, theirs: false });
         send(trial, 'hello');
         trial.timer = setTimeout(() => offer(trial), OFFER_AFTER_MS);

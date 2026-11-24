@@ -2,11 +2,16 @@
    change only the current meeting in this tab.
 
    - off:  nothing of the extension runs in the meeting (content.js starts nothing): plain Meet.
-   - auto (default): the tools (Canvas, assistant, PDFs, transcription...). The call starts with
-     Meet's normal media and chat and switches to Full when another participant enables it.
-   - full: everything, with the call's audio, video and chat encrypted end to end. Meant for
-     meetings where everyone has the extension: the others hear noise, see a broken picture and
-     read codes, and Meet Enhancer says so instead of lowering the protection.
+   - auto (default): the tools (Canvas, assistant, PDFs, transcription...), and when the call
+     meets someone with the extension, an offer to encrypt it (meet-full-offer.js).
+   - full: the same, but that offer is agreed to without asking.
+
+   Every call starts without encryption whatever the preference, so someone without the
+   extension never hears or sees it glitch while it turns off: get() and follow() give the
+   call's mode (auto until the call decides), preference() the saved choice. In a call, Automatic
+   and Full are one state shared by everyone with the extension (meet-call-mode.js): a change by
+   one reaches all, and Full turns off for everyone when someone without the extension joins.
+   A reload keeps the call's mode (sessionStorage).
 
    The saved encryption switches follow the default mode for compatibility with older builds.
    During the call, audio, video and chat follow the effective mode of this tab.
@@ -14,11 +19,12 @@
    Meet sets the call's connection up on the "Ready to join?" screen already, as the page loads
    (measured), and encryption can only be fitted to it then. So in auto and full the page is
    "armed" from the start (localStorage meetEnhancerE2eeArmed, read by meet-e2ee.js as the page
-   loads): frames pass through untouched until full turns encryption on, which then works at once,
-   even during a call. Off leaves Meet untouched. A choice on that screen that crosses this line
+   loads): frames pass through untouched until the call turns encryption on, which then works at
+   once. Off leaves Meet untouched. A choice on that screen that crosses this line
    (off <-> the others) reloads the screen, before joining.
 
-     await MeetMode.get();  await MeetMode.setForCall('full');  MeetMode.follow((mode) => …); */
+     await MeetMode.get();  await MeetMode.preference();  await MeetMode.setForCall('full');
+     MeetMode.follow((mode) => …); */
 (() => {
   'use strict';
   const STORE = 'meetMode';
@@ -41,10 +47,11 @@
   }
   callMode = readCallMode();
   if (!callMode) rememberCall(null);
-  const effective = (mode) => callMode?.path === location.pathname ? callMode.mode : mode;
+  // The call's mode: what this call settled on, else the preference with encryption not yet on.
+  const effective = (mode) => callMode?.path === location.pathname ? callMode.mode : mode === 'full' ? 'auto' : mode;
 
-  function rememberCall(mode, stayAuto = false) {
-    callMode = mode ? { path: location.pathname, mode, stayAuto } : null;
+  function rememberCall(mode) {
+    callMode = mode ? { path: location.pathname, mode } : null;
     try {
       if (callMode) sessionStorage.setItem(CALL_MODE, JSON.stringify(callMode));
       else sessionStorage.removeItem(CALL_MODE);
@@ -52,11 +59,12 @@
   }
 
   async function get() { return effective(savedMode ?? await ready); }
+  async function preference() { return savedMode ?? await ready; }
   async function setForCall(mode) {
     mode = valid(mode);
     const current = await get();
     if (current === mode) return;
-    rememberCall(mode, mode === 'auto' && current === 'full');
+    rememberCall(mode);
     publish();
   }
   // First use, or switches left from an older build: they follow the mode.
@@ -82,12 +90,11 @@
     reloading = true;
     location.reload();
   }
+  // Armed unless Off; never encrypting from the start (older builds set the media flags for Full).
   function saveMediaDefaults(mode) {
     try {
       if (mode === 'off') localStorage.removeItem(ARMED); else localStorage.setItem(ARMED, 'on');
-      for (const flag of MEDIA_FLAGS) {
-        if (mode === 'full') localStorage.setItem(flag, 'on'); else localStorage.removeItem(flag);
-      }
+      for (const flag of MEDIA_FLAGS) localStorage.removeItem(flag);
     } catch {}
   }
 
@@ -121,14 +128,6 @@
     listeners.add(listener);
     void ready.then(() => { if (!delivered && listeners.has(listener)) listener(effective(savedMode)); });
     return () => listeners.delete(listener);
-  }
-
-  function enableFullForCall() {
-    trackCall(true);
-    if (effective(savedMode) !== 'auto' || (callMode?.mode === 'auto' && callMode.stayAuto !== false)) return false;
-    rememberCall('full');
-    publish();
-    return true;
   }
 
   function trackCall(inCall) {
@@ -195,5 +194,5 @@
   window.addEventListener('popstate', schedule);
   place();
 
-  globalThis.MeetMode = { get, setForCall, follow, enableFullForCall, trackCall };
+  globalThis.MeetMode = { get, preference, setForCall, follow, trackCall };
 })();

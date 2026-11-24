@@ -1,9 +1,12 @@
 /* Full-mode confirmation next to Meet's top-right controls. The admission badge uses a 36 px
-   pill, an elastic 833 ms expansion and 333 ms collapse, with a 2 s confirmation hold. */
+   pill, an elastic 833 ms expansion and 333 ms collapse, with a 2 s confirmation hold.
+
+     MeetSecureChip.show('Call secured');                          // green, closing lock
+     MeetSecureChip.show('Encryption off', { tone: 'warning' });   // amber, warning sign, 4 s hold */
 (() => {
   'use strict';
   const SIZE = 36;
-  const EXPAND_MS = 833, COLLAPSE_MS = 333, HOLD_MS = 2000;
+  const EXPAND_MS = 833, COLLAPSE_MS = 333, HOLD_MS = 2000, WARNING_HOLD_MS = 4000;
   const ELASTIC = 'linear(0, .43 6%, .92 13%, 1.12 21%, 1.02 39%, .99 55%, 1)';
   const COLLAPSE = 'cubic-bezier(.16, 1, .3, 1)';
   const CSS = `
@@ -12,6 +15,7 @@
       --green: var(--ws-sys-color-extended-green-fill, #80da88);
       --on-green: var(--ws-sys-color-extended-on-green-fill, #00381f);
       --surface: var(--gm3-sys-color-surface-container-high, var(--me-2d2e31, #2d2e31)); }
+    :host([data-tone="warning"]) { --green: #fdd663; --on-green: #3d2e00; } /* the same in both themes */
     .pill { box-sizing: border-box; display: flex; align-items: center; gap: 6px; overflow: hidden;
       background: var(--green); color: var(--on-green); border-radius: 24px; height: 36px; width: max-content;
       max-width: calc(100vw - 24px); font: 500 13px/16px "Google Sans", Roboto, Arial, sans-serif; }
@@ -21,6 +25,7 @@
     svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;
       stroke-linecap: round; stroke-linejoin: round; }
     .shackle { transform-origin: 16px 11px; }
+    .sign { transform-origin: 12px 20px; }
   `;
 
   function svg(tag, attributes) {
@@ -29,24 +34,35 @@
     return node;
   }
 
-  function show(text) {
+  function show(text, { tone = 'secure' } = {}) {
+    const warning = tone === 'warning';
     const host = document.createElement('div');
-    host.id = 'meet-enhancer-secure-call';
+    host.id = warning ? 'meet-enhancer-call-warning' : 'meet-enhancer-secure-call';
+    if (warning) host.dataset.tone = 'warning';
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = CSS;
     const pill = document.createElement('div');
     pill.className = 'pill';
-    pill.setAttribute('role', 'status');
+    pill.setAttribute('role', warning ? 'alert' : 'status');
     const badge = document.createElement('span');
     badge.className = 'badge';
     const label = document.createElement('span');
     label.className = 'text';
     label.textContent = text;
-    const lock = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
-    const shackle = svg('path', { class: 'shackle', d: 'M16 11V7a4 4 0 0 0-8 0v4' });
-    lock.append(shackle, svg('rect', { x: 5, y: 11, width: 14, height: 10, rx: 2 }), svg('path', { d: 'M12 15v2' }));
-    badge.append(lock);
+    const glyph = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    // The lock closes its shackle; the warning sign rocks once.
+    const moving = warning
+      ? svg('g', { class: 'sign' })
+      : svg('path', { class: 'shackle', d: 'M16 11V7a4 4 0 0 0-8 0v4' });
+    if (warning) {
+      moving.append(svg('path', { d: 'M10.3 3.9 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z' }),
+        svg('path', { d: 'M12 9v4' }), svg('path', { d: 'M12 17h.01' }));
+      glyph.append(moving);
+    } else {
+      glyph.append(moving, svg('rect', { x: 5, y: 11, width: 14, height: 10, rx: 2 }), svg('path', { d: 'M12 15v2' }));
+    }
+    badge.append(glyph);
     pill.append(badge, label);
     shadow.append(style, pill);
     (document.body || document.documentElement).append(host);
@@ -84,17 +100,22 @@
     }
 
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      timer = setTimeout(stop, HOLD_MS);
+      timer = setTimeout(stop, warning ? WARNING_HOLD_MS : HOLD_MS);
       return stop;
     }
     animate(label, [{ opacity: 0 }, { opacity: 1 }], EXPAND_MS, 'ease-out');
-    animate(shackle, [{ transform: 'rotate(35deg)' }, { transform: 'rotate(0deg)' }], COLLAPSE_MS, COLLAPSE);
+    if (warning) {
+      animate(moving, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(11deg)' },
+        { transform: 'rotate(-6deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0deg)' }], EXPAND_MS, 'ease-out');
+    } else {
+      animate(moving, [{ transform: 'rotate(35deg)' }, { transform: 'rotate(0deg)' }], COLLAPSE_MS, COLLAPSE);
+    }
     animate(pill, [{ width: `${SIZE}px` }, { width: `${width}px` }], EXPAND_MS, ELASTIC).onfinish = () => {
       timer = setTimeout(() => {
         animate(label, [{ opacity: 1 }, { opacity: 0 }], COLLAPSE_MS, 'ease-in');
         animate(badge, [{ backgroundColor: 'var(--on-green)' }, { backgroundColor: 'var(--surface)' }], COLLAPSE_MS, 'ease-out');
         animate(pill, [{ width: `${width}px`, backgroundColor: 'var(--green)' }, { width: `${SIZE}px`, backgroundColor: 'var(--surface)' }], COLLAPSE_MS, COLLAPSE).onfinish = stop;
-      }, HOLD_MS);
+      }, warning ? WARNING_HOLD_MS : HOLD_MS);
     };
     return stop;
   }

@@ -28,7 +28,7 @@ const { chromium } = require(process.env.REA_PLAYWRIGHT_MODULE || 'playwright-co
         status: async () => ({ hooked: true, active: true, senders: 1, workerReady: true, sendKey: true, video: { ...video } }),
       };
     });
-    for (const file of ['meet-map.js', 'room-ui.js', 'meet-full-offer.js', 'meet-secure-chip.js', 'meet-e2ee-ui.js']) {
+    for (const file of ['meet-map.js', 'room-ui.js', 'meet-call-mode.js', 'meet-full-offer.js', 'meet-secure-chip.js', 'meet-e2ee-ui.js']) {
       await page.addScriptTag({ path: path.resolve(__dirname, '../../extension', file) });
     }
     await page.evaluate(() => {

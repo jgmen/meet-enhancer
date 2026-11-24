@@ -46,7 +46,7 @@ function call() {
       const notice = { text, action };
       state.notice = notice;
       return () => { if (state.notice === notice) state.notice = null; };
-    } });
+    }, setMode: (mode) => { void ctx.MeetMode.setForCall(mode); } });
     const person = { state, connection, offer, emit };
     people.set(id, person);
     return person;
@@ -59,9 +59,9 @@ function call() {
   return { a, b, tick };
 }
 
-test('offers after 30 seconds and uses the same start time only with both votes', () => {
+test('offers as the call begins and uses the same start time only with both votes', () => {
   const { a, b, tick } = call();
-  tick(30000);
+  tick(2000);
   assert.equal(a.state.notice, null);
   assert.equal(b.state.notice, null);
   tick(100);
@@ -83,7 +83,7 @@ test('offers after 30 seconds and uses the same start time only with both votes'
 
 test('declining clears both offers and prevents an automatic retry for that pair', () => {
   const { a, b, tick } = call();
-  tick(30500);
+  tick(2500);
   a.state.notice.action.run();
   b.state.notice.action.onDismiss();
   tick(60000);
@@ -95,7 +95,7 @@ test('declining clears both offers and prevents an automatic retry for that pair
 
 test('an offer with just one vote expires without changing either mode', () => {
   const { a, b, tick } = call();
-  tick(30500);
+  tick(2500);
   a.state.notice.action.run();
   tick(30000);
   assert.equal(a.state.mode, 'auto');
@@ -106,7 +106,7 @@ test('an offer with just one vote expires without changing either mode', () => {
 
 test('a disconnect invalidates a scheduled start', () => {
   const { a, b, tick } = call();
-  tick(30500);
+  tick(2500);
   a.state.notice.action.run();
   b.state.notice.action.run();
   tick(1000);
@@ -122,7 +122,7 @@ test('a disconnect invalidates a scheduled start', () => {
 
 test('a third person restarts the wait even if only two have Meet Enhancer', () => {
   const { a, b, tick } = call();
-  tick(20000);
+  tick(1000);
   a.state.count = b.state.count = 3;
   a.offer.update();
   b.offer.update();
@@ -132,7 +132,7 @@ test('a third person restarts the wait even if only two have Meet Enhancer', () 
   a.state.count = b.state.count = 2;
   a.offer.update();
   b.offer.update();
-  tick(29999);
+  tick(1999);
   assert.equal(a.state.notice, null);
   assert.equal(b.state.notice, null);
   tick(200);

@@ -4,7 +4,6 @@
   'use strict';
   const PT = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
   const tr = (en, pt) => (PT ? pt : en);
-  const PRESENCE_GRACE_MS = 4000;
   // Material Symbols "lock" (Meet's font has the same glyph).
   const LOCK = 'M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z';
   const SHIELD = 'M12 2 21 6v5c0 5-3.5 9.2-9 11-5.5-1.8-9-6-9-11V6Z';
@@ -181,69 +180,6 @@
     svg.append(svgPath(path));
     return svg;
   }
-  function unconfirmedPeople() {
-    const connection = MeetRoom.current()?.connection;
-    const total = MeetMap.callPeopleCount();
-    if (connection?.status !== 'open' || !total) return 0;
-    return Math.max(0, total - 1 - connection.peers.size);
-  }
-
-  function syncFullMode(offer, onChange) {
-    let mode, connection, subscriptions = [];
-    const fullPeers = new Set();
-    const inCurrentCall = () => {
-      const room = MeetRoom.current();
-      return connection?.status === 'open' && room?.connection === connection && room.meeting === MeetRoom.meetingFromUrl() && !!MeetMap.leave?.();
-    };
-
-    function send(to) {
-      if (!mode || !inCurrentCall() || !connection.peers.size) return;
-      try { connection.send({ ch: 'ui', body: { t: 'encryption-mode', mode } }, to ? { to } : {}); } catch {}
-    }
-
-    function receive({ from, data }) {
-      const message = data?.ch === 'ui' ? data.body : null;
-      if (message?.t !== 'encryption-mode' || !inCurrentCall() || !connection.peers.has(from)) return;
-      if (message.mode !== 'full' && message.mode !== 'auto') return;
-      const wasFull = fullPeers.has(from);
-      if (message.mode === 'full') fullPeers.add(from); else fullPeers.delete(from);
-      if (mode === 'full' && (message.mode === 'auto' || !wasFull)) send(from);
-      if (message.mode === 'full' && !offer.scheduled()) MeetMode.enableFullForCall();
-      if (wasFull !== fullPeers.has(from)) onChange();
-    }
-
-    function attach(next) {
-      for (const unsubscribe of subscriptions) unsubscribe();
-      fullPeers.clear();
-      connection = next;
-      subscriptions = next ? [
-        next.on('message', receive),
-        next.on('open', () => send()),
-        next.on('status', ({ status }) => { if (status !== 'open') fullPeers.clear(); }),
-        next.on('peer-joined', ({ participantId }) => { fullPeers.delete(participantId); if (mode === 'full') send(participantId); }),
-        next.on('peer-left', ({ participantId }) => { fullPeers.delete(participantId); }),
-      ] : [];
-      send();
-    }
-
-    const offConnection = MeetRoom.onConnection(attach);
-    attach(MeetRoom.current()?.connection);
-    return {
-      update(current, inCall) {
-        const next = inCall && current !== 'off' ? current : null;
-        if (next === mode) return;
-        mode = next;
-        send();
-      },
-      confirmed(total, keys) {
-        if (total === 1) return true;
-        return total > 1 && keys.connected && keys.peers === total - 1 && inCurrentCall() &&
-          connection.peers.size === total - 1 && [...connection.peers.keys()].every((id) => fullPeers.has(id));
-      },
-      stop() { offConnection(); attach(null); },
-    };
-  }
-
   function start({ ui, recorder, chat, notify = () => {} }) {
     const host = el('div', { style: 'display:block;height:100%' });
     const shadow = host.attachShadow({ mode: 'open' });
@@ -268,7 +204,7 @@
     const mediaDetail = el('p', { class: 'sub' });
     const media = el('div', { class: 'state', 'data-protection': 'limited', role: 'status' },
       mediaIcon, el('div', {}, mediaTitle, mediaDetail));
-    const changeMode = (mode) => () => { void MeetMode.setForCall(mode); };
+    const changeMode = (mode) => () => { sync.set(mode); };
     const enable = el('button', { type: 'button', onclick: changeMode('full') },
       icon(OUTLINES.shieldCheck, { outline: true }), tr('Enable end-to-end encryption', 'Ativar criptografia de ponta a ponta'));
     const turnOffLabel = tr('Turn off extra call protection', 'Desativar proteção adicional da chamada');
@@ -316,8 +252,7 @@
     win.body.style.padding = '0';
     const entry = recorder.addTool({ iconPath: LOCK, glyph: 'lock', title: tr('Encryption', 'Criptografia'), subtitle: '', window: win });
 
-    let pendingCount = 0, pendingSince = 0, dismissMissing;
-    let confirmationMeeting = null, confirmed = false, dismissConfirmation;
+    let confirmationMeeting = null, confirmed = false, dismissConfirmation, dismissWarning;
     let stopped = false;
     async function refresh() {
       const s = await MeetE2ee.status();
@@ -325,17 +260,18 @@
       const inCall = !!MeetMap.leave?.();
       MeetMode.trackCall(inCall);
       const mode = await MeetMode.get();
+      preferFull = await MeetMode.preference() === 'full';
       if (stopped) return;
       const keys = MeetE2ee.keys();
       const full = mode === 'full';
-      fullSync.update(mode, inCall);
+      sync.tick();
       fullOffer.update(mode);
       const total = MeetMap.callPeopleCount();
       const blocked = !!(s?.blocked || s?.video?.blocked);
       const needsReload = blocked || (full && (!s?.hooked || !s.video));
       const mediaReady = !needsReload && s?.active && s.video?.active &&
         (!(s.senders || s.video.senders) || (s.workerReady && s.sendKey));
-      const ready = inCall && full && mediaReady && chat.status().on && fullSync.confirmed(total, keys);
+      const ready = inCall && full && mediaReady && chat.status().on && sync.confirmed(total, keys);
       const meeting = full && inCall ? MeetRoom.meetingFromUrl() : null;
       if (meeting !== confirmationMeeting) {
         confirmationMeeting = meeting;
@@ -367,35 +303,35 @@
         setMediaView('limited', tr('Audio and video need extra protection', 'Áudio e vídeo sem proteção adicional'),
           tr('Meet Enhancer’s end-to-end encryption is also off for chat.', 'O chat também está sem a criptografia de ponta a ponta do Meet Enhancer.'));
       }
-      enable.hidden = full || needsReload;
+      const outsiders = inCall ? sync.outsiders() : 0;
+      enable.hidden = full || needsReload || outsiders > 0;
       rejoin.hidden = !needsReload;
       turnOff.hidden = !full;
       code.hidden = !ready || !keys.code;
       if (!code.hidden && codeValue.textContent !== keys.code) codeValue.textContent = keys.code;
       entry.setSubtitle(ready ? tr('Call protected', 'Chamada protegida') : tr('Canvas protected', 'Canvas protegido'));
 
-      // The Meet roster and room presence update independently on join, share and reconnect.
-      const count = full && inCall ? unconfirmedPeople() : 0;
-      const now = performance.now();
-      if (count !== pendingCount) {
-        pendingCount = count;
-        pendingSince = now;
-        missing.hidden = true;
-        dismissMissing?.();
-        dismissMissing = undefined;
-      }
-      if (missing.hidden && count && now - pendingSince >= PRESENCE_GRACE_MS) {
-        missingText.textContent = tr(
-          `Meet Enhancer hasn’t confirmed a connection for ${count} ${count === 1 ? 'person' : 'people'}. They may be unable to hear, see or read what you send while call encryption is on.`,
-          `O Meet Enhancer ainda não confirmou a conexão de ${count} ${count === 1 ? 'pessoa' : 'pessoas'}. Com a criptografia da chamada ligada, ${count === 1 ? 'ela pode' : 'elas podem'} ter dificuldade para ouvir, ver ou ler o que você envia.`);
-        missing.hidden = false;
-        dismissMissing = notify(missingText.textContent, { label: turnOffLabel, dismiss: tr('Keep protection on', 'Manter proteção'), run: changeMode('auto') });
+      // Someone without Meet Enhancer is in the call: Full stays off for everyone (meet-call-mode.js).
+      missing.hidden = !outsiders || full;
+      if (!missing.hidden) {
+        const text = tr(
+          `${outsiders} ${outsiders === 1 ? 'person' : 'people'} in this call ${outsiders === 1 ? 'doesn’t' : 'don’t'} have Meet Enhancer, so end-to-end encryption of audio, video and chat is off for everyone.`,
+          `${outsiders} ${outsiders === 1 ? 'pessoa' : 'pessoas'} nesta chamada ${outsiders === 1 ? 'não tem' : 'não têm'} o Meet Enhancer, então a criptografia de ponta a ponta do áudio, vídeo e chat está desativada para todos.`);
+        if (missingText.textContent !== text) missingText.textContent = text;
       }
     }
-    const fullOffer = MeetFullOffer.start({ notify });
-    const fullSync = syncFullMode(fullOffer, () => { void refresh(); });
+    function warnTurnedOff(reason, local) {
+      if (local && reason !== 'outsider') return; // this person's own click
+      dismissWarning?.();
+      dismissWarning = MeetSecureChip.show(reason === 'outsider'
+        ? tr('Encryption off: someone joined without Meet Enhancer', 'Criptografia desativada: alguém entrou sem o Meet Enhancer')
+        : tr('Encryption turned off by another participant', 'Criptografia desativada por outro participante'), { tone: 'warning' });
+    }
+    const sync = MeetCallMode.start({ onChange: () => { void refresh(); }, onTurnedOff: warnTurnedOff });
+    let preferFull = false; // the saved preference: agree to the offer without asking
+    const fullOffer = MeetFullOffer.start({ notify, setMode: (mode) => sync.set(mode), peers: () => sync.peers(), fresh: () => sync.fresh(),
+      autoAgree: () => preferFull, onDecline: () => sync.decide() });
     const offMode = MeetMode.follow((mode) => {
-      fullSync.update(mode, !!MeetMap.leave?.());
       fullOffer.update(mode);
       void refresh();
     });
@@ -406,7 +342,7 @@
 
     return {
       window: win,
-      stop() { stopped = true; clearInterval(timer); offMode(); fullSync.stop(); fullOffer.stop(); offKeys(); offChat(); dismissMissing?.(); dismissConfirmation?.(); entry.remove(); win.destroy(); },
+      stop() { stopped = true; clearInterval(timer); offMode(); sync.stop(); fullOffer.stop(); offKeys(); offChat(); dismissWarning?.(); dismissConfirmation?.(); entry.remove(); win.destroy(); },
     };
   }
 
