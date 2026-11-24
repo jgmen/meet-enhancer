@@ -8,7 +8,14 @@ const isMeetSender = (sender) => {
   catch { return false; }
 };
 
-async function initialize() {
+async function initialize({ reason } = {}) {
+  if (reason === 'install') {
+    // Seed the factory choice before injecting Meet support into any already-open tabs.
+    const { meetMode } = await chrome.storage.local.get('meetMode');
+    if (meetMode === undefined) {
+      await chrome.storage.local.set({ meetMode: 'auto', meetE2eeAudio: false, meetE2eeVideo: false, meetE2eeChat: false });
+    }
+  }
   await chrome.sidePanel.setOptions({ path: PANEL, enabled: false });
   // The toolbar icon opens the settings popup (manifest default_popup) on every tab; the side
   // panel is opened from the Meet page instead.
@@ -24,7 +31,7 @@ async function initialize() {
     target: { tabId: tab.id }, files: chrome.runtime.getManifest().content_scripts[1].js, world: 'MAIN',
   })));
 }
-chrome.runtime.onInstalled.addListener(() => { void initialize().catch(() => {}); });
+chrome.runtime.onInstalled.addListener((details) => { void initialize(details).catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { void initialize().catch(() => {}); });
 
 // A navigation resets eligibility; the new Meet document opts its own tab in.

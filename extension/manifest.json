@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Meet Enhancer",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "description": "Edit and annotate any web page, and a window for Google Meet: docked, floating or over the stage.",
   "minimum_chrome_version": "116",
   "content_security_policy": {
@@ -68,6 +68,8 @@
         "meet-e2ee-keys.js",
         "meet-e2ee-bridge.js",
         "meet-chat-e2ee.js",
+        "meet-full-offer.js",
+        "meet-secure-chip.js",
         "meet-e2ee-ui.js",
         "content.js"
       ],

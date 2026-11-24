@@ -46,6 +46,15 @@
     chatSend: 'button[jsname="SoqoBf"],button[aria-label="Send a message"],button[aria-label="Enviar uma mensagem"]',
     chatMessageAction: 'button[data-message-id]',
     panelClose: 'button[aria-label="Close"],button[aria-label="Fechar"]',
+    // The share control becomes a menu while a presentation is active. Meet can also show
+    // a separate control in the header, as it does on the presenter's screen.
+    activePresentation: [
+      'button[jsname="hNGZQc"][aria-haspopup="menu"]',
+      'button[aria-label="Stop presenting" i]',
+      'button[aria-label="Parar apresentação" i]',
+      'button[aria-label$=" (Presenting)" i]',
+      'button[aria-label$=", apresentando)" i]',
+    ].join(','),
     callOptionsButton: 'button[jsname="NakZHc"][aria-haspopup="menu"],button[aria-label="More options"],button[aria-label="Mais opções"]',
     callOptionsMenu: 'ul[role="menu"]',
     menuItem: '[role^="menuitem"]',
@@ -155,6 +164,14 @@
 
   const panelButton = panelButtonOf;
   const peopleButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /^\d+$/.test((b.innerText || '').trim()));
+  const peopleCount = () => Number((peopleButton()?.innerText || '').trim()) || null;
+  // Meet's badge also counts the presentation as a separate entry. See S08 in meet-research.
+  function callPeopleCount() {
+    const total = peopleCount();
+    if (!total) return null;
+    const presenting = [...document.querySelectorAll(SEL.activePresentation)].some(visible);
+    return Math.max(1, total - Number(presenting));
+  }
   const geminiButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /pen_spark/.test(b.innerText || ''));
   // The screen before joining ("Ready to join?"): its heading, its join button and the column with
   // both (Meet's own classes change, so it is found by its texts). Null in a call or elsewhere.
@@ -367,5 +384,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, prejoin, peopleCount: () => Number((peopleButton()?.innerText || '').trim()) || null, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, prejoin, peopleCount, callPeopleCount, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

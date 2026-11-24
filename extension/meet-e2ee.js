@@ -60,7 +60,15 @@
   // screen already, before anyone picks a mode (measured), so this is read as the page loads.
   // FLAG / VIDEO_FLAG: encrypt (Full) when the page loads; later changes come as messages.
   const FLAG = 'meetEnhancerE2eeAudio', VIDEO_FLAG = 'meetEnhancerE2eeVideo', ARMED = 'meetEnhancerE2eeArmed';
-  const flagOn = (name = FLAG) => { try { return localStorage.getItem(name) === 'on'; } catch { return false; } };
+  const flagOn = (name = FLAG) => {
+    try {
+      const call = JSON.parse(sessionStorage.getItem('meetEnhancerCallMode'));
+      if (call?.path === location.pathname && ['off', 'auto', 'full'].includes(call.mode)) {
+        return name === ARMED ? call.mode !== 'off' : call.mode === 'full';
+      }
+    } catch {}
+    try { return localStorage.getItem(name) === 'on'; } catch { return false; }
+  };
   const videoOn = () => flagOn(VIDEO_FLAG);
   const armed = () => flagOn(ARMED) || flagOn(FLAG) || videoOn();
 

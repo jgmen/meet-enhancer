@@ -1,7 +1,7 @@
 /* End-to-end encrypted Meet chat (branch e2ee-audio-poc), on the same keys as the rest
    (meet-e2ee-keys.js through MeetE2ee in meet-e2ee-bridge.js).
 
-   Sending, with the switch on (chrome.storage.local meetE2eeChat): Enter in Meet's message box,
+   Sending in Full mode: Enter in Meet's message box,
    its send button and form submission are held. The text is sealed with this participant's key and put back in the box
    as "🔒 Encrypted message (Meet Enhancer) mex1:<token>", then sent with Meet's own button. Meet's
    servers store and deliver only the token. Meet accepts a message set and sent this way (measured
@@ -13,11 +13,10 @@
    reached this participant, see the token. A token whose key arrives later opens then.
 
      const chat = MeetChatE2ee.start();
-     await chat.get(); await chat.set(true); chat.onChange((on) => …);
+     chat.onChange((on) => …);
      chat.status();   // { on, opened, unreadable } */
 (() => {
   'use strict';
-  const STORE = 'meetE2eeChat';
   const PT = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
   const tr = (en, pt) => (PT ? pt : en);
   const PREFIX = tr('🔒 Encrypted message (Meet Enhancer)', '🔒 Mensagem criptografada (Meet Enhancer)');
@@ -39,27 +38,13 @@
 
   function start({ notify = () => {} } = {}) {
     let on = null, busy = false, stopped = false, approval = null;
-    let storageChanged = false;
+    let modeReady;
+    const ready = new Promise((resolve) => { modeReady = resolve; });
     const listeners = new Set();
     const opened = new Map();   // token -> text (also this participant's own messages)
     const unreadable = new Set();
     const rendered = new WeakMap(); // text nodes already replaced with their decrypted contents
     let placeholder = null;     // Meet's own placeholder, restored when the switch goes off
-
-    async function get() { try { return (await chrome.storage.local.get(STORE))[STORE] === true; } catch { return null; } }
-    async function set(value) { await chrome.storage.local.set({ [STORE]: !!value }); }
-    function apply(value) {
-      on = value;
-      decorateBox();
-      for (const fn of [...listeners]) { try { fn(on); } catch (error) { console.error(error); } }
-    }
-    const onStorage = (changes, area) => {
-      if (area !== 'local' || !(STORE in changes)) return;
-      storageChanged = true;
-      apply(changes[STORE].newValue === true);
-    };
-    chrome.storage.onChanged.addListener(onStorage);
-    const ready = get().then((value) => { if (!stopped && !storageChanged) apply(value); });
 
     // ---- Sending ----
     const box = () => document.querySelector(MeetMap.SEL.chatInput);
@@ -236,18 +221,22 @@
     scan(document.body);
     // A key that arrives later opens what was waiting for it.
     const offKeys = MeetE2ee.onKeys(() => { if (unreadable.size) scan(document.body); });
+    const offMode = MeetMode.follow((mode) => {
+      on = mode === 'full';
+      modeReady();
+      decorateBox();
+      for (const fn of [...listeners]) { try { fn(on); } catch (error) { console.error(error); } }
+    });
 
     return {
-      get, set,
       onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       status: () => ({ on, opened: opened.size, unreadable: unreadable.size }),
       stop() {
         stopped = true;
-        observer.disconnect(); offKeys(); style.remove();
+        observer.disconnect(); offKeys(); offMode(); modeReady(); style.remove();
         removeEventListener('keydown', onKeyDown, true);
         removeEventListener('click', onClick, true);
         removeEventListener('submit', onSubmit, true);
-        try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
         on = false; decorateBox();
       },
     };

@@ -13,7 +13,7 @@
     .text { margin: 0; color: var(--me-c4c7c5,#c4c7c5); }
     .code { display: inline-block; margin-left: 2px; padding: 0 8px; border-radius: 8px; background: var(--me-004a77,#004a77); color: var(--me-c2e7ff,#c2e7ff); font: 500 15px/24px "Google Sans Mono","Roboto Mono",monospace; letter-spacing: .12em; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-    button { all: unset; box-sizing: border-box; cursor: pointer; height: 36px; padding: 0 16px; border-radius: 18px; font: 500 14px/36px "Google Sans",Roboto,Arial,sans-serif; color: var(--me-a8c7fa,#a8c7fa); }
+    button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 36px; padding: 8px 16px; border-radius: 18px; font: 500 14px/20px "Google Sans",Roboto,Arial,sans-serif; text-align: center; color: var(--me-a8c7fa,#a8c7fa); }
     button:hover { background: #a8c7fa14; }
     button:focus-visible { outline: 2px solid var(--me-a8c7fa,#a8c7fa); outline-offset: 2px; }
     button.primary { background: var(--me-a8c7fa,#a8c7fa); color: var(--me-062e6f,#062e6f); }
@@ -37,11 +37,12 @@
     const host = el('div', { id: 'meet-enhancer-room-notices' });
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style'); style.textContent = CSS;
-    const stack = el('div', { class: 'stack', role: 'region', 'aria-label': 'Shared Canvas', 'aria-live': 'polite' });
+    const stack = el('div', { class: 'stack', role: 'region', 'aria-label': 'Meet Enhancer', 'aria-live': 'polite' });
     shadow.append(style, stack);
 
-    let room = null, lastState = null, connection = null, requests = [], hiddenWaiting = false, notice = null, noticeTimer = 0, offConnection = () => {};
+    let room = null, lastState = null, connection = null, requests = [], hiddenWaiting = false, offConnection = () => {};
     const busy = new Set(); // requests being answered
+    const notices = new Map();
 
     function mount() { if (!host.isConnected) (document.body || document.documentElement).append(host); }
 
@@ -76,22 +77,37 @@
             el('button', { type: 'button', onclick: () => { room.state = 'needs-invite'; } }, 'Dismiss'),
             el('button', { type: 'button', class: 'primary', onclick: () => { hiddenWaiting = false; room.knock(); } }, 'Ask again'))));
       }
-      if (notice) {
-        const { text, action } = notice;
-        const run = () => { notice = null; clearTimeout(noticeTimer); render(); action.run(); };
+      for (const { text, action, dismiss } of notices.values()) {
+        const run = (event) => {
+          if (action.onDismiss && !event.isTrusted) return;
+          dismiss();
+          action.run();
+        };
         cards.push(el('div', { class: 'card', 'data-notice': '' }, el('p', { class: 'text' }, text),
           ...(action ? [el('div', { class: 'actions' },
-            el('button', { type: 'button', onclick: () => { notice = null; clearTimeout(noticeTimer); render(); } }, action.dismiss || 'Dismiss'),
+            el('button', { type: 'button', onclick: () => dismiss(true) }, action.dismiss || 'Dismiss'),
             el('button', { type: 'button', class: 'primary', onclick: run }, action.label))] : [])));
       }
       stack.replaceChildren(...cards);
       if (cards.length) mount(); else host.remove();
     }
 
-    // A notice with an action ({ label, run, dismiss? }) stays longer so there is time to use it.
+    // Keep a confirmation visible alongside ordinary notifications.
     function flash(text, action = null) {
-      notice = { text, action }; clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => { notice = null; render(); }, action ? 15000 : 5000);
+      const slot = action?.onDismiss ? 'confirmation' : 'notice';
+      const previous = notices.get(slot);
+      if (previous?.action?.onDismiss) previous.dismiss(true);
+      else clearTimeout(previous?.timer);
+      function dismiss(rejected = false) {
+        if (notices.get(slot) !== notice) return;
+        notices.delete(slot);
+        clearTimeout(notice.timer);
+        render();
+        if (rejected) action?.onDismiss?.();
+      }
+      const notice = { text, action, dismiss, timer: setTimeout(() => dismiss(true), action ? 15000 : 5000) };
+      notices.set(slot, notice);
+      return dismiss;
     }
 
     const offState = MeetRoom.onState((r) => {
@@ -112,9 +128,13 @@
     });
 
     return {
-      /** A short notice in the same place as the prompts, optionally with a button ({ label, run }). */
-      notify(text, action) { flash(text, action); render(); },
-      stop() { offState(); offConn(); offConnection(); clearTimeout(noticeTimer); host.remove(); },
+      /** Shows a short notice and returns a function to dismiss it. */
+      notify(text, action) { const dismiss = flash(text, action); render(); return dismiss; },
+      stop() {
+        offState(); offConn(); offConnection();
+        for (const { timer } of notices.values()) clearTimeout(timer);
+        notices.clear(); host.remove();
+      },
     };
   }
 

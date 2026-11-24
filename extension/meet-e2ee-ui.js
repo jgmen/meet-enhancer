@@ -1,24 +1,44 @@
-/* Proof of concept (branch e2ee-audio-poc): "Encryption" window, one of Meet's Meeting tools
-   (next to Record and Transcribe). Shows the meeting's mode (meet-mode.js: Off, Automatic, Full,
-   the same selector as on Meet's "Ready to join?" screen) and, in Full, what is encrypted:
-   - outgoing audio and video are blocked if their encryption could not be attached when the
-     connections were made. The panel shows when a reload and rejoin is needed;
-   - someone in the call without Meet Enhancer: said plainly (here and in a notice), with the
-     choice to switch to Automatic; the protection is never lowered on its own;
-   - the security code of the key exchange (meet-e2ee-keys.js), to compare in the call.
-   Isolated in Shadow DOM and built without HTML parsing (Meet enforces Trusted Types). */
+/* The Encryption tool shows which parts of the meeting are protected and what users can do
+   when call encryption is unavailable or still connecting. */
 (() => {
   'use strict';
   const PT = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
   const tr = (en, pt) => (PT ? pt : en);
+  const PRESENCE_GRACE_MS = 4000;
   // Material Symbols "lock" (Meet's font has the same glyph).
   const LOCK = 'M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z';
+  const SHIELD = 'M12 2 21 6v5c0 5-3.5 9.2-9 11-5.5-1.8-9-6-9-11V6Z';
+  const OUTLINES = {
+    shieldCheck: `${SHIELD} M8.5 12l2.5 2.5 4.5-5`,
+    shieldOff: 'M8 4l4-2 9 4v5a11 11 0 0 1-1 4.6M3 6v5c0 5 3.5 9.2 9 11a15 15 0 0 0 5.7-3.3M2 2l20 20',
+    lockBody: 'M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Zm5 4v2',
+    shackle: 'M16 11V7a4 4 0 0 0-8 0v4',
+    loadingArc: 'M12 1a11 11 0 0 1 11 11',
+    qr: 'M3 3h6v6H3z M15 3h6v6h-6z M3 15h6v6H3z M13 13h3v3h-3z M21 13v3 M16 19h3v2 M21 21h.01',
+    info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-8h.01',
+  };
   const PATHS = {
-    lockOpen: 'M240-640h360v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85h-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640Zm0 480h480v-400H240v400Zm240-120q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM240-160v-400 400Z',
     warning: 'm40-120 440-760 440 760H40Zm138-80h604L480-720 178-200Zm302-40q17 0 28.5-11.5T520-280q0-17-11.5-28.5T480-320q-17 0-28.5 11.5T440-280q0 17 11.5 28.5T480-240Zm-40-120h80v-200h-80v200Zm40-100Z',
     refresh: 'M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z',
-    info: 'M440-280h80v-240h-80v240Zm40-320q17 0 28.5-11.5T520-640q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640q0 17 11.5 28.5T480-600Zm0 520q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z',
     check: 'M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z',
+  };
+  const OVERVIEW = {
+    protected: [
+      tr('This call is protected', 'Esta chamada está protegida'),
+      tr('Audio, video and chat are encrypted on your device before they’re sent.', 'Áudio, vídeo e chat são criptografados no seu dispositivo antes do envio.'),
+    ],
+    limited: [
+      tr('This call has limited protection', 'Esta chamada tem proteção limitada'),
+      tr('End-to-end encryption from Meet Enhancer is off for this call.', 'A criptografia de ponta a ponta do Meet Enhancer está desativada para esta chamada.'),
+    ],
+    pending: [
+      tr('Connecting call protection', 'Conectando a proteção da chamada'),
+      tr('Wait for confirmation before sharing sensitive information.', 'Aguarde a confirmação antes de compartilhar informações sensíveis.'),
+    ],
+    reload: [
+      tr('Call protection needs attention', 'A proteção da chamada precisa de atenção'),
+      tr('Reload the Meet tab to restore call protection.', 'Recarregue a aba do Meet para restaurar a proteção da chamada.'),
+    ],
   };
   const CSS = `
     :host {
@@ -27,49 +47,112 @@
       --text: var(--mw-on-surface, #e3e3e3);
       --muted: var(--mw-muted, #c4c7c5);
       --raised: var(--mw-surface-raised, #282a2c);
-      --divider: var(--mw-outline, #444746);
-      --outline: var(--gm3-sys-color-outline, var(--me-8e918f, #8e918f));
       --accent: var(--mw-accent, #a8c7fa);
-      --on-accent: var(--gm3-sys-color-on-primary, var(--me-062e6f, #062e6f));
-      --warn: var(--me-fdd663, #fdd663);
-      --ok: var(--me-81c995, #81c995);
+      --outline: var(--gm3-sys-color-outline, var(--me-8e918f, #8e918f));
       --hover: var(--mw-hover, color-mix(in srgb, var(--text) 8%, transparent));
+      --warn: var(--me-fdd663, #ffc66a);
+      --ok: var(--me-81c995, #94dfa8);
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    .root { height: 100%; overflow: auto; padding: 0 16px 16px; color: var(--text); font: 400 14px/20px "Google Sans Text", Roboto, Arial, sans-serif; }
-    .intro { margin: 0; padding: 16px; font: 400 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
-    .card { display: flex; flex-direction: column; gap: 14px; margin: 0 0 14px; padding: 16px; border: 1px solid var(--divider); border-radius: 12px; }
+    .root { display: flex; flex-direction: column; gap: 12px; height: 100%; overflow: auto;
+      padding: 4px 16px 24px; color: var(--text); font: 400 14px/20px "Google Sans Text", Roboto, Arial, sans-serif; }
+    .root > * { flex: none; }
     p { margin: 0; color: var(--muted); }
     svg { flex: none; width: 20px; height: 20px; fill: currentColor; }
-    .row { display: flex; align-items: center; gap: 12px; }
-    .grow { flex: 1; min-width: 0; }
-    .title { margin: 0; color: var(--text); font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
-    .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 17px; }
-    .state svg { width: 24px; height: 24px; color: var(--muted); }
-    .state.on svg { color: var(--ok); }
-    .state.pending svg { color: var(--warn); }
-    .counts { color: var(--muted); font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
-    .code { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 8px; background: var(--raised); }
-    .code strong { color: var(--text); font: 500 22px/28px "Google Sans", Roboto, Arial, sans-serif; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
-    .alert { display: flex; gap: 12px; padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--text); }
+    svg.outline { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .hero { --tone: var(--accent); padding: 0 4px 8px; text-align: center; }
+    .root[data-view="protected"] .hero { --tone: var(--ok); }
+    .root:is([data-view="limited"], [data-view="reload"]) .hero { --tone: var(--warn); }
+    .hero-art { display: grid; place-items: center; height: 140px; color: var(--tone); }
+    .hero-art::before, .hero-art::after { content: ""; grid-area: 1 / 1; order: -1; border-radius: 50%; transform: scale(1); }
+    .hero-art::before { width: 116px; height: 116px; background: color-mix(in srgb, currentColor 6%, transparent); }
+    .hero-art::after { width: 92px; height: 92px; background: color-mix(in srgb, currentColor 9%, transparent); }
+    .root[data-view="protected"] .hero-art::before { transform: scale(1.2); }
+    .root[data-view="protected"] .hero-art::after { transform: scale(1.17); }
+    .hero-art svg { grid-area: 1 / 1; }
+    .hero-art .loading-ring { display: none; width: 126px; height: 126px; stroke-width: .42; }
+    .root:is([data-view="checking"], [data-view="pending"]) .loading-ring { display: block; }
+    .root:is([data-view="checking"], [data-view="pending"]) .hero-art::before {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent); }
+    .hero-art .shield { width: 94px; height: 94px; stroke-width: 1.15;
+      fill: color-mix(in srgb, currentColor 8%, transparent);
+      filter: drop-shadow(0 0 7px color-mix(in srgb, currentColor 34%, transparent)); }
+    .hero-art .lock { width: 40px; height: 40px; transform: translateY(1px); }
+    .hero-art .shackle { transform-origin: 16px 11px; transform: rotate(35deg); }
+    .root[data-view="protected"] .hero-art .shackle { transform: rotate(0deg); }
+    @media (prefers-reduced-motion: no-preference) {
+      .hero-art { transition: color 280ms ease; }
+      .hero-art::before { transition: transform 620ms cubic-bezier(.22, .9, .35, 1.3); }
+      .hero-art::after { transition: transform 460ms cubic-bezier(.22, .9, .35, 1.3); }
+      .hero-art .shackle { transition: transform 360ms cubic-bezier(.22, .85, .3, 1.12); }
+      .hero-art .loading-ring { animation: encryption-loading 1.25s linear infinite; }
+      @keyframes encryption-loading { to { transform: rotate(1turn); } }
+    }
+    .hero h2 { margin: 3px 0 6px; font: 500 22px/28px "Google Sans", Roboto, Arial, sans-serif; text-wrap: balance; }
+    .hero p { text-wrap: pretty; }
+    .protection { display: flex; flex-direction: column; gap: 12px; }
+    .state { --tone: var(--warn); display: flex; gap: 12px; align-items: center; padding: 12px;
+      background: color-mix(in srgb, var(--tone) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--tone) 23%, transparent); border-radius: 14px; }
+    .state[data-protection="protected"] { --tone: var(--ok); }
+    .root[data-view="pending"] .state[data-protection="pending"] { --tone: var(--accent); }
+    .symbol { flex: none; display: grid; width: 36px; height: 36px; place-items: center; color: var(--tone);
+      border-radius: 50%; background: color-mix(in srgb, var(--tone) 13%, transparent); }
+    .title { color: var(--tone); font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
+    .sub { margin-top: 2px; font-size: 13px; line-height: 18px; }
+    .alert, .risk { display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+      color: var(--muted); font-size: 13px; line-height: 18px; }
+    .alert { border-radius: 14px; background: color-mix(in srgb, var(--warn) 12%, transparent); }
     .alert svg { color: var(--warn); }
-    .note { display: flex; gap: 12px; color: var(--muted); font-size: 12px; line-height: 17px; }
-    label.option { display: flex; align-items: center; gap: 12px; margin: 0 -8px; padding: 8px; border-radius: 8px; cursor: pointer; }
-    label.option:hover { background: var(--hover); }
-    .switch { position: relative; flex: none; width: 42px; height: 26px; }
-    .switch input { appearance: none; position: absolute; inset: 0; margin: 0; border: 2px solid var(--outline); border-radius: 13px; background: var(--raised); cursor: inherit; transition: background-color 120ms, border-color 120ms; }
-    .switch input:checked { border-color: var(--accent); background: var(--accent); }
-    .switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .switch .knob { position: absolute; top: 5px; left: 5px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: var(--outline); pointer-events: none; transition: transform 120ms, background-color 120ms; }
-    .switch .knob svg { width: 12px; height: 12px; opacity: 0; color: var(--accent); }
-    .switch input:checked + .knob { transform: translateX(16px); background: var(--on-accent); }
-    .switch input:checked + .knob svg { opacity: 1; }
-    button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 8px; align-self: flex-start;
-      min-height: 40px; padding: 0 24px; border-radius: 20px; background: var(--accent); color: var(--on-accent);
-      font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; cursor: pointer; }
-    button:hover { background: color-mix(in srgb, var(--accent) 90%, var(--on-accent)); }
+    .risk { display: none; padding: 4px 8px 0; }
+    .root[data-view="limited"] .risk { display: flex; }
+    .code { border-radius: 14px; background: var(--raised); }
+    .code-heading { display: flex; align-items: flex-start; gap: 12px; padding: 12px; }
+    .code-heading svg { margin-top: 2px; color: var(--muted); }
+    .code-title { color: var(--text); font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; }
+    .code-value { display: block; margin: 0 12px; padding: 8px 0 12px; text-align: center;
+      border-top: 1px solid var(--mw-outline, #444746); color: var(--text);
+      font: 500 22px/30px "Google Sans", Roboto, Arial, sans-serif; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+    button { box-sizing: border-box; display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px;
+      min-height: 44px; padding: 8px 14px; border: 1px solid transparent; border-radius: 999px;
+      background: #ffc66a; color: #272017;
+      font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif; text-align: center; cursor: pointer; }
+    button:hover { background: #ffdb95; }
+    button.secondary { align-self: center; width: auto; max-width: 100%; color: var(--text);
+      border-color: var(--outline); background: transparent; }
+    button.secondary:hover { background: var(--hover); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    :host-context(html[data-meet-theme="light"]) {
+      --panel-divider: #e2e7ef;
+      --warning-surface: #fff8ee;
+      --warn: #a0530a;
+
+      & .root { padding-top: 12px; }
+      & .hero { padding: 0 14px 16px; border-radius: 20px; border: 1px solid var(--panel-divider);
+        background: radial-gradient(ellipse at top, color-mix(in srgb, var(--tone) 5%, transparent), transparent 72%), #fbfcfe; }
+      & .hero-art { height: 132px; }
+      & .hero-art .shield { stroke-width: .85; fill: color-mix(in srgb, currentColor 4%, transparent); filter: none; }
+      & .hero-art::before { background: color-mix(in srgb, currentColor 4%, transparent); }
+      & .hero-art::after { background: color-mix(in srgb, currentColor 6%, transparent); }
+      & .hero h2 { margin-top: 0; }
+
+      & .protection { gap: 0; border: 1px solid var(--panel-divider); border-radius: 16px; }
+      & .state { border: 0; border-radius: 0; background: transparent; }
+      & .state + .state { border-top: 1px solid var(--panel-divider); }
+      & .state .title { color: var(--text); }
+      & .symbol { background: color-mix(in srgb, var(--tone) 10%, #fff); }
+
+      & :is(.alert, .risk) { padding: 12px; border-radius: 14px;
+        border: 1px solid #f1e2cd; background: var(--warning-surface); }
+      & .risk svg { color: var(--warn); }
+      & .code { background: #f0f5ff; }
+      & :is(.code-heading svg, .code-value) { color: var(--accent); }
+      & .code-value { border-color: var(--panel-divider); }
+      & button:not(.secondary) { background: var(--accent); color: var(--gm3-sys-color-on-primary, #fff); }
+      & button:not(.secondary):hover { background: color-mix(in srgb, var(--accent) 90%, #000); }
+    }
   `;
 
   function el(tag, props = {}, ...children) {
@@ -83,69 +166,149 @@
     node.append(...children.filter((c) => c != null && c !== false));
     return node;
   }
-  function icon(path) {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 -960 960 960'); svg.setAttribute('aria-hidden', 'true');
-    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', path); svg.append(p);
+  const SVG = 'http://www.w3.org/2000/svg';
+  function svgPath(d, className) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    if (className) path.setAttribute('class', className);
+    return path;
+  }
+  function icon(path, { outline = false, className = '' } = {}) {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', outline ? '0 0 24 24' : '0 -960 960 960');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', outline ? `outline ${className}` : className);
+    svg.append(svgPath(path));
     return svg;
   }
-  const number = (n) => n.toLocaleString(PT ? 'pt-BR' : 'en');
-
-  // What to show for the switch and meet-e2ee.js's status.
-  function describe(s, media) {
-    if (!s?.hooked || !media) return { kind: 'reload', title: tr('Protection unavailable', 'Proteção indisponível'), sub: tr('Reload the Meet tab to start encryption.', 'Recarregue a aba do Meet para iniciar a criptografia.') };
-    if (media.blocked) return { kind: 'rejoin', title: tr('Sending blocked', 'Envio bloqueado'), sub: tr('Encryption could not start for all outgoing tracks. Reload and rejoin.', 'A criptografia não pôde ser iniciada em todas as faixas de saída. Recarregue e entre de novo.') };
-    if (!media.active || (media.senders && (!s.workerReady || !s.sendKey))) return { kind: 'pending', title: tr('Starting encryption', 'Iniciando criptografia') };
-    if (!media.senders) return { kind: 'idle', title: tr('No outgoing track', 'Sem faixa de saída') };
-    return { kind: 'on', title: tr('Encrypting outgoing media', 'Criptografando o envio') };
+  function unconfirmedPeople() {
+    const connection = MeetRoom.current()?.connection;
+    const total = MeetMap.callPeopleCount();
+    if (connection?.status !== 'open' || !total) return 0;
+    return Math.max(0, total - 1 - connection.peers.size);
   }
 
-  // People in the call without Meet Enhancer: Meet's participant count against the room's people,
-  // with names when Meet shows them (its tiles) and the room does not have them.
-  function withoutExtension() {
-    const total = MeetMap.peopleCount?.();
-    const connection = MeetRoom.current()?.connection;
-    if (!total || !MeetMap.leave?.()) return { count: 0, names: [] };
-    const withIt = (connection?.status === 'open' ? connection.peers.size : 0) + 1;
-    const known = new Set(Object.values(globalThis.MeetIdentity?.current?.names?.() || {}));
-    const self = globalThis.MeetIdentity?.current?.selfName?.();
-    const shown = [...new Set([...document.querySelectorAll('[data-participant-id]')].map((t) => (t.innerText || '').split('\n')[0].trim()).filter(Boolean))];
-    const names = shown.filter((n) => !known.has(n) && n !== self && !/\((You|Você)\)$/.test(n));
-    return { count: Math.max(0, total - withIt), names: names.slice(0, Math.max(0, total - withIt)) };
+  function syncFullMode(offer, onChange) {
+    let mode, connection, subscriptions = [];
+    const fullPeers = new Set();
+    const inCurrentCall = () => {
+      const room = MeetRoom.current();
+      return connection?.status === 'open' && room?.connection === connection && room.meeting === MeetRoom.meetingFromUrl() && !!MeetMap.leave?.();
+    };
+
+    function send(to) {
+      if (!mode || !inCurrentCall() || !connection.peers.size) return;
+      try { connection.send({ ch: 'ui', body: { t: 'encryption-mode', mode } }, to ? { to } : {}); } catch {}
+    }
+
+    function receive({ from, data }) {
+      const message = data?.ch === 'ui' ? data.body : null;
+      if (message?.t !== 'encryption-mode' || !inCurrentCall() || !connection.peers.has(from)) return;
+      if (message.mode !== 'full' && message.mode !== 'auto') return;
+      const wasFull = fullPeers.has(from);
+      if (message.mode === 'full') fullPeers.add(from); else fullPeers.delete(from);
+      if (mode === 'full' && (message.mode === 'auto' || !wasFull)) send(from);
+      if (message.mode === 'full' && !offer.scheduled()) MeetMode.enableFullForCall();
+      if (wasFull !== fullPeers.has(from)) onChange();
+    }
+
+    function attach(next) {
+      for (const unsubscribe of subscriptions) unsubscribe();
+      fullPeers.clear();
+      connection = next;
+      subscriptions = next ? [
+        next.on('message', receive),
+        next.on('open', () => send()),
+        next.on('status', ({ status }) => { if (status !== 'open') fullPeers.clear(); }),
+        next.on('peer-joined', ({ participantId }) => { fullPeers.delete(participantId); if (mode === 'full') send(participantId); }),
+        next.on('peer-left', ({ participantId }) => { fullPeers.delete(participantId); }),
+      ] : [];
+      send();
+    }
+
+    const offConnection = MeetRoom.onConnection(attach);
+    attach(MeetRoom.current()?.connection);
+    return {
+      update(current, inCall) {
+        const next = inCall && current !== 'off' ? current : null;
+        if (next === mode) return;
+        mode = next;
+        send();
+      },
+      confirmed(total, keys) {
+        if (total === 1) return true;
+        return total > 1 && keys.connected && keys.peers === total - 1 && inCurrentCall() &&
+          connection.peers.size === total - 1 && [...connection.peers.keys()].every((id) => fullPeers.has(id));
+      },
+      stop() { offConnection(); attach(null); },
+    };
   }
 
   function start({ ui, recorder, chat, notify = () => {} }) {
     const host = el('div', { style: 'display:block;height:100%' });
     const shadow = host.attachShadow({ mode: 'open' });
 
-    const modeSelector = MeetMode.selector({ heading: false });
-    const autoCopy = tr(
-      'The call’s audio, video and chat go through Meet as usual. The Canvas and the other Meet Enhancer tools are still encrypted between people who have it.',
-      'O áudio, o vídeo e o chat da chamada passam pelo Meet normalmente. O Canvas e as outras ferramentas do Meet Enhancer continuam criptografados entre quem tem a extensão.');
-    const autoNote = el('p', { class: 'counts' }, autoCopy);
+    const heroTitle = el('h2', {}, tr('Checking call protection', 'Verificando a proteção da chamada'));
+    const heroDetail = el('p', { hidden: true });
+    const heroLock = icon(OUTLINES.lockBody, { outline: true, className: 'lock' });
+    heroLock.prepend(svgPath(OUTLINES.shackle, 'shackle'));
+    const hero = el('div', { class: 'hero' },
+      el('div', { class: 'hero-art', 'aria-hidden': 'true' },
+        icon(OUTLINES.loadingArc, { outline: true, className: 'loading-ring' }),
+        icon(SHIELD, { outline: true, className: 'shield' }),
+        heroLock),
+      heroTitle, heroDetail);
+    const canvas = el('div', { class: 'state', 'data-protection': 'protected' },
+      el('span', { class: 'symbol' }, icon(LOCK)),
+      el('div', {},
+        el('p', { class: 'title' }, tr('Canvas encryption enabled', 'Criptografia do Canvas ativada')),
+        el('p', { class: 'sub' }, tr('Content shared in Canvas is end-to-end encrypted.', 'O conteúdo compartilhado no Canvas tem criptografia de ponta a ponta.'))));
+    const mediaIcon = el('span', { class: 'symbol' }, icon(PATHS.warning));
+    const mediaTitle = el('p', { class: 'title' }, tr('Audio and video need extra protection', 'Áudio e vídeo sem proteção adicional'));
+    const mediaDetail = el('p', { class: 'sub' });
+    const media = el('div', { class: 'state', 'data-protection': 'limited', role: 'status' },
+      mediaIcon, el('div', {}, mediaTitle, mediaDetail));
+    const changeMode = (mode) => () => { void MeetMode.setForCall(mode); };
+    const enable = el('button', { type: 'button', onclick: changeMode('full') },
+      icon(OUTLINES.shieldCheck, { outline: true }), tr('Enable end-to-end encryption', 'Ativar criptografia de ponta a ponta'));
+    const turnOffLabel = tr('Turn off extra call protection', 'Desativar proteção adicional da chamada');
+    const turnOff = el('button', { class: 'secondary', type: 'button', hidden: true, onclick: changeMode('auto') },
+      icon(OUTLINES.shieldOff, { outline: true }), turnOffLabel);
+    const rejoin = el('button', { type: 'button', hidden: true, onclick: () => location.reload() },
+      icon(PATHS.refresh), tr('Reload and rejoin', 'Recarregar e entrar de novo'));
     const missingText = el('span', {});
     const missing = el('div', { class: 'alert', role: 'alert', hidden: true }, icon(PATHS.warning), missingText);
-    const row = () => {
-      const iconSlot = el('span', { style: 'display:contents' }), title = el('p', { class: 'title' }), sub = el('span', { class: 'sub' });
-      return { iconSlot, title, sub, node: el('div', { class: 'row state' }, iconSlot, el('div', { class: 'grow' }, title, sub)) };
-    };
-    const audioRow = row(), videoRow = row(), chatRow = row();
-    const counts = el('p', { class: 'counts', hidden: true });
-    const codeValue = el('strong', {});
-    const code = el('div', { class: 'code', hidden: true }, el('span', { class: 'sub' }, tr('Security code', 'Código de segurança')), codeValue,
-      el('span', { class: 'sub' }, tr('Check in the call that everyone sees this same number.', 'Confira na chamada se todos veem este mesmo número.')));
-    const rejoin = el('button', { type: 'button', hidden: true, onclick: () => location.reload() }, icon(PATHS.refresh), tr('Reload and rejoin', 'Recarregar e entrar de novo'));
-    const alertText = el('span', {});
-    const alert = el('div', { class: 'alert', role: 'status', hidden: true }, icon(PATHS.warning), alertText);
-    const fullCard = el('section', { class: 'card', hidden: true }, missing, audioRow.node, videoRow.node, chatRow.node, counts, alert, rejoin);
+    const codeValue = el('strong', { class: 'code-value' });
+    const code = el('div', { class: 'code', hidden: true },
+      el('div', { class: 'code-heading' }, icon(OUTLINES.qr, { outline: true }),
+        el('div', {},
+          el('p', { class: 'code-title' }, tr('Security code', 'Código de segurança')),
+          el('p', { class: 'sub' }, tr('Check that everyone sees the same code.', 'Confira se todos veem o mesmo código.')))),
+      codeValue);
+    const risk = el('p', { class: 'risk' }, icon(OUTLINES.info, { outline: true }), el('span', {}, tr(
+      'With Meet’s standard protection, audio and video can be processed on Google’s servers. Enable end-to-end encryption before sharing sensitive information.',
+      'Com a proteção padrão do Meet, o áudio e o vídeo podem ser processados nos servidores do Google. Ative a criptografia de ponta a ponta antes de compartilhar informações sensíveis.')));
 
-    shadow.append(el('style', {}, CSS), el('div', { class: 'root' },
-      el('p', { class: 'intro' }, tr('How Meet Enhancer works in this meeting. Your choice is kept for the next ones.', 'Como o Meet Enhancer funciona nesta reunião. A escolha fica salva para as próximas.')),
-      el('section', { class: 'card' }, modeSelector, autoNote, code),
-      fullCard,
-      el('div', { class: 'note' }, icon(PATHS.info), el('span', {}, tr(
-        'Each person has their own key pair; the keys are exchanged through the Meet Enhancer room, sealed so the server cannot read them. In Full, Google Meet’s captions, recording and notes do not work; Meet Enhancer’s transcription does.',
-        'Cada pessoa tem o próprio par de chaves; as chaves são trocadas pela sala do Meet Enhancer, lacradas para que o servidor não consiga ler. No modo Completo, as legendas, a gravação e as anotações do Google Meet não funcionam; a transcrição do Meet Enhancer funciona.')))));
+    const protection = el('div', { class: 'protection' }, canvas, media);
+    const root = el('div', { class: 'root', 'data-view': 'checking' }, hero, protection, missing, code, enable, rejoin, turnOff, risk);
+    shadow.append(el('style', {}, CSS), root);
+
+    const setMediaView = (state, title, detail, view = state) => {
+      if (root.dataset.view !== view) {
+        root.dataset.view = view;
+        const [heading, description] = OVERVIEW[view];
+        heroTitle.textContent = heading;
+        heroDetail.textContent = description;
+        heroDetail.hidden = false;
+      }
+      if (media.dataset.protection !== state) {
+        media.dataset.protection = state;
+        mediaIcon.replaceChildren(icon(state === 'protected' ? PATHS.check : PATHS.warning));
+      }
+      if (mediaTitle.textContent !== title) mediaTitle.textContent = title;
+      if (mediaDetail.textContent !== detail) mediaDetail.textContent = detail;
+      mediaDetail.hidden = !detail;
+    };
 
     // One of Meeting tools: back arrow to the tools list and close, like Meet's Timer.
     const win = ui.create({ id: 'meet-enhancer-e2ee', label: tr('Encryption', 'Criptografia'), title: tr('Encryption', 'Criptografia'), content: host, mode: 'docked', launcher: false, toolbar: false, iconPath: LOCK,
@@ -153,66 +316,89 @@
     win.body.style.padding = '0';
     const entry = recorder.addTool({ iconPath: LOCK, glyph: 'lock', title: tr('Encryption', 'Criptografia'), subtitle: '', window: win });
 
-    const show = (r, kind, title, sub) => {
-      r.iconSlot.replaceChildren(icon(kind === 'on' ? LOCK : PATHS.lockOpen));
-      r.node.className = `row state ${kind === 'on' ? 'on' : ['rejoin', 'reload', 'pending'].includes(kind) ? 'pending' : ''}`;
-      r.title.textContent = title;
-      r.sub.textContent = sub || '';
-    };
-    let last = null; // previous counters: frames in the clear or without a key since the last look
-    let lastMissing = 0;
+    let pendingCount = 0, pendingSince = 0, dismissMissing;
+    let confirmationMeeting = null, confirmed = false, dismissConfirmation;
+    let stopped = false;
     async function refresh() {
-      const [mode, s] = await Promise.all([MeetMode.get(), MeetE2ee.status()]);
+      const s = await MeetE2ee.status();
+      if (stopped) return;
+      const inCall = !!MeetMap.leave?.();
+      MeetMode.trackCall(inCall);
+      const mode = await MeetMode.get();
+      if (stopped) return;
       const keys = MeetE2ee.keys();
-      const full = mode === 'full', inCall = !!MeetMap.leave?.();
-      autoNote.hidden = full;
-      autoNote.textContent = s?.blocked || s?.video?.blocked
-        ? tr('Reload and rejoin to restart outgoing media that was blocked in Full mode.', 'Recarregue e entre de novo para restaurar o envio de mídia bloqueado no modo Completo.')
-        : autoCopy;
-      fullCard.hidden = !full;
-      code.hidden = !keys.code;
-      if (keys.code) codeValue.textContent = keys.code;
-
-      const audio = describe(s, s), video = describe(s, s?.video);
-      show(audioRow, audio.kind, tr('Audio', 'Áudio') + ' · ' + audio.title, audio.sub);
-      show(videoRow, video.kind, tr('Video', 'Vídeo') + ' · ' + video.title, video.sub);
-      const cs = chat.status();
-      show(chatRow, cs.on ? 'on' : 'pending', tr('Chat', 'Chat') + ' · ' + (cs.on ? tr('Encrypting', 'Criptografando') : tr('Starting encryption', 'Iniciando criptografia')),
-        cs.on ? tr(`Messages read here: ${number(cs.opened)}${cs.unreadable ? ` · waiting for a key: ${number(cs.unreadable)}` : ''}`, `Mensagens lidas aqui: ${number(cs.opened)}${cs.unreadable ? ` · esperando a chave: ${number(cs.unreadable)}` : ''}`) : '');
-      const needsReload = [audio.kind, video.kind].some((kind) => kind === 'rejoin' || kind === 'reload');
-      rejoin.hidden = !full || !needsReload;
-      rejoin.lastChild.textContent = inCall ? tr('Reload and rejoin', 'Recarregar e entrar de novo') : tr('Reload', 'Recarregar');
-      const detail = full && needsReload ? tr('reload to encrypt', 'recarregue para criptografar') : '';
-      entry.setSubtitle([MeetMode.label(mode), detail].filter(Boolean).join(' · '));
-
-      // Full, with someone who does not have Meet Enhancer: said plainly, nothing lowered.
-      const out = full && inCall ? withoutExtension() : { count: 0, names: [] };
-      missing.hidden = !out.count;
-      if (out.count) {
-        const who = out.names.length ? out.names.join(', ') : tr(`${out.count} ${out.count === 1 ? 'person' : 'people'}`, `${out.count} ${out.count === 1 ? 'pessoa' : 'pessoas'}`);
-        missingText.textContent = tr(
-          `${who} ${out.count === 1 ? 'does' : 'do'} not have Meet Enhancer: in Full, they hear noise, see your picture broken and read codes in the chat. To include them, choose Automatic.`,
-          `${who} ${out.count === 1 ? 'não tem' : 'não têm'} o Meet Enhancer: no modo Completo, ${out.count === 1 ? 'essa pessoa ouve' : 'essas pessoas ouvem'} ruído, ${out.count === 1 ? 'vê' : 'veem'} sua imagem quebrada e ${out.count === 1 ? 'lê' : 'leem'} códigos no chat. Para incluir, escolha Automático.`);
-        if (out.count > lastMissing) notify(missingText.textContent, { label: tr('Switch to Automatic', 'Mudar para Automático'), dismiss: tr('Keep Full', 'Manter Completo'), run: () => { void MeetMode.set('auto'); } });
+      const full = mode === 'full';
+      fullSync.update(mode, inCall);
+      fullOffer.update(mode);
+      const total = MeetMap.callPeopleCount();
+      const blocked = !!(s?.blocked || s?.video?.blocked);
+      const needsReload = blocked || (full && (!s?.hooked || !s.video));
+      const mediaReady = !needsReload && s?.active && s.video?.active &&
+        (!(s.senders || s.video.senders) || (s.workerReady && s.sendKey));
+      const ready = inCall && full && mediaReady && chat.status().on && fullSync.confirmed(total, keys);
+      const meeting = full && inCall ? MeetRoom.meetingFromUrl() : null;
+      if (meeting !== confirmationMeeting) {
+        confirmationMeeting = meeting;
+        confirmed = false;
+        dismissConfirmation?.();
+        dismissConfirmation = undefined;
       }
-      lastMissing = out.count;
+      if (meeting && ready && !confirmed) {
+        confirmed = true;
+        dismissConfirmation = MeetSecureChip.show(tr('Call secured with encryption', 'Chamada segura com criptografia'));
+      } else if (!ready && dismissConfirmation) {
+        dismissConfirmation();
+        dismissConfirmation = undefined;
+      }
+      if (ready) {
+        setMediaView('protected', tr('Audio, video and chat protected', 'Áudio, vídeo e chat protegidos'),
+          tr('End-to-end encryption enabled', 'Criptografia de ponta a ponta ativada'));
+      } else if (needsReload) {
+        setMediaView('pending', tr('Audio and video need attention', 'Áudio e vídeo precisam de atenção'),
+          tr('Reload and rejoin the call.', 'Recarregue e entre de novo na chamada.'), 'reload');
+      } else if (full) {
+        const detail = !keys.connected && total !== 1
+          ? tr('Connecting to the room to turn on encryption.', 'Conectando à sala para ativar a criptografia.')
+          : mediaReady
+            ? tr('Waiting for encryption to be confirmed for everyone.', 'Aguardando a confirmação da criptografia para todos.')
+            : tr('Preparing audio, video and chat protection.', 'Preparando a proteção de áudio, vídeo e chat.');
+        setMediaView('pending', tr('Turning on call protection', 'Ativando a proteção da chamada'), detail);
+      } else {
+        setMediaView('limited', tr('Audio and video need extra protection', 'Áudio e vídeo sem proteção adicional'),
+          tr('Meet Enhancer’s end-to-end encryption is also off for chat.', 'O chat também está sem a criptografia de ponta a ponta do Meet Enhancer.'));
+      }
+      enable.hidden = full || needsReload;
+      rejoin.hidden = !needsReload;
+      turnOff.hidden = !full;
+      code.hidden = !ready || !keys.code;
+      if (!code.hidden && codeValue.textContent !== keys.code) codeValue.textContent = keys.code;
+      entry.setSubtitle(ready ? tr('Call protected', 'Chamada protegida') : tr('Canvas protected', 'Canvas protegido'));
 
-      const c = s?.counts;
-      counts.hidden = !full || audio.kind !== 'on' || !c;
-      if (!counts.hidden) counts.textContent = tr(
-        `Keys exchanged with ${keys.peers} ${keys.peers === 1 ? 'person' : 'people'} · Audio frames sent encrypted: ${number(c.encrypted)} · decrypted: ${number(c.decrypted)}`,
-        `Chaves trocadas com ${keys.peers} ${keys.peers === 1 ? 'pessoa' : 'pessoas'} · Quadros de áudio enviados criptografados: ${number(c.encrypted)} · decifrados: ${number(c.decrypted)}`);
-      const delta = (k) => (c && last ? (c[k] || 0) - (last[k] || 0) : 0);
-      const nokey = delta('nokey'), failed = delta('failed');
-      last = c || null;
-      let warning = '';
-      if (full && inCall && !keys.connected) warning = tr('Connecting to the Meet Enhancer room to exchange keys.', 'Conectando à sala do Meet Enhancer para trocar as chaves.');
-      else if (full && nokey > 0) warning = tr('Waiting for someone’s key: their audio stays silent until it arrives.', 'Esperando a chave de alguém: o áudio dessa pessoa fica mudo até a chave chegar.');
-      else if (full && failed > 0) warning = tr('Someone’s audio could not be decrypted.', 'O áudio de alguém não pôde ser decifrado.');
-      alert.hidden = !warning;
-      alertText.textContent = warning;
+      // The Meet roster and room presence update independently on join, share and reconnect.
+      const count = full && inCall ? unconfirmedPeople() : 0;
+      const now = performance.now();
+      if (count !== pendingCount) {
+        pendingCount = count;
+        pendingSince = now;
+        missing.hidden = true;
+        dismissMissing?.();
+        dismissMissing = undefined;
+      }
+      if (missing.hidden && count && now - pendingSince >= PRESENCE_GRACE_MS) {
+        missingText.textContent = tr(
+          `Meet Enhancer hasn’t confirmed a connection for ${count} ${count === 1 ? 'person' : 'people'}. They may be unable to hear, see or read what you send while call encryption is on.`,
+          `O Meet Enhancer ainda não confirmou a conexão de ${count} ${count === 1 ? 'pessoa' : 'pessoas'}. Com a criptografia da chamada ligada, ${count === 1 ? 'ela pode' : 'elas podem'} ter dificuldade para ouvir, ver ou ler o que você envia.`);
+        missing.hidden = false;
+        dismissMissing = notify(missingText.textContent, { label: turnOffLabel, dismiss: tr('Keep protection on', 'Manter proteção'), run: changeMode('auto') });
+      }
     }
-    const offMode = MeetMode.follow(() => { void refresh(); });
+    const fullOffer = MeetFullOffer.start({ notify });
+    const fullSync = syncFullMode(fullOffer, () => { void refresh(); });
+    const offMode = MeetMode.follow((mode) => {
+      fullSync.update(mode, !!MeetMap.leave?.());
+      fullOffer.update(mode);
+      void refresh();
+    });
     const offKeys = MeetE2ee.onKeys(() => { void refresh(); });
     const offChat = chat.onChange(() => { void refresh(); });
     const timer = setInterval(() => { void refresh(); }, 2000);
@@ -220,7 +406,7 @@
 
     return {
       window: win,
-      stop() { clearInterval(timer); offMode(); offKeys(); offChat(); modeSelector.stop(); entry.remove(); win.destroy(); },
+      stop() { stopped = true; clearInterval(timer); offMode(); fullSync.stop(); fullOffer.stop(); offKeys(); offChat(); dismissMissing?.(); dismissConfirmation?.(); entry.remove(); win.destroy(); },
     };
   }
 

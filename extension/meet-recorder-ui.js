@@ -279,6 +279,8 @@
       --raised: var(--gm3-sys-color-surface-container-high,var(--me-282a2c,#282a2c));
       --text: var(--gm3-sys-color-on-surface,var(--me-e3e3e3,#e3e3e3));
       --muted: var(--gm3-sys-color-on-surface-variant,var(--me-c4c7c5,#c4c7c5));
+      --capture-icon: #ffaba6;
+      --interactive-icon: #d7b7ff;
     }
     button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px;
       padding: 8px 12px; border-radius: 12px; cursor: pointer; color: var(--text);
@@ -289,6 +291,12 @@
     .record, .tool { min-height: 64px; gap: 16px; padding: 8px 12px 8px 20px; border-radius: 32px; background: var(--raised); }
     .record:hover, .tool:hover { background: color-mix(in srgb, var(--text) 8%, var(--raised)); }
     .record:active, .tool:active { background: color-mix(in srgb, var(--text) 12%, var(--raised)); }
+    :is(.record, [data-tool="transcribe"], [data-tool="radio_button_checked"], [data-tool="speech_to_text"]) {
+      --tool-icon: var(--capture-icon);
+    }
+    :is([data-tool="timer"], [data-tool="polls"], [data-tool="poll"], [data-tool="qa"], [data-tool="contact_support"]) {
+      --tool-icon: var(--interactive-icon);
+    }
     .native-tools { display: contents; }
     .native-icon { flex: none; width: 24px; height: 24px; }
     img.native-icon { object-fit: contain; }
@@ -299,9 +307,9 @@
     .toggle { margin-top: -4px; color: var(--muted); }
     .toggle:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-    svg { flex: none; width: 22px; height: 22px; fill: var(--accent); }
+    svg { flex: none; width: 22px; height: 22px; fill: var(--tool-icon, var(--accent)); }
     /* Meet's own icon font, as in its tools list (e.g. "poll"), when the page has loaded it. */
-    .glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--accent); font: 400 24px/1 "Google Symbols"; font-feature-settings: "liga";
+    .glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--tool-icon, var(--accent)); font: 400 24px/1 "Google Symbols"; font-feature-settings: "liga";
       -webkit-font-smoothing: antialiased; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; overflow: hidden; }
     .tools-icon { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
     .tools-icon::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor;
@@ -311,6 +319,22 @@
     [aria-expanded="true"] .chevron { transform: translateY(2px) rotate(225deg); }
     .text { display: grid; min-width: 0; }
     .sub { color: var(--muted); font-size: 12px; line-height: 17px; font-weight: 400; }
+
+    :host-context(html[data-meet-theme="light"]) {
+      --raised: #f5f7fb;
+      --row-outline: #e5eaf2;
+      --capture-icon: #ad302d;
+      --interactive-icon: #6842a5;
+
+      & :is(.record, .tool) { --native-icon-color: var(--tool-icon, var(--accent));
+        gap: 12px; padding-inline-start: 12px; border: 1px solid var(--row-outline); }
+      & :is(.record, .tool):hover { background: #eaf1fd; border-color: #d9e5fa; }
+      & :is(.record, .tool):active { background: #dfeafb; }
+      & :is(.record, .tool) > :first-child { box-sizing: border-box; width: 36px; height: 36px; border-radius: 50%;
+        background: color-mix(in srgb, var(--native-icon-color) 9%, #fff); }
+      & :is(.record, .tool) > :is(svg, img):first-child { padding: 7px; }
+      & :is(svg.next, .glyph.next) { fill: var(--muted); color: var(--muted); }
+    }
   `;
   const CALL_MENU_CSS = `
     [data-meet-enhancer-unavailable-recording], [data-meet-enhancer-replaced-tool] { display: none !important; }
@@ -591,9 +615,9 @@
     // (premium or unavailable), so the user picks which one to use.
     const ourTools = new Set([{ button: recordButton, native: 'record', iconKey: '' }]);
     const replacedTool = 'data-meet-enhancer-replaced-tool';
-    function addTool({ iconPath, glyph = null, title, subtitle, window: target, native = null }) {
+    function addTool({ iconPath, glyph = null, title, subtitle, window: target, native }) {
       const sub = el('span', { class: 'sub' }, subtitle);
-      const button = el('button', { class: 'tool', type: 'button', onclick: () => openFromTools(target) }, glyph ? meetIcon(glyph, iconPath) : icon(iconPath),
+      const button = el('button', { class: 'tool', type: 'button', 'data-tool': native, onclick: () => openFromTools(target) }, glyph ? meetIcon(glyph, iconPath) : icon(iconPath),
         el('span', { class: 'text' }, el('span', {}, title), sub), nextIcon());
       const entry = { button, native, iconKey: '' };
       ourTools.add(entry);
@@ -606,6 +630,7 @@
     }
     // Each enabled native row gets a row of ours that clicks it; the native row is hidden.
     const nativeRows = new Map();
+    const nativePaint = (paint) => paint === 'none' || paint.startsWith('url(') ? paint : `var(--native-icon-color, ${paint})`;
     function nativeIcon({ glyph, svg, img }) {
       const source = glyph || svg || img;
       if (!source) return meetIcon('apps', 'M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z');
@@ -613,18 +638,18 @@
         const copy = meetIcon(glyph.textContent.trim(), '');
         if (copy.tagName !== 'I') return null;
         const style = getComputedStyle(glyph);
-        Object.assign(copy.style, { color: style.color, fontSize: style.fontSize, fontVariationSettings: style.fontVariationSettings });
+        Object.assign(copy.style, { color: nativePaint(style.color), fontSize: style.fontSize, fontVariationSettings: style.fontVariationSettings });
         return copy;
       }
-      // Meet's classes don't reach our shadow root: carry the icon's colors over inline.
+      // Carry the original paint through the shadow root and let the light palette tint the icon.
       const copy = source.cloneNode(true);
       copy.removeAttribute('class'); copy.removeAttribute('width'); copy.removeAttribute('height');
       copy.classList.add('native-icon');
       const from = [source, ...source.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
       from.forEach((node, i) => {
         const style = getComputedStyle(node);
-        to[i].style.color = style.color;
-        if (svg) { to[i].style.fill = style.fill; to[i].style.stroke = style.stroke; }
+        to[i].style.color = nativePaint(style.color);
+        if (svg) { to[i].style.fill = nativePaint(style.fill); to[i].style.stroke = nativePaint(style.stroke); }
       });
       return copy;
     }
@@ -638,7 +663,8 @@
         let mirror = nativeRows.get(row.button);
         if (!mirror) {
           const title = el('span', {}, row.title), sub = el('span', { class: 'sub' }, row.subtitle);
-          mirror = { title, sub, button: el('button', { class: 'tool', type: 'button', onclick: () => row.button.click() },
+          const tool = row.glyph?.textContent.trim() || (row.title === 'Timer' ? 'timer' : undefined);
+          mirror = { title, sub, button: el('button', { class: 'tool', type: 'button', 'data-tool': tool, onclick: () => row.button.click() },
             nativeIcon(row) || meetIcon('apps', ''), el('span', { class: 'text' }, title, sub), nextIcon()) };
           nativeRows.set(row.button, mirror);
         }

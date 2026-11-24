@@ -248,7 +248,7 @@ void load().then(refresh).then(refreshCaptions);
 })();
 
 // ---------- Mode in meetings (meet-mode.js): off, auto (default) or full ----------
-// The encryption switches follow it, as MeetMode.set does in the Meet tab.
+// The saved encryption switches follow the default for compatibility with older builds.
 (async () => {
   const MODES = ['off', 'auto', 'full'];
   const radios = [...document.querySelectorAll('input[name="mode"]')];
@@ -262,19 +262,21 @@ void load().then(refresh).then(refreshCaptions);
   });
   chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && 'meetMode' in changes) { show(changes.meetMode.newValue); void refreshE2ee(); } });
   async function refreshE2ee() {
-    const mode = await current();
+    const preference = await current();
     const result = $('e2ee-result');
-    if (mode !== 'full') { result.textContent = ''; return; }
     const s = meetTab ? await ask({ type: 'MEET_E2EE_STATUS' }) : null;
-    if (!s || s.unreachable) { result.textContent = meetTab ? 'Reload the Meet tab to start encryption.' : 'Full mode selected for the next meeting.'; return; }
-    if (!s.hooked) { result.textContent = 'Reload the Meet tab to start encryption.'; return; }
-    if (s.blocked || s.video?.blocked) { result.textContent = 'Outgoing media blocked. Reload and rejoin to start encryption.'; return; }
-    if (!s.active || !s.video?.active) { result.textContent = 'Starting encryption…'; return; }
-    if (s.senders + s.video.senders === 0) { result.textContent = 'No outgoing audio or video.'; return; }
+    if ((s?.mode ?? preference) !== 'full') { result.textContent = ''; return; }
+    const prefix = preference === 'auto' ? 'Full mode is on for this meeting. ' : '';
+    const showStatus = (text) => { result.textContent = prefix + text; };
+    if (!s || s.unreachable) { showStatus(meetTab ? 'Reload the Meet tab to start encryption.' : 'Full mode selected for the next meeting.'); return; }
+    if (!s.hooked) { showStatus('Reload the Meet tab to start encryption.'); return; }
+    if (s.blocked || s.video?.blocked) { showStatus('Outgoing media blocked. Reload and rejoin to start encryption.'); return; }
+    if (!s.active || !s.video?.active) { showStatus('Starting encryption…'); return; }
+    if (s.senders + s.video.senders === 0) { showStatus('No outgoing audio or video.'); return; }
     const c = s.counts;
-    if (!s.workerReady || !s.sendKey || !c) { result.textContent = 'Starting encryption…'; return; }
+    if (!s.workerReady || !s.sendKey || !c) { showStatus('Starting encryption…'); return; }
     const x = s.exchange;
-    result.textContent = `Encrypting.${x?.code ? ` Security code ${x.code} (keys with ${x.peers}).` : x && !x.connected ? ' Not connected to the room: keys cannot be exchanged.' : ''} Audio frames sent encrypted: ${c.encrypted} · decrypted: ${c.decrypted}.`;
+    showStatus(`Encrypting.${x?.code ? ` Security code ${x.code} (keys with ${x.peers}).` : x && !x.connected ? ' Not connected to the room: keys cannot be exchanged.' : ''} Audio frames sent encrypted: ${c.encrypted} · decrypted: ${c.decrypted}.`);
   }
   setInterval(() => { void refreshE2ee(); }, 1500);
   // meetTab is found by load(); give it a moment the first time.
