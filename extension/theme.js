@@ -90,8 +90,6 @@
     }
     ${light} .u6vdEc { font-weight:600; letter-spacing:.01em; }
     ${light} .lc-toolbar { background:#f9fafb; }
-    /* Only Meet's mirrored local camera preview; never change remote media. */
-    ${light} video.Gv1mTb-PVLJEc { transform:none!important; }
     ${light} .aLTxue:is([aria-label="Send a reaction"],[aria-label="Captions and translation"],[aria-label^="Raise hand"],[aria-label="More options"],[aria-label="Enviar uma reação"],[aria-label^="Legendas"],[aria-label^="Levantar a mão"],[aria-label="Mais opções"]):not([aria-pressed="true"]):not([aria-expanded="true"]) {
       background-color:transparent!important;
     }
