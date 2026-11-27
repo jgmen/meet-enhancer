@@ -47,9 +47,13 @@
     chatMessageAction: 'button[data-message-id]',
     panelClose: 'button[aria-label="Close"],button[aria-label="Fechar"]',
     // The share control becomes a menu while a presentation is active. Meet can also show
-    // a separate control in the header, as it does on the presenter's screen.
+    // a separate control in the header, as it does on the presenter's screen. While someone else
+    // presents, the share control is a plain button labelled "<name> está apresentando" (measured
+    // 2026-11-27; the English "<name> is presenting" follows Meet's wording, not measured).
     activePresentation: [
       'button[jsname="hNGZQc"][aria-haspopup="menu"]',
+      'button[jsname="hNGZQc"][aria-label$=" está apresentando" i]',
+      'button[jsname="hNGZQc"][aria-label$=" is presenting" i]',
       'button[aria-label="Stop presenting" i]',
       'button[aria-label="Parar apresentação" i]',
       'button[aria-label$=" (Presenting)" i]',

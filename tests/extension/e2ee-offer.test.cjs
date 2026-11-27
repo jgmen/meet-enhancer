@@ -61,7 +61,7 @@ function call() {
 
 test('offers as the call begins and uses the same start time only with both votes', () => {
   const { a, b, tick } = call();
-  tick(2000);
+  tick(1000);
   assert.equal(a.state.notice, null);
   assert.equal(b.state.notice, null);
   tick(100);
@@ -132,7 +132,7 @@ test('a third person restarts the wait even if only two have Meet Enhancer', () 
   a.state.count = b.state.count = 2;
   a.offer.update();
   b.offer.update();
-  tick(1999);
+  tick(999);
   assert.equal(a.state.notice, null);
   assert.equal(b.state.notice, null);
   tick(200);
