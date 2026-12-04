@@ -3,6 +3,13 @@
   const KEY = '__meetEnhancerSupportController';
   const VERSION = '0.39.0';
 
+  // Meet's language (the account's), for the extension's own pages: the settings page follows it,
+  // as the windows in Meet do.
+  const meetLanguage = document.documentElement.lang || '';
+  if (meetLanguage) void chrome.storage.local.get('meetUiLanguage').then((stored) => {
+    if (stored.meetUiLanguage !== meetLanguage) return chrome.storage.local.set({ meetUiLanguage: meetLanguage });
+  }).catch(() => {});
+
   // The mode chosen for the meeting (meet-mode.js, on Meet's "Ready to join?" screen): off runs
   // nothing of the extension; auto and full run it. A change starts or stops it on the spot.
   MeetMode.follow((mode) => { if (mode === 'off') stopSupport(); else startSupport(); });

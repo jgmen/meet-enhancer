@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 
 const script = fs.readFileSync(path.join(__dirname, '../../extension/meet-full-offer.js'), 'utf8');
 
-function call() {
+function call({ enabled = {} } = {}) {
   const delay = 80;
   const timers = new Map();
   let clock = 0, sequence = 0;
@@ -46,7 +46,7 @@ function call() {
       const notice = { text, action };
       state.notice = notice;
       return () => { if (state.notice === notice) state.notice = null; };
-    }, setMode: (mode) => { void ctx.MeetMode.setForCall(mode); } });
+    }, setMode: (mode) => { void ctx.MeetMode.setForCall(mode); }, enabled: () => enabled[id] !== false });
     const person = { state, connection, offer, emit };
     people.set(id, person);
     return person;
@@ -138,4 +138,13 @@ test('a third person restarts the wait even if only two have Meet Enhancer', () 
   tick(200);
   assert.equal(a.state.notice.action.label, 'Aceitar');
   assert.equal(b.state.notice.action.label, 'Aceitar');
+});
+
+test('“Only when I turn it on” on one side: no offer for either person, the call stays unencrypted', () => {
+  const { a, b, tick } = call({ enabled: { b: false } });
+  tick(30000);
+  assert.equal(a.state.notice, null);
+  assert.equal(b.state.notice, null);
+  assert.equal(a.state.mode, 'auto');
+  assert.equal(b.state.mode, 'auto');
 });

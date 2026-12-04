@@ -1,27 +1,16 @@
 'use strict';
-// Settings popup (extension icon) and options page: automatic join requests, opening the Canvas
-// together, and the room status of the Meet tab, asked from its content script. The rooms server
-// comes with the build (room-config.js) and is not shown; developers override it in storage
-// (chrome.storage.local meetRoomServer), see server/README.md.
+// Popup (extension icon): what depends on the open tab, the Meet tab's room, encryption and Meet
+// compatibility status, the connection test and the page editor for this page. Every other setting
+// is on the settings page (options.html). The rooms server comes with the build (room-config.js)
+// and is not shown; developers override it in storage (chrome.storage.local meetRoomServer).
 const $ = (id) => document.getElementById(id);
 const defaults = globalThis.MEET_ROOM_CONFIG || {};
 
-async function load() {
-  const stored = await chrome.storage.local.get(['meetRoomAutoKnock', 'meetFollowCanvas', 'meetLightTheme']);
-  $('auto-knock').checked = stored.meetRoomAutoKnock ?? defaults.autoKnock ?? true;
-  $('follow').checked = stored.meetFollowCanvas ?? true;
-  $('light-theme').checked = stored.meetLightTheme === true;
-}
+const openSettings = () => { void chrome.runtime.openOptionsPage(); window.close(); };
+$('open-settings').addEventListener('click', openSettings);
+$('open-settings-full').addEventListener('click', openSettings);
 
-$('settings').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  await chrome.storage.local.set({ meetRoomAutoKnock: $('auto-knock').checked, meetFollowCanvas: $('follow').checked, meetLightTheme: $('light-theme').checked });
-  $('saved').textContent = 'Saved.';
-  setTimeout(() => { $('saved').textContent = ''; }, 4000);
-  void refresh();
-});
-
-let meetTab = null;
+let meetTab = null, currentMeeting = null;
 async function ask(message) {
   if (!meetTab) return null;
   try { return await chrome.tabs.sendMessage(meetTab.id, message, { frameId: 0 }); } catch { return { unreachable: true }; }
@@ -50,6 +39,7 @@ async function refresh() {
   const meetTabs = await chrome.tabs.query({ url: 'https://meet.google.com/*', currentWindow: true });
   meetTab = tab?.url?.startsWith('https://meet.google.com/') ? tab : meetTabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] ?? null;
   const status = await ask({ type: 'MEET_ROOM_STATUS' });
+  currentMeeting = status && !status.unreachable ? status.meeting || null : null;
   // The server can be tested from here too, so the test works without a Meet tab.
   const hasServer = !!(await serverAddress());
   $('meeting-actions').hidden = !hasServer;
@@ -177,110 +167,24 @@ $('invite').addEventListener('click', async () => {
 
 setInterval(refresh, 1500);
 
-// ---------- Captions source (meet-captions.js): Google Meet's, or Meet Enhancer's from the transcription ----------
-// Meet Enhancer's captions need the transcription running in the Meet tab, so that choice goes through
-// the tab, which checks it; Google Meet's can always be chosen.
-const captionRadios = [...document.querySelectorAll('input[name="captions"]')];
-let captionsBusy = false;
-async function refreshCaptions() {
-  const status = meetTab ? await ask({ type: 'MEET_CAPTIONS_STATUS' }) : null;
-  const live = status && !status.unreachable;
-  const { meetCaptions } = await chrome.storage.local.get('meetCaptions');
-  const provider = live ? status.provider : meetCaptions?.provider === 'enhancer' ? 'enhancer' : 'meet';
-  for (const radio of captionRadios) radio.checked = radio.value === provider;
-  // Without a Meet tab in a call, Meet Enhancer's captions can't be turned on from here.
-  captionRadios.find((r) => r.value === 'enhancer').disabled = !live || !status.inCall;
-  if (captionsBusy) return;
-  const result = $('captions-result');
-  $('captions-actions').hidden = true;
-  if (!live || !status.inCall) result.textContent = provider === 'enhancer' ? 'Meet Enhancer captions show during a call while Transcribe is running.' : 'To use Meet Enhancer captions, join a call and start Transcribe.';
-  else if (provider === 'enhancer' && !status.running) { result.textContent = 'Transcription stopped: Google Meet captions show until it runs again.'; $('captions-actions').hidden = false; $('captions-start').textContent = 'Resume transcription'; }
-  else if (provider === 'enhancer') result.textContent = status.on ? 'Showing Meet Enhancer captions.' : 'Turn captions on in Meet (CC button or the C key) to see them.';
-  else result.textContent = '';
+void refresh();
+
+// ---------- This meeting's encryption (meet-e2ee.js through the Meet tab) ----------
+async function refreshE2ee() {
+  const s = meetTab ? await ask({ type: 'MEET_E2EE_STATUS' }) : null;
+  const show = (tone, text) => { $('e2ee').dataset.tone = tone; $('e2ee-result').textContent = text; };
+  // s.mode: the call's encryption state ('full' when encrypted), not the start mode.
+  if (!currentMeeting || !s || s.unreachable || !s.mode) { show('', ''); return; }
+  if (s.mode === 'off') { show('', 'Meet Enhancer is off in meetings (Settings).'); return; }
+  if (s.mode !== 'full') { show('', 'Not encrypted.'); return; }
+  if (!s.hooked || s.blocked || s.video?.blocked) { show('bad', 'Encryption needs a reload: reload the Meet tab and join again.'); return; }
+  if (!s.active || !s.workerReady || !s.sendKey) { show('warn', 'Turning encryption on…'); return; }
+  const code = s.exchange?.code;
+  show('ok', `End-to-end encrypted${code ? ` · security code ${code}` : ''}`);
 }
-for (const radio of captionRadios) {
-  radio.addEventListener('change', async () => {
-    if (!radio.checked) return;
-    if (radio.value === 'meet') { await (meetTab ? ask({ type: 'MEET_CAPTIONS_SET', provider: 'meet' }) : null); await chrome.storage.local.set({ meetCaptions: { provider: 'meet' } }); void refreshCaptions(); return; }
-    const r = await ask({ type: 'MEET_CAPTIONS_SET', provider: 'enhancer' });
-    if (r?.ok) { void refreshCaptions(); return; }
-    // Needs the transcription first: offer to start it.
-    captionRadios.find((x) => x.value === 'meet').checked = true;
-    captionsBusy = true;
-    $('captions-result').textContent = 'Meet Enhancer captions come from the live transcription. Start it first (let everyone know).';
-    $('captions-start').textContent = 'Start transcription';
-    $('captions-actions').hidden = false;
-  });
-}
-$('captions-start').addEventListener('click', async () => {
-  $('captions-start').disabled = true;
-  $('captions-result').textContent = 'Starting the transcription…';
-  const r = await ask({ type: 'MEET_CAPTIONS_START' });
-  $('captions-start').disabled = false;
-  captionsBusy = false;
-  if (!r?.ok) { $('captions-result').textContent = 'The transcription did not start. Open Meeting tools → Transcribe in Meet to see why.'; return; }
-  void refreshCaptions();
-});
-setInterval(() => { void refreshCaptions(); }, 1500);
-void load().then(refresh).then(refreshCaptions);
-
-// ---------- Page editor during calls (background.js): needs the permission for all sites ----------
-(async () => {
-  const ALL_SITES = ['https://*/*', 'http://*/*'];
-  const { peAutoMeeting = true } = await chrome.storage.local.get('peAutoMeeting');
-  $('editor-meeting').checked = peAutoMeeting && await chrome.permissions.contains({ origins: ALL_SITES });
-  $('editor-meeting').addEventListener('change', async () => {
-    if ($('editor-meeting').checked) {
-      const granted = await chrome.permissions.request({ origins: ALL_SITES }).catch(() => false);
-      if (!granted) { $('editor-meeting').checked = false; return; }
-      await chrome.storage.local.set({ peAutoMeeting: true });
-    } else {
-      await chrome.storage.local.set({ peAutoMeeting: false });
-    }
-  });
-})();
-
-// ---------- Where the editor's controls go while a tab is presented (background.js, stream.js) ----------
-(async () => {
-  const { peShareControls = 'page' } = await chrome.storage.local.get('peShareControls');
-  $('editor-share-panel').checked = peShareControls === 'panel';
-  $('editor-share-panel').addEventListener('change', () => { void chrome.storage.local.set({ peShareControls: $('editor-share-panel').checked ? 'panel' : 'page' }); });
-})();
-
-// ---------- How meetings start (meet-mode.js): off or auto (default) ----------
-// The saved encryption switches follow the default for compatibility with older builds.
-(async () => {
-  const MODES = ['off', 'auto'];
-  const radios = [...document.querySelectorAll('input[name="mode"]')];
-  // Anything else ('full', 'strict' from older builds) is Automatic now.
-  const valid = (mode) => (MODES.includes(mode) ? mode : 'auto');
-  const current = async () => { const { meetMode } = await chrome.storage.local.get('meetMode'); return valid(meetMode); };
-  const show = (mode) => { for (const r of radios) r.checked = r.value === mode; };
-  show(await current());
-  for (const r of radios) r.addEventListener('change', () => {
-    if (!r.checked) return;
-    void chrome.storage.local.set({ meetMode: r.value, meetE2eeAudio: false, meetE2eeVideo: false, meetE2eeChat: false }).then(refreshE2ee);
-  });
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && 'meetMode' in changes) { show(valid(changes.meetMode.newValue)); void refreshE2ee(); } });
-  async function refreshE2ee() {
-    const result = $('e2ee-result');
-    const s = meetTab ? await ask({ type: 'MEET_E2EE_STATUS' }) : null;
-    // s.mode: the meeting's encryption state ('full' when encrypted), not the start mode.
-    if (!s || s.unreachable || s.mode !== 'full') { result.textContent = ''; return; }
-    const showStatus = (text) => { result.textContent = text; };
-    if (!s.hooked) { showStatus('Reload the Meet tab to start encryption.'); return; }
-    if (s.blocked || s.video?.blocked) { showStatus('Outgoing media blocked. Reload and rejoin to start encryption.'); return; }
-    if (!s.active || !s.video?.active) { showStatus('Starting encryption…'); return; }
-    if (s.senders + s.video.senders === 0) { showStatus('No outgoing audio or video.'); return; }
-    const c = s.counts;
-    if (!s.workerReady || !s.sendKey || !c) { showStatus('Starting encryption…'); return; }
-    const x = s.exchange;
-    showStatus(`Encrypting.${x?.code ? ` Security code ${x.code} (keys with ${x.peers}).` : x && !x.connected ? ' Not connected to the room: keys cannot be exchanged.' : ''} Audio frames sent encrypted: ${c.encrypted} · decrypted: ${c.decrypted}.`);
-  }
-  setInterval(() => { void refreshE2ee(); }, 1500);
-  // meetTab is found by load(); give it a moment the first time.
-  setTimeout(() => { void refreshE2ee(); }, 300);
-})();
+setInterval(() => { void refreshE2ee(); }, 1500);
+// meetTab is found by refresh(); give it a moment the first time.
+setTimeout(() => { void refreshE2ee(); }, 300);
 
 // ---------- Page editor (page-editor/) for the active tab ----------
 (async () => {

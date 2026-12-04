@@ -13,14 +13,16 @@
   const START_LEAD_MS = 2000;
 
   // peers: the room participants in the call with Meet Enhancer; fresh: no mode chosen in this call yet.
-  function start({ notify, setMode, peers = null, fresh = () => true, autoAgree = () => false, onDecline = () => {} }) {
+  // enabled: false while this person turns encryption on only by hand (settings, "Only when I turn it
+  // on"): this side then never says hello, so neither side offers.
+  function start({ notify, setMode, peers = null, fresh = () => true, autoAgree = () => false, enabled = () => true, onDecline = () => {} }) {
     const pt = /^pt(?:-|$)/i.test(document.documentElement.lang || navigator.language);
     const tr = (en, br) => pt ? br : en;
     let mode, connection, pair, unsubscribe = [];
 
     function eligiblePeer() {
       const room = MeetRoom.current();
-      if (mode !== 'auto' || !fresh() || connection?.status !== 'open' || !connection.self ||
+      if (mode !== 'auto' || !enabled() || !fresh() || connection?.status !== 'open' || !connection.self ||
           room?.connection !== connection || room.meeting !== MeetRoom.meetingFromUrl() ||
           !MeetMap.leave() || MeetMap.callPeopleCount() !== 2 || MeetE2ee.keys().peers < 1) return null;
       const ids = peers ? peers() : [...connection.peers.keys()];

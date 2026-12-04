@@ -219,6 +219,15 @@
       if (stored?.[STORE] && typeof stored[STORE] === 'object') { settings = { ...settings, ...stored[STORE] }; render(); }
     }).catch(() => {});
     const saveSettings = () => { void chrome.storage.local.set({ [STORE]: settings }).catch(() => {}); };
+    // The settings page changes the same preferences: follow them (a running transcription keeps
+    // its model and language until it is started again).
+    const onSettingsChange = (changes, area) => {
+      const next = area === 'local' ? changes[STORE]?.newValue : null;
+      if (!next || typeof next !== 'object') return;
+      settings = { ...settings, ...next };
+      render();
+    };
+    chrome.storage.onChanged.addListener(onSettingsChange);
 
     // ---- The engine (hidden iframe, outside every window) ----
     let engine = null, control = null, engineReady = null, resolveReady = null;
@@ -565,6 +574,7 @@
         if (stopped) return;
         stopped = true;
         listeners.clear();
+        chrome.storage.onChanged.removeListener(onSettingsChange);
         clearInterval(clockTimer);
         removeEventListener('message', onPageMessage);
         // The page's audio stops with its port; the engine goes with its iframe.

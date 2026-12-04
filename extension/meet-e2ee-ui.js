@@ -327,9 +327,17 @@
         : tr('Encryption turned off by another participant', 'Criptografia desativada por outro participante'), { tone: 'warning' });
     }
     const sync = MeetCallMode.start({ onChange: () => { void refresh(); }, onTurnedOff: warnTurnedOff });
-    // Full starts by itself when the first participant has Meet Enhancer too.
+    // How encryption starts (settings page, meetE2eeStart): 'auto' (default) agrees by itself when the
+    // first participant has Meet Enhancer too, 'ask' shows the offer, 'manual' makes no offer (the
+    // Enable button here still works, and the call's shared mode is still followed).
+    const START = 'meetE2eeStart', STARTS = ['auto', 'ask', 'manual'];
+    let startPref = 'auto';
     const fullOffer = MeetFullOffer.start({ notify, setMode: (mode) => sync.set(mode), peers: () => sync.peers(), fresh: () => sync.fresh(),
-      autoAgree: () => true, onDecline: () => sync.decide() });
+      autoAgree: () => startPref === 'auto', enabled: () => startPref !== 'manual', onDecline: () => sync.decide() });
+    const setStart = (value) => { startPref = STARTS.includes(value) ? value : 'auto'; fullOffer.update(); };
+    void chrome.storage.local.get(START).then((stored) => setStart(stored[START])).catch(() => {});
+    const onStorage = (changes, area) => { if (area === 'local' && START in changes) setStart(changes[START].newValue); };
+    chrome.storage.onChanged.addListener(onStorage);
     const offMode = MeetMode.follow((mode) => {
       fullOffer.update(mode);
       void refresh();
@@ -341,7 +349,7 @@
 
     return {
       window: win,
-      stop() { stopped = true; clearInterval(timer); offMode(); sync.stop(); fullOffer.stop(); offKeys(); offChat(); dismissWarning?.(); dismissConfirmation?.(); entry.remove(); win.destroy(); },
+      stop() { stopped = true; clearInterval(timer); chrome.storage.onChanged.removeListener(onStorage); offMode(); sync.stop(); fullOffer.stop(); offKeys(); offChat(); dismissWarning?.(); dismissConfirmation?.(); entry.remove(); win.destroy(); },
     };
   }
 

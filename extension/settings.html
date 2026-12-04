@@ -11,54 +11,19 @@
 <body>
   <header class="topbar">
     <img class="logo" src="assets/icon-48.png" alt="" width="32" height="32">
-    <div class="topbar__text"><h1>Meet Enhancer</h1><p>Shared Canvas for Google Meet</p></div>
+    <div class="topbar__text"><h1>Meet Enhancer</h1><p id="tagline">Shared Canvas for Google Meet</p></div>
+    <button type="button" id="open-settings" class="icon-btn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+    </button>
   </header>
 
   <main>
-    <section class="settings-section" aria-labelledby="mode-title">
-      <h2 id="mode-title" class="settings-section__title">In meetings</h2>
-      <p class="section-description">Choose how new meetings start. You can turn off Meet Enhancer for one meeting before joining.</p>
-      <div class="choices" role="radiogroup" aria-labelledby="mode-title">
-        <label class="choice-row">
-          <input type="radio" name="mode" value="off" class="radio">
-          <span class="switch-row__text">Off<small>A regular Google Meet meeting: nothing of Meet Enhancer runs.</small></span>
-        </label>
-        <label class="choice-row">
-          <input type="radio" name="mode" value="auto" class="radio" checked>
-          <span class="switch-row__text">Automatic<small>Every feature. Meetings start without encryption, so people without Meet Enhancer hear and see you normally. When the first person you meet has Meet Enhancer too, end-to-end encryption of the audio, video and chat turns on by itself, and it turns off for everyone when someone without Meet Enhancer joins.</small></span>
-        </label>
-      </div>
-      <p id="e2ee-result" class="supporting" role="status"></p>
-    </section>
-
-    <section class="settings-section" id="editor-card" aria-labelledby="editor-title">
-      <h2 id="editor-title" class="settings-section__title">Edit this page</h2>
-      <p id="editor-site" class="section-description">Draw, highlight, edit text, restyle and rearrange any page. Changes stay in this browser.</p>
-      <div class="actions">
-        <button type="button" id="editor-open" class="btn btn--filled">Edit this page</button>
-        <kbd class="shortcut">Alt+Shift+E</kbd>
-      </div>
-      <label class="switch-row">
-        <span class="switch-row__text">Open on every page during a call<small>The toolbar appears at the bottom of each page you visit while you are in a Meet call</small></span>
-        <input id="editor-meeting" type="checkbox" role="switch" class="switch">
-      </label>
-      <label class="switch-row">
-        <span class="switch-row__text">Controls in the side panel while presenting<small>When you present a tab in Meet, the editor's controls move to Chrome's side panel, so they are not in the video. Off: the toolbar stays on the page.</small></span>
-        <input id="editor-share-panel" type="checkbox" role="switch" class="switch">
-      </label>
-      <label class="switch-row" id="editor-auto-row" hidden>
-        <span class="switch-row__text">Apply my edits on every visit<small id="editor-auto-site"></small></span>
-        <input id="editor-auto" type="checkbox" role="switch" class="switch">
-      </label>
-      <p id="editor-saved" class="supporting" hidden></p>
-      <p id="editor-result" class="supporting supporting--error" role="status"></p>
-    </section>
-
     <section class="settings-section" aria-labelledby="meeting-title">
       <h2 id="meeting-title" class="settings-section__title">This meeting</h2>
       <p id="meeting" class="section-description">Open a Google Meet meeting in this tab to see its status.</p>
       <ul class="list">
         <li id="state" class="list__item" role="status"><span class="status" aria-hidden="true"></span><span id="state-text" class="list__text"></span></li>
+        <li id="e2ee" class="list__item" role="status"><span class="status" aria-hidden="true"></span><span id="e2ee-result" class="list__text"></span></li>
         <li id="health" class="list__item" role="status"><span class="status" aria-hidden="true"></span><span id="health-text" class="list__text"></span></li>
       </ul>
       <ul id="health-missing" class="missing" hidden></ul>
@@ -69,46 +34,24 @@
       <p id="result" class="supporting" role="status"></p>
     </section>
 
-    <section class="settings-section" aria-labelledby="captions-title">
-      <h2 id="captions-title" class="settings-section__title">Captions</h2>
-      <p class="section-description">Who writes the captions you see in Meet. Turn them on and off in Meet (CC button or the C key); their size and color follow Meet’s caption settings.</p>
-      <div class="choices" role="radiogroup" aria-labelledby="captions-title">
-        <label class="choice-row">
-          <input type="radio" name="captions" value="meet" class="radio">
-          <span class="switch-row__text">Google Meet<small>Meet’s own captions</small></span>
-        </label>
-        <label class="choice-row">
-          <input type="radio" name="captions" value="enhancer" class="radio">
-          <span class="switch-row__text">Meet Enhancer<small>From the live transcription on this computer. Needs Transcribe running (Meeting tools); starting it switches to these.</small></span>
-        </label>
+    <section class="settings-section" id="editor-card" aria-labelledby="editor-title">
+      <h2 id="editor-title" class="settings-section__title">Edit this page</h2>
+      <p id="editor-site" class="section-description">Draw, highlight, edit text, restyle and rearrange any page. Changes stay in this browser.</p>
+      <div class="actions">
+        <button type="button" id="editor-open" class="btn btn--filled">Edit this page</button>
+        <kbd class="shortcut">Alt+Shift+E</kbd>
       </div>
-      <div class="actions" id="captions-actions" hidden>
-        <button type="button" id="captions-start" class="btn btn--outlined">Start transcription</button>
-      </div>
-      <p id="captions-result" class="supporting" role="status"></p>
+      <label class="switch-row" id="editor-auto-row" hidden>
+        <span class="switch-row__text">Apply my edits on every visit<small id="editor-auto-site"></small></span>
+        <input id="editor-auto" type="checkbox" role="switch" class="switch">
+      </label>
+      <p id="editor-saved" class="supporting" hidden></p>
+      <p id="editor-result" class="supporting supporting--error" role="status"></p>
     </section>
 
-
-    <form id="settings" class="settings-section" novalidate>
-      <h2 class="settings-section__title">Settings</h2>
-      <label class="switch-row">
-        <span class="switch-row__text">Light theme<small>Use light colors in Google Meet, custom windows, Canvas and Assistant. Applies when you save.</small></span>
-        <input id="light-theme" type="checkbox" role="switch" class="switch">
-      </label>
-      <label class="switch-row">
-        <span class="switch-row__text">Ask to join automatically<small>When the meeting already has a shared Canvas</small></span>
-        <input id="auto-knock" type="checkbox" role="switch" class="switch">
-      </label>
-      <label class="switch-row">
-        <span class="switch-row__text">Open the Canvas together<small>When anyone opens or closes it, it opens or closes for everyone, on the same page</small></span>
-        <input id="follow" type="checkbox" role="switch" class="switch">
-      </label>
-
-      <div class="actions actions--end">
-        <span id="saved" class="saved" role="status"></span>
-        <button type="submit" class="btn btn--filled">Save</button>
-      </div>
-    </form>
+    <footer class="settings-section footer">
+      <button type="button" id="open-settings-full" class="btn btn--outlined">All settings</button>
+    </footer>
   </main>
   <script src="room-config.js"></script>
   <script src="settings.js"></script>
