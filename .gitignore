@@ -34,3 +34,5 @@ __pycache__/
 # Release builds go to GitHub Releases, not to the repository
 /dist/
 /releases/
+# The Canvas build: npm --prefix canvas-clone run build:extension
+/extension/canvas/

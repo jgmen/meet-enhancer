@@ -114,17 +114,31 @@ See the full history in the [changelog](CHANGELOG.md).
 
 Requires Chrome or Chromium 116 or later.
 
-To run it from the source instead, select the [extension/](extension/) folder in step 3. The extension has no build step.
+### From the source
+
+The extension's own files load as they are. Only the Canvas is compiled, into `extension/canvas/`:
+
+```sh
+npm ci --prefix canvas-clone
+npm --prefix canvas-clone run build:extension
+```
+
+Then select the [extension/](extension/) folder in step 3.
+
+### Releases
+
+Publishing a release on GitHub with a tag such as `v0.41.0` (matching the version in `extension/manifest.json`) runs the [release workflow](.github/workflows/release.yml): it builds the Canvas, packages the extension and attaches the zip to the release.
 
 ## Repository layout
 
 | Folder | What's inside |
 |---|---|
-| [extension/](extension/) | The Chrome extension (Manifest V3), loaded by Chrome as it is |
+| [extension/](extension/) | The Chrome extension (Manifest V3); Chrome loads it as it is once the Canvas is built |
 | [canvas-clone/](canvas-clone/) | The Canvas app (React + Vite), built into `extension/canvas/` |
 | [server/](server/) | The rooms server: Cloudflare Worker + Durable Object |
 | [tests/](tests/) | Browser tests against a Meet fixture and the real Meet call |
 | [scripts/](scripts/) | Packaging for the Chrome Web Store |
+| [.github/workflows/](.github/workflows/) | Builds and attaches the extension zip to each release |
 | [docs/](docs/) | The project website (GitHub Pages) |
 
 ## Privacy

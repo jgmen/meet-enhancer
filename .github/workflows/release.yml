@@ -1,0 +1,67 @@
+# Builds the extension and attaches the zip to a GitHub release.
+#
+# Publish a release on GitHub (Releases → Draft a new release → new tag such as v0.41.0) and the
+# zip is added to it about two minutes later. Pushing a v* tag works too: the release is created
+# with release-notes/<tag>.md as its text when that file exists.
+name: Release
+
+on:
+  release:
+    types: [published]
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            canvas-clone/package-lock.json
+            server/package-lock.json
+
+      - name: Check that the tag matches the manifest version
+        run: |
+          version=$(jq -r .version extension/manifest.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $version"
+            exit 1
+          fi
+
+      - name: Build the Canvas into extension/canvas
+        run: |
+          npm ci --prefix canvas-clone --no-audit --no-fund
+          npm --prefix canvas-clone run build:extension
+
+      - name: Package the extension
+        run: |
+          npm ci --prefix server --no-audit --no-fund
+          python3 scripts/build-store.py
+
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          zip="dist/meet-enhancer-${tag#v}.zip"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$zip" --clobber
+          else
+            notes="release-notes/$tag.md"
+            if [ -f "$notes" ]; then
+              gh release create "$tag" "$zip" --title "Meet Enhancer ${tag#v}" --notes-file "$notes"
+            else
+              gh release create "$tag" "$zip" --title "Meet Enhancer ${tag#v}" --generate-notes
+            fi
+          fi
