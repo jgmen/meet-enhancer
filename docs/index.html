@@ -4,224 +4,703 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meet Enhancer: write and draw together, live in the call</title>
-  <meta name="description" content="A Chrome extension that turns Google Meet into a shared workspace: a collaborative Canvas, live page editing, polls, Q&A, local transcription and end-to-end encryption.">
+  <meta name="description" content="A Chrome extension that turns Google Meet into a shared workspace: a collaborative Canvas, live web page annotation, polls, Q&amp;A, local transcription and end-to-end encryption.">
   <meta property="og:title" content="Meet Enhancer">
-  <meta property="og:description" content="Write and draw together, live in the call.">
+  <meta property="og:description" content="Write and draw together, live in the call. A Chrome extension for Google Meet.">
   <meta property="og:image" content="https://jgmen.github.io/meet-enhancer/assets/banner.png">
+  <meta property="og:image:alt" content="Meet Enhancer: write and draw together, live in the call">
+  <meta property="og:url" content="https://jgmen.github.io/meet-enhancer/">
   <meta property="og:type" content="website">
-  <meta name="theme-color" content="#101115">
-  <link rel="icon" href="assets/favicon.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#1f1f1f">
+  <link rel="icon" href="assets/favicon.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="assets/icon-128.png">
+  <script>
+    (function () {
+      var d = document.documentElement, t = null;
+      d.classList.add('js');
+      try { t = localStorage.getItem('me-theme'); } catch (e) {}
+      var q = new URLSearchParams(location.search).get('theme');
+      if (q === 'light' || q === 'dark') t = q;
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      d.dataset.theme = t;
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&family=Roboto+Mono:wght@500;600&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><!-- Material Symbols Rounded (Apache 2.0) and the GitHub mark (Octicons, MIT) -->
+<symbol id="i-auto_awesome" viewBox="0 -960 960 960"><path d="m706-706-70-32q-6-3-8.5-8t-2.5-10q0-5 2.5-10t8.5-8l70-32 32-70q3-6 8-9t10-3q5 0 10 3t8 9l32 70 70 32q6 3 9 8t3 10q0 5-3 10t-9 8l-70 32-32 70q-3 6-8 8.5t-10 2.5q-5 0-10-2.5t-8-8.5l-32-70ZM260-380l-160-73q-9-4-13-11.5T83-480q0-8 4-15.5t13-11.5l160-73 73-160q4-9 11.5-13t15.5-4q8 0 15.5 4t11.5 13l73 160 160 73q9 4 13 11.5t4 15.5q0 8-4 15.5T620-453l-160 73-73 160q-4 9-11.5 13t-15.5 4q-8 0-15.5-4T333-220l-73-160Zm100 26 40-86 86-40-86-40-40-86-40 86-86 40 86 40 40 86Zm350 204-70-32q-6-3-9-8t-3-10q0-5 3-10t9-8l70-32 32-70q3-6 8-9t10-3q5 0 10 3t8 9l32 70 70 32q6 3 9 8t3 10q0 5-3 10t-9 8l-70 32-32 70q-3 6-8 9t-10 3q-5 0-10-3t-8-9l-32-70ZM360-480Z"/></symbol>
+<symbol id="i-bar_chart" viewBox="0 -960 960 960"><path d="M680-160q-17 0-28.5-11.5T640-200v-200q0-17 11.5-28.5T680-440h80q17 0 28.5 11.5T800-400v200q0 17-11.5 28.5T760-160h-80Zm-240 0q-17 0-28.5-11.5T400-200v-560q0-17 11.5-28.5T440-800h80q17 0 28.5 11.5T560-760v560q0 17-11.5 28.5T520-160h-80Zm-240 0q-17 0-28.5-11.5T160-200v-360q0-17 11.5-28.5T200-600h80q17 0 28.5 11.5T320-560v360q0 17-11.5 28.5T280-160h-80Z"/></symbol>
+<symbol id="i-bolt" viewBox="0 -960 960 960"><path d="m422-232 207-248H469l29-227-185 267h139l-30 208Zm-62-128H236q-24 0-35.5-21.5T203-423l299-430q10-14 26-19.5t33 .5q17 6 25 21t6 32l-32 259h155q26 0 36.5 23t-6.5 43L416-100q-11 13-27 17t-31-3q-15-7-23.5-21.5T328-139l32-221Zm111-110Z"/></symbol>
+<symbol id="i-chat" viewBox="0 -960 960 960"><path d="m240-240-92 92q-19 19-43.5 8.5T80-177v-623q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240Zm-34-80h594v-480H160v525l46-45Zm-46 0v-480 480Zm120-80h240q17 0 28.5-11.5T560-440q0-17-11.5-28.5T520-480H280q-17 0-28.5 11.5T240-440q0 17 11.5 28.5T280-400Zm0-120h400q17 0 28.5-11.5T720-560q0-17-11.5-28.5T680-600H280q-17 0-28.5 11.5T240-560q0 17 11.5 28.5T280-520Zm0-120h400q17 0 28.5-11.5T720-680q0-17-11.5-28.5T680-720H280q-17 0-28.5 11.5T240-680q0 17 11.5 28.5T280-640Z"/></symbol>
+<symbol id="i-check_circle" viewBox="0 -960 960 960"><path d="m424-408-86-86q-11-11-28-11t-28 11q-11 11-11 28t11 28l114 114q12 12 28 12t28-12l226-226q11-11 11-28t-11-28q-11-11-28-11t-28 11L424-408Zm56 328q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
+<symbol id="i-chevron_right" viewBox="0 -960 960 960"><path d="M504-480 348-636q-11-11-11-28t11-28q11-11 28-11t28 11l184 184q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L404-268q-11 11-28 11t-28-11q-11-11-11-28t11-28l156-156Z"/></symbol>
+<symbol id="i-close" viewBox="0 -960 960 960"><path d="M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z"/></symbol>
+<symbol id="i-closed_caption" viewBox="0 -960 960 960"><path d="M200-160q-33 0-56.5-23.5T120-240v-480q0-33 23.5-56.5T200-800h560q33 0 56.5 23.5T840-720v480q0 33-23.5 56.5T760-160H200Zm0-80h560v-480H200v480Zm80-120h120q17 0 28.5-11.5T440-400v-20q0-9-6-15t-15-6h-18q-9 0-15 6t-6 15h-80v-120h80q0 9 6 15t15 6h18q9 0 15-6t6-15v-20q0-17-11.5-28.5T400-600H280q-17 0-28.5 11.5T240-560v160q0 17 11.5 28.5T280-360Zm400-240H560q-17 0-28.5 11.5T520-560v160q0 17 11.5 28.5T560-360h120q17 0 28.5-11.5T720-400v-20q0-9-6-15t-15-6h-18q-9 0-15 6t-6 15h-80v-120h80q0 9 6 15t15 6h18q9 0 15-6t6-15v-20q0-17-11.5-28.5T680-600ZM200-240v-480 480Z"/></symbol>
+<symbol id="i-cloud" viewBox="0 -960 960 960"><path d="M260-160q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H260Zm0-80h480q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41Zm220-240Z"/></symbol>
+<symbol id="i-code" viewBox="0 -960 960 960"><path d="m193-479 155 155q11 11 11 28t-11 28q-11 11-28 11t-28-11L108-452q-6-6-8.5-13T97-480q0-8 2.5-15t8.5-13l184-184q12-12 28.5-12t28.5 12q12 12 12 28.5T349-635L193-479Zm574-2L612-636q-11-11-11-28t11-28q11-11 28-11t28 11l184 184q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L668-268q-12 12-28 11.5T612-269q-12-12-12-28.5t12-28.5l155-155Z"/></symbol>
+<symbol id="i-contrast" viewBox="0 -960 960 960"><path d="M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM520-163q119-15 199.5-104.5T800-480q0-123-80.5-212.5T520-797v634Z"/></symbol>
+<symbol id="i-dark_mode" viewBox="0 -960 960 960"><path d="M480-120q-151 0-255.5-104.5T120-480q0-138 90-239.5T440-838q13-2 23 3.5t16 14.5q6 9 6.5 21t-7.5 23q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q11-7 22.5-6.5T819-479q10 5 15.5 15t3.5 24q-14 138-117.5 229T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z"/></symbol>
+<symbol id="i-dashboard_customize" viewBox="0 -960 960 960"><path d="M160-520q-17 0-28.5-11.5T120-560v-240q0-17 11.5-28.5T160-840h240q17 0 28.5 11.5T440-800v240q0 17-11.5 28.5T400-520H160Zm40-240v160-160Zm360 240q-17 0-28.5-11.5T520-560v-240q0-17 11.5-28.5T560-840h240q17 0 28.5 11.5T840-800v240q0 17-11.5 28.5T800-520H560Zm40-240v160-160ZM160-120q-17 0-28.5-11.5T120-160v-240q0-17 11.5-28.5T160-440h240q17 0 28.5 11.5T440-400v240q0 17-11.5 28.5T400-120H160Zm40-240v160-160Zm480 240q-17 0-28.5-11.5T640-160v-80h-81q-17 0-28-11.5T520-280q0-17 11.5-28.5T560-320h80v-81q0-17 11.5-28t28.5-11q17 0 28.5 11.5T720-400v80h81q17 0 28 11.5t11 28.5q0 17-11.5 28.5T800-240h-80v81q0 17-11.5 28T680-120Zm-80-640v160h160v-160H600Zm-400 0v160h160v-160H200Zm0 400v160h160v-160H200Z"/></symbol>
+<symbol id="i-dns" viewBox="0 -960 960 960"><path d="M300-720q-25 0-42.5 17.5T240-660q0 25 17.5 42.5T300-600q25 0 42.5-17.5T360-660q0-25-17.5-42.5T300-720Zm0 400q-25 0-42.5 17.5T240-260q0 25 17.5 42.5T300-200q25 0 42.5-17.5T360-260q0-25-17.5-42.5T300-320ZM160-840h640q17 0 28.5 11.5T840-800v280q0 17-11.5 28.5T800-480H160q-17 0-28.5-11.5T120-520v-280q0-17 11.5-28.5T160-840Zm40 80v200h560v-200H200Zm-40 320h640q17 0 28.5 11.5T840-400v280q0 17-11.5 28.5T800-80H160q-17 0-28.5-11.5T120-120v-280q0-17 11.5-28.5T160-440Zm40 80v200h560v-200H200Zm0-400v200-200Zm0 400v200-200Z"/></symbol>
+<symbol id="i-dock_to_right" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z"/></symbol>
+<symbol id="i-download" viewBox="0 -960 960 960"><path d="M465-339.5q-7-2.5-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5q-8 0-15-2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z"/></symbol>
+<symbol id="i-draw" viewBox="0 -960 960 960"><path d="M200-120q-17 0-28.5-11.5T160-160v-97q0-16 6-30.5t17-25.5l504-503q12-12 27-18t30-6q16 0 30.5 6t25.5 18l56 56q12 11 18 25.5t6 30.5q0 15-6 30t-18 27L353-143q-11 11-25.5 17t-30.5 6h-97Zm40-80h56l393-392-28-29-29-28-392 393v56Zm560-503-57-57 57 57Zm-139 82-29-28 57 57-28-29ZM560-120q74 0 137-37t63-103q0-32-16-55.5T702-359q-14-10-30-10t-27 12q-11 12-11 29.5t14 27.5q14 11 23 20t9 20q0 23-36.5 41.5T560-200q-17 0-28.5 11.5T520-160q0 17 11.5 28.5T560-120ZM360-720q0 14-17.5 25.5T262-654q-80 35-111 63.5T120-520q0 26 12 46t31 35q13 11 29 9.5t27-14.5q11-13 10-29t-14-27q-7-5-11-10t-4-10q0-12 18-24t76-37q88-38 117-69t29-70q0-55-44-87.5T280-840q-45 0-80.5 16T145-785q-11 13-9 29t15 26q13 11 29 9t27-13q14-14 31-20t42-6q41 0 60.5 12t19.5 28Z"/></symbol>
+<symbol id="i-edit_document" viewBox="0 -960 960 960"><path d="M560-120v-66q0-8 3-15.5t9-13.5l209-208q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37q8 9 12.5 20t4.5 22q0 11-4 22.5T903-300L695-92q-6 6-13.5 9T666-80h-66q-17 0-28.5-11.5T560-120Zm300-223-37-37 37 37ZM620-140h38l121-122-37-37-122 121v38ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h287q16 0 30.5 6t25.5 17l194 194q11 11 17 25.5t6 30.5v57q0 17-11.5 28.5T760-510q-17 0-28.5-11.5T720-550v-50H560q-17 0-28.5-11.5T520-640v-160H240v640h200q17 0 28.5 11.5T480-120q0 17-11.5 28.5T440-80H240Zm0-80v-640 640Zm521-121-19-18 37 37-18-19Z"/></symbol>
+<symbol id="i-encrypted" viewBox="0 -960 960 960"><path d="M444-360h72q9 0 15.5-7.5T536-384l-19-105q20-10 31.5-29t11.5-42q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 23 11.5 42t31.5 29l-19 105q-2 9 4.5 16.5T444-360Zm23 275q-6-1-12-3-135-45-215-166.5T160-516v-189q0-25 14.5-45t37.5-29l240-90q14-5 28-5t28 5l240 90q23 9 37.5 29t14.5 45v189q0 140-80 261.5T505-88q-6 2-12 3t-13 1q-7 0-13-1Zm13-79q104-33 172-132t68-220v-189l-240-90-240 90v189q0 121 68 220t172 132Zm0-316Z"/></symbol>
+<symbol id="i-extension" viewBox="0 -960 960 960"><path d="M200-200h520v-159q0-11 5.5-21t16.5-15l23-11q16-8 25.5-22t9.5-32q0-17-9.5-31.5T765-514l-22-10q-11-5-17-14.5t-6-21.5v-160H563q-15 0-26.5-9.5T523-754l-5-34q-3-22-19.5-37T460-840q-23 0-39.5 15T401-788l-5 34q-2 15-13.5 24.5T356-720H200v86q56 21 88 68t32 106q0 60-32 107t-88 68v85Zm0 80q-34 0-57-23t-23-57v-125q0-11 8-19.5t19-10.5q39-8 66-36.5t27-68.5q0-39-27-67t-66-37q-11-3-19-11.5t-8-19.5v-125q0-33 23.5-56.5T200-800h122q7-51 46-85.5t92-34.5q52 0 91 34.5t47 85.5h122q33 0 56.5 23.5T800-720v134q36 18 58 52t22 74q0 41-22 75t-58 51v134q0 34-23.5 57T720-120H200Zm300-340Z"/></symbol>
+<symbol id="i-github" viewBox="0 0 16 16"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></symbol>
+<symbol id="i-graphic_eq" viewBox="0 -960 960 960"><path d="M280-280v-400q0-17 11.5-28.5T320-720q17 0 28.5 11.5T360-680v400q0 17-11.5 28.5T320-240q-17 0-28.5-11.5T280-280Zm160 160v-720q0-17 11.5-28.5T480-880q17 0 28.5 11.5T520-840v720q0 17-11.5 28.5T480-80q-17 0-28.5-11.5T440-120ZM120-440v-80q0-17 11.5-28.5T160-560q17 0 28.5 11.5T200-520v80q0 17-11.5 28.5T160-400q-17 0-28.5-11.5T120-440Zm480 160v-400q0-17 11.5-28.5T640-720q17 0 28.5 11.5T680-680v400q0 17-11.5 28.5T640-240q-17 0-28.5-11.5T600-280Zm160-160v-80q0-17 11.5-28.5T800-560q17 0 28.5 11.5T840-520v80q0 17-11.5 28.5T800-400q-17 0-28.5-11.5T760-440Z"/></symbol>
+<symbol id="i-group" viewBox="0 -960 960 960"><path d="M40-272q0-34 17.5-62.5T104-378q62-31 126-46.5T360-440q66 0 130 15.5T616-378q29 15 46.5 43.5T680-272v32q0 33-23.5 56.5T600-160H120q-33 0-56.5-23.5T40-240v-32Zm800 112H738q11-18 16.5-38.5T760-240v-40q0-44-24.5-84.5T666-434q51 6 96 20.5t84 35.5q36 20 55 44.5t19 53.5v40q0 33-23.5 56.5T840-160ZM247-527q-47-47-47-113t47-113q47-47 113-47t113 47q47 47 47 113t-47 113q-47 47-113 47t-113-47Zm466 0q-47 47-113 47-11 0-28-2.5t-28-5.5q27-32 41.5-71t14.5-81q0-42-14.5-81T544-792q14-5 28-6.5t28-1.5q66 0 113 47t47 113q0 66-47 113ZM120-240h480v-32q0-11-5.5-20T580-306q-54-27-109-40.5T360-360q-56 0-111 13.5T140-306q-9 5-14.5 14t-5.5 20v32Zm296.5-343.5Q440-607 440-640t-23.5-56.5Q393-720 360-720t-56.5 23.5Q280-673 280-640t23.5 56.5Q327-560 360-560t56.5-23.5ZM360-240Zm0-400Z"/></symbol>
+<symbol id="i-history" viewBox="0 -960 960 960"><path d="M480-120q-126 0-223-76.5T131-392q-4-15 6-27.5t27-14.5q16-2 29 6t18 24q24 90 99 147t170 57q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h70q17 0 28.5 11.5T360-600q0 17-11.5 28.5T320-560H160q-17 0-28.5-11.5T120-600v-160q0-17 11.5-28.5T160-800q17 0 28.5 11.5T200-760v54q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm40-376 100 100q11 11 11 28t-11 28q-11 11-28 11t-28-11L452-452q-6-6-9-13.5t-3-15.5v-159q0-17 11.5-28.5T480-680q17 0 28.5 11.5T520-640v144Z"/></symbol>
+<symbol id="i-ink_highlighter" viewBox="0 -960 960 960"><path d="M544-400 440-504 240-304l104 104 200-200Zm-47-161 104 104 199-199-104-104-199 199Zm-84-28 216 216-229 229q-24 24-56 24t-56-24l-2-2-3 3q-11 11-25.5 17t-30.5 6H108q-14 0-19-12t5-22l92-92-2-2q-24-24-24-56t24-56l229-229Zm0 0 227-227q24-24 56-24t56 24l104 104q24 24 24 56t-24 56L629-373 413-589Z"/></symbol>
+<symbol id="i-integration_instructions" viewBox="0 -960 960 960"><path d="m354-480 58-58q12-12 11.5-28T412-594q-12-12-28.5-12.5T355-595l-87 87q-12 12-12 28t12 28l87 87q12 12 28.5 11.5T412-366q11-12 11.5-28T412-422l-58-58Zm252 0-58 58q-12 12-11.5 28t11.5 28q12 12 28.5 12.5T605-365l87-87q12-12 12-28t-12-28l-87-87q-12-12-28.5-11.5T548-594q-11 12-11.5 28t11.5 28l58 58ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h168q13-36 43.5-58t68.5-22q38 0 68.5 22t43.5 58h168q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm301.5-598.5Q510-807 510-820t-8.5-21.5Q493-850 480-850t-21.5 8.5Q450-833 450-820t8.5 21.5Q467-790 480-790t21.5-8.5ZM200-200v-560 560Z"/></symbol>
+<symbol id="i-key" viewBox="0 -960 960 960"><path d="M223.5-423.5Q200-447 200-480t23.5-56.5Q247-560 280-560t56.5 23.5Q360-513 360-480t-23.5 56.5Q313-400 280-400t-56.5-23.5ZM280-240q-100 0-170-70T40-480q0-100 70-170t170-70q67 0 121.5 33t86.5 87h335q8 0 15.5 3t13.5 9l80 80q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L805-325q-5 5-12 8t-14 4q-7 1-14-1t-13-7l-52-39-57 43q-5 4-11 6t-12 2q-6 0-12.5-2t-11.5-6l-61-43h-47q-32 54-86.5 87T280-240Zm0-80q56 0 98.5-34t56.5-86h125l58 41v.5-.5l82-61 71 55 75-75h-.5.5l-40-40v-.5.5H435q-14-52-56.5-86T280-640q-66 0-113 47t-47 113q0 66 47 113t113 47Z"/></symbol>
+<symbol id="i-light_mode" viewBox="0 -960 960 960"><path d="M565-395q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35Zm-226.5 56.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM80-440q-17 0-28.5-11.5T40-480q0-17 11.5-28.5T80-520h80q17 0 28.5 11.5T200-480q0 17-11.5 28.5T160-440H80Zm720 0q-17 0-28.5-11.5T760-480q0-17 11.5-28.5T800-520h80q17 0 28.5 11.5T920-480q0 17-11.5 28.5T880-440h-80ZM451.5-771.5Q440-783 440-800v-80q0-17 11.5-28.5T480-920q17 0 28.5 11.5T520-880v80q0 17-11.5 28.5T480-760q-17 0-28.5-11.5Zm0 720Q440-63 440-80v-80q0-17 11.5-28.5T480-200q17 0 28.5 11.5T520-160v80q0 17-11.5 28.5T480-40q-17 0-28.5-11.5ZM226-678l-43-42q-12-11-11.5-28t11.5-29q12-12 29-12t28 12l42 43q11 12 11 28t-11 28q-11 12-27.5 11.5T226-678Zm494 495-42-43q-11-12-11-28.5t11-27.5q11-12 27.5-11.5T734-282l43 42q12 11 11.5 28T777-183q-12 12-29 12t-28-12Zm-42-495q-12-11-11.5-27.5T678-734l42-43q11-12 28-11.5t29 11.5q12 12 12 29t-12 28l-43 42q-12 11-28 11t-28-11ZM183-183q-12-12-12-29t12-28l43-42q12-11 28.5-11t27.5 11q12 11 11.5 27.5T282-226l-42 43q-11 12-28 11.5T183-183Zm297-297Z"/></symbol>
+<symbol id="i-live_help" viewBox="0 -960 960 960"><path d="M360-160H200q-33 0-56.5-23.5T120-240v-560q0-33 23.5-56.5T200-880h560q33 0 56.5 23.5T840-800v560q0 33-23.5 56.5T760-160H600l-92 92q-12 12-28 12t-28-12l-92-92Zm-160-80h192l88 88 88-88h192v-560H200v560Zm280-280Zm-4 240q21 0 35.5-14.5T526-330q0-21-14.5-35.5T476-380q-21 0-35.5 14.5T426-330q0 21 14.5 35.5T476-280Zm70-360q0 17-11 36.5T498-561q-17 15-27.5 28.5T453-505q-4 8-6 16t-4 18q-2 15 8 26t26 11q14 0 25-10t15-27q3-14 11.5-26t27.5-31q35-35 49.5-59t14.5-53q0-54-36.5-87T484-760q-45 0-78 19t-53 53q-7 12-.5 25t20.5 18q13 5 26 0t21-16q11-14 27-22.5t37-8.5q26 0 44 14.5t18 37.5Z"/></symbol>
+<symbol id="i-lock" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z"/></symbol>
+<symbol id="i-memory" viewBox="0 -960 960 960"><path d="M360-400v-160q0-17 11.5-28.5T400-600h160q17 0 28.5 11.5T600-560v160q0 17-11.5 28.5T560-360H400q-17 0-28.5-11.5T360-400Zm80-40h80v-80h-80v80Zm-80 280v-40h-80q-33 0-56.5-23.5T200-280v-80h-40q-17 0-28.5-11.5T120-400q0-17 11.5-28.5T160-440h40v-80h-40q-17 0-28.5-11.5T120-560q0-17 11.5-28.5T160-600h40v-80q0-33 23.5-56.5T280-760h80v-40q0-17 11.5-28.5T400-840q17 0 28.5 11.5T440-800v40h80v-40q0-17 11.5-28.5T560-840q17 0 28.5 11.5T600-800v40h80q33 0 56.5 23.5T760-680v80h40q17 0 28.5 11.5T840-560q0 17-11.5 28.5T800-520h-40v80h40q17 0 28.5 11.5T840-400q0 17-11.5 28.5T800-360h-40v80q0 33-23.5 56.5T680-200h-80v40q0 17-11.5 28.5T560-120q-17 0-28.5-11.5T520-160v-40h-80v40q0 17-11.5 28.5T400-120q-17 0-28.5-11.5T360-160Zm320-120v-400H280v400h400ZM480-480Z"/></symbol>
+<symbol id="i-menu" viewBox="0 -960 960 960"><path d="M160-240q-17 0-28.5-11.5T120-280q0-17 11.5-28.5T160-320h640q17 0 28.5 11.5T840-280q0 17-11.5 28.5T800-240H160Zm0-200q-17 0-28.5-11.5T120-480q0-17 11.5-28.5T160-520h640q17 0 28.5 11.5T840-480q0 17-11.5 28.5T800-440H160Zm0-200q-17 0-28.5-11.5T120-680q0-17 11.5-28.5T160-720h640q17 0 28.5 11.5T840-680q0 17-11.5 28.5T800-640H160Z"/></symbol>
+<symbol id="i-mic" viewBox="0 -960 960 960"><path d="M395-435q-35-35-35-85v-240q0-50 35-85t85-35q50 0 85 35t35 85v240q0 50-35 85t-85 35q-50 0-85-35Zm85-205Zm-40 480v-83q-92-13-157.5-78T203-479q-2-17 9-29t28-12q17 0 28.5 11.5T284-480q14 70 69.5 115T480-320q72 0 127-45.5T676-480q4-17 15.5-28.5T720-520q17 0 28 12t9 29q-14 91-79 157t-158 79v83q0 17-11.5 28.5T480-120q-17 0-28.5-11.5T440-160Zm68.5-331.5Q520-503 520-520v-240q0-17-11.5-28.5T480-800q-17 0-28.5 11.5T440-760v240q0 17 11.5 28.5T480-480q17 0 28.5-11.5Z"/></symbol>
+<symbol id="i-palette" viewBox="0 -960 960 960"><path d="M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 32.5-156t88-127Q256-817 330-848.5T488-880q80 0 151 27.5t124.5 76q53.5 48.5 85 115T880-518q0 115-70 176.5T640-280h-74q-9 0-12.5 5t-3.5 11q0 12 15 34.5t15 51.5q0 50-27.5 74T480-80Zm0-400Zm-177 23q17-17 17-43t-17-43q-17-17-43-17t-43 17q-17 17-17 43t17 43q17 17 43 17t43-17Zm120-160q17-17 17-43t-17-43q-17-17-43-17t-43 17q-17 17-17 43t17 43q17 17 43 17t43-17Zm200 0q17-17 17-43t-17-43q-17-17-43-17t-43 17q-17 17-17 43t17 43q17 17 43 17t43-17Zm120 160q17-17 17-43t-17-43q-17-17-43-17t-43 17q-17 17-17 43t17 43q17 17 43 17t43-17ZM480-160q9 0 14.5-5t5.5-13q0-14-15-33t-15-57q0-42 29-67t71-25h70q66 0 113-38.5T800-518q0-121-92.5-201.5T488-800q-136 0-232 93t-96 227q0 133 93.5 226.5T480-160Z"/></symbol>
+<symbol id="i-picture_as_pdf" viewBox="0 -960 960 960"><path d="M400-540h40q17 0 28.5-11.5T480-580v-40q0-17-11.5-28.5T440-660h-60q-8 0-14 6t-6 14v160q0 8 6 14t14 6q8 0 14-6t6-14v-60Zm0-40v-40h40v40h-40Zm200 120q17 0 28.5-11.5T640-500v-120q0-17-11.5-28.5T600-660h-60q-8 0-14 6t-6 14v160q0 8 6 14t14 6h60Zm-40-40v-120h40v120h-40Zm160-40h20q8 0 14-6t6-14q0-8-6-14t-14-6h-20v-40h20q8 0 14-6t6-14q0-8-6-14t-14-6h-40q-8 0-14 6t-6 14v160q0 8 6 14t14 6q8 0 14-6t6-14v-60ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Zm160-720v480-480Z"/></symbol>
+<symbol id="i-present_to_all" viewBox="0 -960 960 960"><path d="M440-487v127q0 17 11.5 28.5T480-320q17 0 28.5-11.5T520-360v-126l36 35q12 11 28 11.5t28-11.5q12-12 12-28.5T612-508L508-612q-12-12-28-12t-28 12L348-508q-12 12-11.5 28t12.5 28q12 11 28 11.5t28-11.5l35-35ZM160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-480H160v480Zm0 0v-480 480Z"/></symbol>
+<symbol id="i-radio_button_checked" viewBox="0 -960 960 960"><path d="M621.5-338.5Q680-397 680-480t-58.5-141.5Q563-680 480-680t-141.5 58.5Q280-563 280-480t58.5 141.5Q397-280 480-280t141.5-58.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Z"/></symbol>
+<symbol id="i-science" viewBox="0 -960 960 960"><path d="M200-120q-51 0-72.5-45.5T138-250l222-270v-240h-40q-17 0-28.5-11.5T280-800q0-17 11.5-28.5T320-840h320q17 0 28.5 11.5T680-800q0 17-11.5 28.5T640-760h-40v240l222 270q32 39 10.5 84.5T760-120H200Zm0-80h560L520-492v-268h-80v268L200-200Zm280-280Z"/></symbol>
+<symbol id="i-shield" viewBox="0 -960 960 960"><path d="M467-85q-6-1-12-3-135-45-215-166.5T160-516v-189q0-25 14.5-45t37.5-29l240-90q14-5 28-5t28 5l240 90q23 9 37.5 29t14.5 45v189q0 140-80 261.5T505-88q-6 2-12 3t-13 1q-7 0-13-1Zm13-79q104-33 172-132t68-220v-189l-240-90-240 90v189q0 121 68 220t172 132Zm0-316Z"/></symbol>
+<symbol id="i-smart_toy" viewBox="0 -960 960 960"><path d="M160-360q-50 0-85-35t-35-85q0-50 35-85t85-35v-80q0-33 23.5-56.5T240-760h120q0-50 35-85t85-35q50 0 85 35t35 85h120q33 0 56.5 23.5T800-680v80q50 0 85 35t35 85q0 50-35 85t-85 35v160q0 33-23.5 56.5T720-120H240q-33 0-56.5-23.5T160-200v-160Zm242.5-97.5Q420-475 420-500t-17.5-42.5Q385-560 360-560t-42.5 17.5Q300-525 300-500t17.5 42.5Q335-440 360-440t42.5-17.5Zm240 0Q660-475 660-500t-17.5-42.5Q625-560 600-560t-42.5 17.5Q540-525 540-500t17.5 42.5Q575-440 600-440t42.5-17.5ZM360-280h240q17 0 28.5-11.5T640-320q0-17-11.5-28.5T600-360H360q-17 0-28.5 11.5T320-320q0 17 11.5 28.5T360-280Zm-120 80h480v-480H240v480Zm240-240Z"/></symbol>
+<symbol id="i-stylus_note" viewBox="0 -960 960 960"><path d="m499-287 335-335-52-52-335 335 52 52Zm-379-62q0 29 20 45t66 21q16 2 25.5 14.5T240-240q-1 17-12 28t-27 9q-81-10-121-46.5T40-349q0-65 53.5-105.5T242-503q39-3 58.5-12.5T320-542q0-22-21-34.5T230-596q-16-2-25.5-15t-7.5-29q2-17 14-27.5t28-8.5q83 12 122 44.5t39 89.5q0 53-38.5 83T248-423q-64 5-96 23.5T120-349Zm398 156L353-358l382-382q20-20 47.5-20t47.5 20l70 70q20 20 20 47.5T900-575L518-193Zm-159 33q-17 4-30-9t-9-30l33-159 165 165-159 33Z"/></symbol>
+<symbol id="i-sync" viewBox="0 -960 960 960"><path d="M240-478q0 45 17 87.5t53 78.5l10 10v-58q0-17 11.5-28.5T360-400q17 0 28.5 11.5T400-360v160q0 17-11.5 28.5T360-160H200q-17 0-28.5-11.5T160-200q0-17 11.5-28.5T200-240h70l-16-14q-52-46-73-105t-21-119q0-94 48-170.5T337-766q14-8 29.5-1t20.5 23q5 15-.5 30T367-691q-58 32-92.5 88.5T240-478Zm480-4q0-45-17-87.5T650-648l-10-10v58q0 17-11.5 28.5T600-560q-17 0-28.5-11.5T560-600v-160q0-17 11.5-28.5T600-800h160q17 0 28.5 11.5T800-760q0 17-11.5 28.5T760-720h-70l16 14q49 49 71.5 106.5T800-482q0 94-48 170.5T623-194q-14 8-29.5 1T573-216q-5-15 .5-30t19.5-23q58-32 92.5-88.5T720-482Z"/></symbol>
+<symbol id="i-timer" viewBox="0 -960 960 960"><path d="M400-840q-17 0-28.5-11.5T360-880q0-17 11.5-28.5T400-920h160q17 0 28.5 11.5T600-880q0 17-11.5 28.5T560-840H400Zm108.5 428.5Q520-423 520-440v-160q0-17-11.5-28.5T480-640q-17 0-28.5 11.5T440-600v160q0 17 11.5 28.5T480-400q17 0 28.5-11.5Zm-168 303Q275-137 226-186t-77.5-114.5Q120-366 120-440t28.5-139.5Q177-645 226-694t114.5-77.5Q406-800 480-800q62 0 119 20t107 58l28-28q11-11 28-11t28 11q11 11 11 28t-11 28l-28 28q38 50 58 107t20 119q0 74-28.5 139.5T734-186q-49 49-114.5 77.5T480-80q-74 0-139.5-28.5ZM678-242q82-82 82-198t-82-198q-82-82-198-82t-198 82q-82 82-82 198t82 198q82 82 198 82t198-82ZM480-440Z"/></symbol>
+<symbol id="i-touch_app" viewBox="0 -960 960 960"><path d="M419-80q-28 0-52.5-12T325-126L124-381q-8-9-7-21.5t9-20.5q20-21 48-25t52 11l74 45v-328q0-17 11.5-28.5T340-760q17 0 29 11.5t12 28.5v400q0 23-20.5 34.5T320-286l-36-22 104 133q6 7 14 11t17 4h221q33 0 56.5-23.5T720-240v-160q0-17-11.5-28.5T680-440H501q-17 0-28.5-11.5T461-480q0-17 11.5-28.5T501-520h179q50 0 85 35t35 85v160q0 66-47 113T640-80H419Zm83-260Zm-23-260q-17 0-28.5-11.5T439-640q0-2 5-20 8-14 12-28.5t4-31.5q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 17 4 31.5t12 28.5q3 5 4 10t1 10q0 17-11 28.5T202-600q-11 0-20.5-6T167-621q-13-22-20-47t-7-52q0-83 58.5-141.5T340-920q83 0 141.5 58.5T540-720q0 27-7 52t-20 47q-5 9-14 15t-20 6Z"/></symbol>
+<symbol id="i-transcribe" viewBox="0 -960 960 960"><path d="M850-750q6-6 14.5-9.5T882-763q19 0 32 13t13 32q0 9-3.5 17.5T914-686q-18 18-29 38.5T874-600q0 25 10.5 46t27.5 38q8 7 11.5 15.5T927-482q0 19-13 32t-32 13q-9 0-17.5-3.5T850-450q-32-29-50-67.5T782-600q0-44 18-82.5t50-67.5ZM722-878q6-6 14-9.5t17-3.5q19 0 32 13t13 32q0 10-4 18.5T783-813q-43 41-68 95.5T690-600q0 63 24.5 118t67.5 96q7 6 11 14.5t4 18.5q0 18-13 31t-31 13q-9 0-17-3.5t-14-9.5q-56-53-89-125t-33-153q0-81 33-153t89-125ZM360-440q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM40-200v-32q0-33 17-62t47-44q51-26 115-44t141-18q77 0 141 18t115 44q30 15 47 44t17 62v32q0 33-23.5 56.5T600-120H120q-33 0-56.5-23.5T40-200Zm80 0h480v-32q0-11-5.5-20T580-266q-36-18-92.5-36T360-320q-71 0-127.5 18T140-266q-9 5-14.5 14t-5.5 20v32Zm240-320q33 0 56.5-23.5T440-600q0-33-23.5-56.5T360-680q-33 0-56.5 23.5T280-600q0 33 23.5 56.5T360-520Zm0-80Zm0 400Z"/></symbol>
+<symbol id="i-videocam" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h480q33 0 56.5 23.5T720-720v180l126-126q10-10 22-5t12 19v344q0 14-12 19t-22-5L720-420v180q0 33-23.5 56.5T640-160H160Zm0-80h480v-480H160v480Zm0 0v-480 480Z"/></symbol>
+<symbol id="i-warning" viewBox="0 -960 960 960"><path d="M109-120q-11 0-20-5.5T75-140q-5-9-5.5-19.5T75-180l370-640q6-10 15.5-15t19.5-5q10 0 19.5 5t15.5 15l370 640q6 10 5.5 20.5T885-140q-5 9-14 14.5t-20 5.5H109Zm69-80h604L480-720 178-200Zm330.5-51.5Q520-263 520-280t-11.5-28.5Q497-320 480-320t-28.5 11.5Q440-297 440-280t11.5 28.5Q463-240 480-240t28.5-11.5Zm0-120Q520-383 520-400v-120q0-17-11.5-28.5T480-560q-17 0-28.5 11.5T440-520v120q0 17 11.5 28.5T480-360q17 0 28.5-11.5ZM480-460Z"/></symbol>
+<symbol id="i-web" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h420v-140H160v140Zm500 0h140v-360H660v360ZM160-460h420v-140H160v140Z"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
 
-<nav class="nav">
+<nav class="nav" aria-label="Main">
   <div class="wrap">
-    <a class="brand" href="./"><img src="assets/icon-128.png" alt="">Meet Enhancer</a>
-    <ul>
+    <a class="brand" href="./"><img src="assets/icon-128.png" alt="" width="34" height="34">Meet Enhancer</a>
+    <ul class="nav-links" id="nav-links">
       <li><a href="#features">Features</a></li>
+      <li><a href="#tools">Meeting tools</a></li>
       <li><a href="#security">Security</a></li>
       <li><a href="#built">How it's built</a></li>
       <li><a href="#history">History</a></li>
-      <li><a href="privacy/">Privacy</a></li>
     </ul>
-    <a class="btn btn-primary btn-small" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download</a>
+    <div class="nav-actions">
+      <button class="icon-btn theme-btn" type="button" data-theme-toggle aria-label="Switch theme">
+        <svg class="ic sun" aria-hidden="true"><use href="#i-light_mode"/></svg>
+        <svg class="ic moon" aria-hidden="true"><use href="#i-dark_mode"/></svg>
+      </button>
+      <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Open menu">
+        <svg class="ic open" aria-hidden="true"><use href="#i-menu"/></svg>
+        <svg class="ic close" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+      <a class="btn btn-filled btn-small" href="https://github.com/jgmen/meet-enhancer/releases/latest">
+        <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download
+      </a>
+    </div>
   </div>
 </nav>
 
+<main id="main">
+
+<!-- ============ Hero ============ -->
 <header class="hero">
   <div class="wrap">
     <div class="hero-text">
-      <div class="eyebrow">Chrome extension for Google Meet</div>
-      <h1>Write and draw together, <span>live in the call.</span></h1>
-      <p class="lead">Meet Enhancer turns a Google Meet call into a shared workspace: a collaborative Canvas, web pages you edit together, polls, Q&amp;A, local transcription and end-to-end encryption. It is built into Meet's own interface rather than placed on top of it.</p>
-      <div class="cta">
-        <a class="btn btn-primary" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download the extension</a>
-        <a class="btn btn-ghost" href="https://github.com/jgmen/meet-enhancer">View on GitHub</a>
+      <span class="pill rise"><img src="assets/icon-128.png" alt="" width="24" height="24">Chrome extension for Google Meet</span>
+      <h1 class="rise d1">Write and draw together, <span>live in the call.</span></h1>
+      <p class="lead rise d2">Meet Enhancer turns a Google Meet call into a shared workspace: a collaborative Canvas, web pages you annotate together, polls, Q&amp;A, local transcription and end-to-end encryption. It is built into Meet's own interface rather than placed on top of it.</p>
+      <div class="cta rise d3">
+        <a class="btn btn-filled" href="https://github.com/jgmen/meet-enhancer/releases/latest">
+          <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download the extension
+        </a>
+        <a class="btn btn-outline" href="https://github.com/jgmen/meet-enhancer">
+          <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>View on GitHub
+        </a>
+      </div>
+      <div class="meta rise d3">
+        <span><svg class="ic" aria-hidden="true"><use href="#i-extension"/></svg>Chrome 116 or later</span>
+        <span><svg class="ic" aria-hidden="true"><use href="#i-encrypted"/></svg>End-to-end encrypted</span>
+        <span><svg class="ic" aria-hidden="true"><use href="#i-contrast"/></svg>Dark and light themes</span>
       </div>
     </div>
-    <img class="hero-shot" src="assets/screens/shared-canvas.webp" alt="The shared Canvas open inside a Google Meet call, with two participants' cursors on a whiteboard" width="1280" height="800">
+
+    <div class="hero-visual rise d2">
+      <div class="browser">
+        <div class="browser-bar" aria-hidden="true">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="address"><svg class="ic"><use href="#i-lock"/></svg>Astronomy · Lesson 04</span>
+          <img class="bar-icon" src="assets/icon-128.png" alt="" width="22" height="22">
+        </div>
+        <img class="only-dark" src="assets/shots/whiteboard-dark.webp" width="1280" height="800" fetchpriority="high"
+             alt="Meet Enhancer's Canvas open in a Google Meet call in the dark theme: a whiteboard with a diagram of the Milky Way, next to the participants' video tiles">
+        <img class="only-light" src="assets/shots/whiteboard-light.webp" width="1280" height="800"
+             alt="Meet Enhancer's Canvas open in a Google Meet call in the light theme: a whiteboard with a diagram of the Milky Way, next to the participants' video tiles">
+      </div>
+      <span class="float-chip chip-a" aria-hidden="true"><span class="badge b-blue"><svg class="ic"><use href="#i-touch_app"/></svg></span>Everyone's cursor, live</span>
+      <span class="float-chip chip-b" aria-hidden="true"><span class="badge b-green"><svg class="ic"><use href="#i-encrypted"/></svg></span>Encrypted in the browser</span>
+      <span class="float-chip chip-c" aria-hidden="true"><span class="badge b-sky"><svg class="ic"><use href="#i-sync"/></svg></span>Synced live with Yjs</span>
+    </div>
   </div>
 </header>
 
-<section id="features">
+<!-- ============ Features ============ -->
+<section id="features" aria-labelledby="features-h">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="kicker">Features</p>
-      <h2>Everything a class or a team needs, inside the call</h2>
+      <h2 id="features-h">Everything a class or a team needs, inside the call</h2>
       <p>No second tab and no link to share. Open the Canvas and everyone in the meeting is working on the same page.</p>
     </div>
 
-    <div class="feature">
-      <div>
-        <h3>A shared Canvas</h3>
-        <p>A multi-page workspace with rich-text pages, whiteboards and PDFs. Every edit syncs between participants as it happens.</p>
-        <ul>
-          <li>Text pages with tables, code blocks and math</li>
-          <li>Excalidraw whiteboards in the Canvas look</li>
-          <li>Live cursors, and the others follow the page you open</li>
-          <li>Live study mode: the teacher watches flashcards and quizzes being answered</li>
-        </ul>
-      </div>
-      <img class="shot" src="assets/screens/whiteboard.webp" alt="A whiteboard page in the Canvas" loading="lazy" width="1280" height="800">
-    </div>
+    <div class="features">
 
-    <div class="feature flip">
-      <div>
-        <h3>Edit real web pages together</h3>
-        <p>Present a tab and the class can highlight, write and draw on it from the screen share. The changes appear on the presenter's page.</p>
-        <ul>
-          <li>Visual page editor for any website</li>
-          <li>One click to annotate the tab you're presenting</li>
-          <li>Each participant's cursor is shown with their name</li>
-        </ul>
-      </div>
-      <img class="shot" src="assets/screens/share-pages-live.webp" alt="A Wikipedia page edited by several participants during a call" loading="lazy" width="1280" height="800">
-    </div>
+      <!-- Canvas -->
+      <article class="feature">
+        <div class="feature-text reveal">
+          <div class="feature-icon"><svg class="ic" aria-hidden="true"><use href="#i-draw"/></svg></div>
+          <h3>A shared Canvas</h3>
+          <p>A multi-page workspace with rich-text pages, whiteboards and PDFs. Every edit syncs live between participants, and you see everyone's cursor as they work.</p>
+          <ul class="checks">
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Text pages with tables, code blocks and math</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Excalidraw whiteboards and PDF pages in the same Canvas</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>When someone opens the Canvas or changes page, the others follow</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Live study mode: the teacher watches flashcards and quizzes being answered, and can open a hint or flip a card</span></li>
+          </ul>
+          <div class="tags"><span class="tag">TipTap</span><span class="tag">Excalidraw</span><span class="tag">EmbedPDF</span><span class="tag">Yjs CRDT</span></div>
+        </div>
+        <div class="media reveal d1">
+          <div class="tabs-top">
+            <div class="tablist" role="tablist" aria-label="Canvas pages">
+              <button class="tab" role="tab" type="button" id="tab-wb" aria-controls="panel-wb" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-draw"/></svg>Whiteboard</button>
+              <button class="tab" role="tab" type="button" id="tab-text" aria-controls="panel-text" aria-selected="false" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-edit_document"/></svg>Text page</button>
+            </div>
+          </div>
+          <figure class="tabpanel" role="tabpanel" id="panel-wb" aria-labelledby="tab-wb">
+            <div class="shot"><img src="assets/shots/canvas-live-cursors.webp" width="864" height="540" loading="lazy"
+              alt="A whiteboard in the Canvas during a call, with the cursors of Emma Parker and James Wilson labelled by name"></div>
+            <figcaption>Cursors carry each participant's name.</figcaption>
+          </figure>
+          <figure class="tabpanel" role="tabpanel" id="panel-text" aria-labelledby="tab-text" hidden>
+            <div class="shot">
+              <img class="only-dark" src="assets/shots/canvas-text-dark.webp" width="1280" height="800" loading="lazy"
+                alt="A rich-text Canvas page with a lesson title, a homework list and highlighted notes, next to the video tiles">
+              <img class="only-light" src="assets/shots/canvas-text-light.webp" width="1280" height="800" loading="lazy"
+                alt="A rich-text Canvas page in the light theme with a lesson title, a homework list and highlighted notes">
+            </div>
+            <figcaption>Rich text with headings, lists and highlights.</figcaption>
+          </figure>
+        </div>
+      </article>
 
-    <div class="feature">
-      <div>
-        <h3>PDF worksheets, filled in together</h3>
-        <p>Load a PDF into the Canvas to fill its forms, highlight text and add notes. Everyone sees the same document.</p>
-        <ul>
-          <li>Form fields, highlights and annotations</li>
-          <li>Shared live with the whole call</li>
-        </ul>
-      </div>
-      <img class="shot" src="assets/screens/editable-pdf.webp" alt="An editable PDF worksheet in the Canvas" loading="lazy" width="1280" height="800">
-    </div>
+      <!-- Live web pages -->
+      <article class="feature flip">
+        <div class="feature-text reveal">
+          <div class="feature-icon"><svg class="ic" aria-hidden="true"><use href="#i-ink_highlighter"/></svg></div>
+          <h3>Annotate real web pages, together</h3>
+          <p>A visual page editor works on any web page. Present a tab in Meet and the viewers can highlight, write and draw on it from the screen share. Their changes appear on the presenter's page.</p>
+          <ul class="checks">
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Visual page editor for any website</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Viewers annotate straight from the screen share</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Each participant's cursor is shown with their name</span></li>
+          </ul>
+        </div>
+        <div class="media reveal d1">
+          <div class="tabs-top">
+            <div class="tablist" role="tablist" aria-label="Web page views">
+              <button class="tab" role="tab" type="button" id="tab-together" aria-controls="panel-together" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-group"/></svg>Together</button>
+              <button class="tab" role="tab" type="button" id="tab-editor" aria-controls="panel-editor" aria-selected="false" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-stylus_note"/></svg>Page editor</button>
+              <button class="tab" role="tab" type="button" id="tab-share" aria-controls="panel-share" aria-selected="false" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-present_to_all"/></svg>In the call</button>
+            </div>
+          </div>
+          <figure class="tabpanel" role="tabpanel" id="panel-together" aria-labelledby="tab-together">
+            <div class="shot"><img src="assets/shots/pages-live-cursors.webp" width="856" height="535" loading="lazy"
+              alt="A presented Wikipedia article about the Milky Way with highlighted passages and the named cursors of James Wilson, Alex Chen and Sarah Kim"></div>
+            <figcaption>Three viewers mark up the page the presenter is sharing.</figcaption>
+          </figure>
+          <figure class="tabpanel" role="tabpanel" id="panel-editor" aria-labelledby="tab-editor" hidden>
+            <div class="shot"><img src="assets/shots/page-editor.webp" width="1280" height="800" loading="lazy"
+              alt="The visual page editor's toolbar on the right side of a Wikipedia article, with highlighted text"></div>
+            <figcaption>The page editor's toolbar sits beside any page.</figcaption>
+          </figure>
+          <figure class="tabpanel" role="tabpanel" id="panel-share" aria-labelledby="tab-share" hidden>
+            <div class="shot"><img src="assets/shots/page-screen-share.webp" width="1280" height="800" loading="lazy"
+              alt="A Google Meet call where the presenter shares an annotated Wikipedia tab"></div>
+            <figcaption>The annotated tab, presented in the call.</figcaption>
+          </figure>
+        </div>
+      </article>
 
-    <div class="feature flip">
-      <div>
-        <h3>An assistant that knows the lesson</h3>
-        <p>Sign in with your own ChatGPT account. The assistant can read the Canvas and what was said in the call, and it proposes edits that you confirm before anyone else sees them.</p>
-        <ul>
-          <li>A LangGraph agent that runs in the browser</li>
-          <li>Reads Canvas pages and the live transcript</li>
-          <li>No shared API key: it uses your own account</li>
-        </ul>
-      </div>
-      <img class="shot" src="assets/screens/assistant.webp" alt="The assistant answering questions about a lesson inside the call" loading="lazy" width="1280" height="800">
+      <!-- PDF -->
+      <article class="feature">
+        <div class="feature-text reveal">
+          <div class="feature-icon"><svg class="ic" aria-hidden="true"><use href="#i-picture_as_pdf"/></svg></div>
+          <h3>PDF worksheets, filled in together</h3>
+          <p>Load a PDF into the Canvas to fill in its forms, highlight text and add notes. Everyone in the call sees the same document as it changes.</p>
+          <ul class="checks">
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Form fields, highlights and annotations</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Shared live with the whole call</span></li>
+          </ul>
+          <div class="tags"><span class="tag">EmbedPDF</span><span class="tag">Yjs</span></div>
+        </div>
+        <figure class="media reveal d1">
+          <div class="shot">
+            <img class="only-dark" src="assets/screens/editable-pdf.webp" width="1280" height="800" loading="lazy"
+              alt="A PDF worksheet titled Mapping the Milky Way open in the Canvas, with filled-in answer fields">
+            <img class="only-light" src="assets/shots/pdf-worksheet-light.webp" width="1280" height="800" loading="lazy"
+              alt="A PDF worksheet titled Mapping the Milky Way open in the Canvas in the light theme, with filled-in answer fields">
+          </div>
+        </figure>
+      </article>
+
+      <!-- Assistant -->
+      <article class="feature flip">
+        <div class="feature-text reveal">
+          <div class="feature-icon"><svg class="ic" aria-hidden="true"><use href="#i-auto_awesome"/></svg></div>
+          <h3>An assistant that knows the lesson</h3>
+          <p>Sign in with your own ChatGPT account. A LangGraph agent runs in your browser, reads the Canvas pages and the call transcript, and proposes Canvas edits that you confirm before anyone else sees them.</p>
+          <ul class="checks">
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Runs in the browser, with your own account</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Reads Canvas pages and the live transcript</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>You confirm every edit it proposes</span></li>
+          </ul>
+          <div class="tags"><span class="tag">LangGraph</span><span class="tag">ChatGPT sign-in</span></div>
+        </div>
+        <figure class="media reveal d1">
+          <div class="shot"><img src="assets/shots/assistant-light.webp" width="1280" height="800" loading="lazy"
+            alt="The assistant window in a call, answering a request to write homework questions about light-years and orbits"></div>
+        </figure>
+      </article>
+
+      <!-- Native integration -->
+      <article class="feature">
+        <div class="feature-text reveal">
+          <div class="feature-icon"><svg class="ic" aria-hidden="true"><use href="#i-dock_to_right"/></svg></div>
+          <h3>Built into Meet, not placed on top</h3>
+          <p>Windows dock in Meet's right or left side panel, float, or take the full stage. Meet's own layout engine recalculates the video grid, and in the real call the tile geometry matched Meet's own layout to the pixel.</p>
+          <ul class="checks">
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>Meet's Material 3 palette, icons and motion curves</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span>New tools listed in Meet's own Meeting tools panel</span></li>
+          </ul>
+        </div>
+        <div class="media reveal d1">
+          <div class="mini-grid">
+            <div class="mini span">
+              <svg class="ic" aria-hidden="true"><use href="#i-dashboard_customize"/></svg>
+              <h4>Four ways to place a window</h4>
+              <div class="docks" role="img" aria-label="Diagrams of a window docked in the right panel, docked in the left panel, floating, and on the full stage">
+                <div class="dock right"><div class="scr"><span class="win"></span></div>Right panel</div>
+                <div class="dock left"><div class="scr"><span class="win"></span></div>Left panel</div>
+                <div class="dock float"><div class="scr"><span class="win"></span></div>Floating</div>
+                <div class="dock stage"><div class="scr"><span class="win"></span></div>Full stage</div>
+              </div>
+            </div>
+            <div class="mini">
+              <svg class="ic" aria-hidden="true"><use href="#i-integration_instructions"/></svg>
+              <h4>One selector map</h4>
+              <p>Every Meet DOM selector lives in one map, checked by a built-in compatibility check.</p>
+            </div>
+            <div class="mini">
+              <svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg>
+              <h4>Meet's own look</h4>
+              <p>Material 3 colors, Meet's icon font and its motion curves, in both themes.</p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Themes -->
+      <article class="feature flip">
+        <div class="feature-text reveal">
+          <div class="feature-icon"><svg class="ic" aria-hidden="true"><use href="#i-contrast"/></svg></div>
+          <h3>Dark like Meet, or fully light</h3>
+          <p>Meet Enhancer follows Meet's dark look, or switches everything, Meet included, to a light theme.</p>
+          <div class="cta left">
+            <button class="btn btn-outline" type="button" data-theme-toggle data-keep-label>
+              <svg class="ic" aria-hidden="true"><use href="#i-contrast"/></svg>Switch this page's theme
+            </button>
+          </div>
+        </div>
+        <figure class="media reveal d1">
+          <div class="themes-visual">
+            <div class="shot">
+              <span class="label label-dark"><svg class="ic" aria-hidden="true"><use href="#i-dark_mode"/></svg>Dark</span>
+              <img src="assets/shots/canvas-text-dark.webp" width="1280" height="800" loading="lazy"
+                alt="The Canvas in the dark theme">
+            </div>
+            <div class="shot front">
+              <span class="label label-light"><svg class="ic" aria-hidden="true"><use href="#i-light_mode"/></svg>Light</span>
+              <img src="assets/shots/canvas-text-light.webp" width="1280" height="800" loading="lazy"
+                alt="The same Canvas page in the light theme, with Meet's interface also light">
+            </div>
+          </div>
+        </figure>
+      </article>
+
     </div>
   </div>
 </section>
 
-<section class="alt">
+<!-- ============ Meeting tools ============ -->
+<section id="tools" class="section-alt" aria-labelledby="tools-h">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="kicker">Meeting tools</p>
-      <h2>New tools, listed next to Meet's own</h2>
-      <p>They open in Meet's Meeting tools panel, with Meet's icons, motion and themes.</p>
+      <h2 id="tools-h">New tools, listed next to Meet's own</h2>
+      <p>They open from Meet's Meeting tools panel and use Meet's icons, motion and themes.</p>
     </div>
-    <div class="grid grid-3">
-      <div class="card"><div class="icon">📊</div><h4>Polls</h4><p>2 to 10 options and one vote per person, which can be changed until the poll closes. The creator sees the results and who voted.</p></div>
-      <div class="card"><div class="icon">❓</div><h4>Q&amp;A</h4><p>Ask, upvote, and mark questions as answered. Sort them by popular or recent.</p></div>
-      <div class="card"><div class="icon">⏺️</div><h4>Record</h4><p>Screen and mixed audio, or one audio file per speaker. Files are saved locally on your computer.</p></div>
-      <div class="card"><div class="icon">📝</div><h4>Transcript</h4><p>Whisper runs on your GPU, in the browser. Lines are labelled by speaker, and no audio leaves the computer.</p></div>
-      <div class="card"><div class="icon">💬</div><h4>Captions</h4><p>Captions from the local transcript, in the same style and size you chose in Meet.</p></div>
-      <div class="card"><div class="icon">🌗</div><h4>Dark &amp; light</h4><p>Follows Meet's dark look or switches everything, Meet included, to a light theme.</p></div>
+
+    <div class="tools">
+      <figure class="panel reveal" aria-label="Illustration of Meet's Meeting tools panel with the tools that Meet Enhancer adds">
+        <div class="panel-head" aria-hidden="true">Meeting tools <svg class="ic"><use href="#i-close"/></svg></div>
+        <div class="panel-item">
+          <svg class="ic c-violet" aria-hidden="true"><use href="#i-timer"/></svg>
+          <span><b>Timer</b><small>Show a countdown timer</small></span>
+          <svg class="ic chev" aria-hidden="true"><use href="#i-chevron_right"/></svg>
+        </div>
+        <div class="panel-item ours">
+          <svg class="ic c-red" aria-hidden="true"><use href="#i-radio_button_checked"/></svg>
+          <span><b>Record</b><small>Record with Meet Enhancer</small></span>
+          <svg class="ic chev" aria-hidden="true"><use href="#i-chevron_right"/></svg>
+        </div>
+        <div class="panel-item ours">
+          <svg class="ic c-violet" aria-hidden="true"><use href="#i-bar_chart"/></svg>
+          <span><b>Polls</b><small>Create polls with Meet Enhancer</small></span>
+          <svg class="ic chev" aria-hidden="true"><use href="#i-chevron_right"/></svg>
+        </div>
+        <div class="panel-item ours">
+          <svg class="ic c-violet" aria-hidden="true"><use href="#i-live_help"/></svg>
+          <span><b>Q&amp;A</b><small>Questions with Meet Enhancer</small></span>
+          <svg class="ic chev" aria-hidden="true"><use href="#i-chevron_right"/></svg>
+        </div>
+        <div class="panel-item ours">
+          <svg class="ic c-red" aria-hidden="true"><use href="#i-transcribe"/></svg>
+          <span><b>Transcript</b><small>Transcribe with Meet Enhancer</small></span>
+          <svg class="ic chev" aria-hidden="true"><use href="#i-chevron_right"/></svg>
+        </div>
+        <figcaption class="panel-note"><i aria-hidden="true"></i>Added by Meet Enhancer</figcaption>
+      </figure>
+
+      <div class="tool-grid">
+        <article class="card wide reveal">
+          <span class="badge-l b-green"><svg class="ic" aria-hidden="true"><use href="#i-transcribe"/></svg></span>
+          <h3>Transcript</h3>
+          <p>Whisper runs in the browser on WebGPU. The model is downloaded once, and after that no audio leaves the computer. Every line is labelled with the speaker's name.</p>
+          <div class="tags"><span class="tag">Whisper</span><span class="tag">WebGPU</span><span class="tag">ONNX Runtime Web</span><span class="tag">transformers.js</span></div>
+        </article>
+        <article class="card reveal">
+          <span class="badge-l b-amber"><svg class="ic" aria-hidden="true"><use href="#i-closed_caption"/></svg></span>
+          <h3>Captions</h3>
+          <p>Captions made from that local transcript, drawn in Meet's own caption style.</p>
+        </article>
+        <article class="card reveal d1">
+          <span class="badge-l b-red"><svg class="ic" aria-hidden="true"><use href="#i-radio_button_checked"/></svg></span>
+          <h3>Record</h3>
+          <p>The screen with mixed audio, or one audio file per speaker. Recordings are saved locally on your computer.</p>
+        </article>
+        <article class="card reveal">
+          <span class="badge-l b-violet"><svg class="ic" aria-hidden="true"><use href="#i-bar_chart"/></svg></span>
+          <h3>Polls</h3>
+          <p>2 to 10 options and one vote per person, which can be changed until the poll closes.</p>
+        </article>
+        <article class="card reveal d1">
+          <span class="badge-l b-sky"><svg class="ic" aria-hidden="true"><use href="#i-live_help"/></svg></span>
+          <h3>Q&amp;A</h3>
+          <p>Ask questions, upvote the ones that matter, and mark them as answered.</p>
+        </article>
+      </div>
     </div>
   </div>
 </section>
 
-<section id="security" class="dark">
+<!-- ============ Security ============ -->
+<section id="security" class="security" aria-labelledby="security-h">
   <div class="wrap">
-    <div class="section-head">
-      <p class="kicker">Security</p>
-      <h2>End-to-end encryption for the whole call</h2>
-      <p>Audio, cameras, screen sharing and chat are encrypted in the browser before they reach Google's servers. Anything shared through the extension is always encrypted.</p>
-    </div>
-    <div class="security">
-      <div class="grid">
-        <div class="card"><div class="icon">🎙️</div><h4>Audio &amp; video</h4><p>Each Opus and video frame is encrypted with <code>RTCRtpScriptTransform</code> after encoding and decrypted before decoding.</p></div>
-        <div class="card"><div class="icon">🔑</div><h4>Key exchange</h4><p>ECDH P-256 with HKDF and AES-GCM. The keys rotate whenever someone leaves.</p></div>
-        <div class="card"><div class="icon">💬</div><h4>Chat</h4><p>Messages are sealed before they go through Meet's own chat box. People without the extension see a locked message.</p></div>
-        <div class="card"><div class="icon">⚡</div><h4>Automatic</h4><p>Turns on when everyone has the extension, and turns off for everyone about 1.5 s after someone without it joins.</p></div>
+    <div class="sec-grid">
+      <div class="reveal">
+        <div class="section-head left">
+          <p class="kicker">Security</p>
+          <h2 id="security-h">End-to-end encryption for the whole call</h2>
+          <p>Audio, camera, screen share and Meet's chat are encrypted in the browser before they reach Google's servers. Everything sent through the rooms server is always encrypted.</p>
+        </div>
+        <div class="sec-list">
+          <div class="sec-item">
+            <svg class="ic" aria-hidden="true"><use href="#i-videocam"/></svg>
+            <h3>Audio, video and screen</h3>
+            <p>Each encoded frame is encrypted with <code>RTCRtpScriptTransform</code> and decrypted before it is decoded.</p>
+          </div>
+          <div class="sec-item">
+            <svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>
+            <h3>Key exchange</h3>
+            <p>ECDH P-256 with HKDF and AES-GCM. The keys rotate whenever someone leaves.</p>
+          </div>
+          <div class="sec-item">
+            <svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg>
+            <h3>Chat</h3>
+            <p>Meet's chat is encrypted with the same keys before it goes through Meet's own chat box.</p>
+          </div>
+          <div class="sec-item">
+            <svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>
+            <h3>Automatic</h3>
+            <p>Turns on when everyone in the call has the extension. Turns off for everyone, with a warning, about 1.5 s after someone without it joins.</p>
+          </div>
+        </div>
       </div>
-      <div class="safety">
-        <span class="lock">🔒 Call secured with encryption</span>
-        <div class="code">482 913</div>
-        <p>Everyone in the call sees the same 6-digit safety code, so you can check that nobody swapped a key.</p>
-        <div class="warn">⚠️ Someone without Meet Enhancer joined, so encryption is now off for everyone.</div>
+
+      <figure class="safety reveal d1">
+        <span class="safety-status"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Call secured with encryption</span>
+        <p class="safety-label">Safety code</p>
+        <div class="code" role="img" aria-label="Example safety code: 482 913">
+          <span>4</span><span>8</span><span>2</span><span class="gap"></span><span>9</span><span>1</span><span>3</span>
+        </div>
+        <figcaption>Everyone in the call sees the same 6-digit code, so you can check that nobody swapped a key.</figcaption>
+        <div class="peers" aria-hidden="true">
+          <div class="peer"><span class="avatar b-blue">E</span>Emma<span class="num">482 913</span><svg class="ic ok"><use href="#i-check_circle"/></svg></div>
+          <div class="peer"><span class="avatar b-violet">J</span>James<span class="num">482 913</span><svg class="ic ok"><use href="#i-check_circle"/></svg></div>
+        </div>
+        <div class="snackbar">
+          <svg class="ic" aria-hidden="true"><use href="#i-warning"/></svg>
+          <span>If someone without Meet Enhancer joins, encryption turns off for everyone and the call shows a warning.</span>
+        </div>
+      </figure>
+    </div>
+
+    <div class="pipeline reveal" role="group" aria-label="Where encryption happens">
+      <div class="node">
+        <svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>
+        <b>Your browser</b>
+        <small>Frames are encrypted after encoding</small>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg><span class="line"></span>AES-GCM</div>
+      <div class="node mid">
+        <svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg>
+        <b>Google's servers</b>
+        <small>Carry the call, but only see encrypted frames</small>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg><span class="line"></span>AES-GCM</div>
+      <div class="node">
+        <svg class="ic" aria-hidden="true"><use href="#i-group"/></svg>
+        <b>Everyone else's browser</b>
+        <small>Frames are decrypted before decoding</small>
       </div>
     </div>
   </div>
 </section>
 
-<section id="built">
+<!-- ============ How it's built ============ -->
+<section id="built" aria-labelledby="built-h">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head reveal">
       <p class="kicker">How it's built</p>
-      <h2>Engineering highlights</h2>
-      <p>It works with Meet's own interface instead of fighting it: Meet's layout engine recalculates the video grid, animations use Meet's own motion curves, and every DOM selector lives in one map that a built-in health check verifies during the call.</p>
+      <h2 id="built-h">Engineering that works with Meet, not against it</h2>
+      <p>A Manifest V3 extension in vanilla JavaScript, a React Canvas app and a realtime server on Cloudflare, tested against the real Meet call.</p>
     </div>
+
     <div class="stats">
-      <div class="stat"><b>41</b><span>versions in three weeks</span></div>
-      <div class="stat"><b>~25k</b><span>lines of hand-written JavaScript</span></div>
-      <div class="stat"><b>0 px</b><span>difference from Meet's own tile geometry</span></div>
-      <div class="stat"><b>0</b><span>build steps for the extension itself</span></div>
+      <div class="stat reveal"><b>41</b><span>versions in about three weeks</span></div>
+      <div class="stat reveal d1"><b>~25k</b><span>lines of hand-written JavaScript</span></div>
+      <div class="stat reveal d2"><b>0</b><span>build steps for the extension itself</span></div>
+      <div class="stat reveal d3"><b>1:1</b><span>video tile geometry with Meet's own layout, to the pixel</span></div>
     </div>
+
+    <h3 class="sub-h reveal">Architecture</h3>
+    <div class="arch reveal" role="group" aria-label="Architecture diagram">
+      <div class="arch-zone" aria-hidden="true"></div>
+      <div class="arch-title"><svg class="ic" aria-hidden="true"><use href="#i-web"/></svg>Chrome, for each participant</div>
+
+      <div class="mod first r2"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><b>Content scripts</b><small>Window system, Meet map, E2EE transforms</small></div>
+      <div class="link dashed r2"><span>encrypted RTP frames</span><span class="line"></span></div>
+      <div class="ext r2"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><b>Google Meet servers</b><small>Carry the call as usual</small></div>
+
+      <div class="mod r3"><svg class="ic" aria-hidden="true"><use href="#i-draw"/></svg><b>Canvas app</b><small>React, TipTap, Excalidraw, EmbedPDF, Yjs</small></div>
+      <div class="link both r3"><span>encrypted envelopes over WebSocket</span><span class="line"></span></div>
+      <div class="ext r3"><svg class="ic" aria-hidden="true"><use href="#i-dns"/></svg><b>Rooms server</b><small>Cloudflare Worker and Durable Object (SQLite), relays to the others</small></div>
+
+      <div class="mod r4"><svg class="ic" aria-hidden="true"><use href="#i-graphic_eq"/></svg><b>Transcription engine</b><small>Whisper on ONNX Runtime, in a WebGPU worker</small></div>
+      <div class="link local r4"><span class="pill-s"><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg>Stays on the computer</span></div>
+
+      <div class="mod last r5"><svg class="ic" aria-hidden="true"><use href="#i-auto_awesome"/></svg><b>Assistant</b><small>LangGraph agent</small></div>
+      <div class="link r5"><span>the user's own account</span><span class="line"></span></div>
+      <div class="ext r5"><svg class="ic" aria-hidden="true"><use href="#i-smart_toy"/></svg><b>OpenAI</b><small>ChatGPT sign-in</small></div>
+    </div>
+
+    <h3 class="sub-h reveal">Tech stack</h3>
     <div class="stack">
-      <div><h4>Extension</h4><div class="chips"><span class="chip">Manifest V3</span><span class="chip">Vanilla JS</span><span class="chip">Shadow DOM</span><span class="chip">Web Animations</span></div></div>
-      <div><h4>Canvas</h4><div class="chips"><span class="chip">React 19</span><span class="chip">Vite</span><span class="chip">TipTap</span><span class="chip">Excalidraw</span><span class="chip">EmbedPDF</span><span class="chip">Yjs CRDT</span></div></div>
-      <div><h4>Realtime backend</h4><div class="chips"><span class="chip">Cloudflare Workers</span><span class="chip">Durable Objects</span><span class="chip">SQLite</span><span class="chip">WebSockets</span></div></div>
-      <div><h4>Media &amp; speech</h4><div class="chips"><span class="chip">WebRTC encoded transforms</span><span class="chip">Web Audio</span><span class="chip">OPFS</span><span class="chip">Whisper</span><span class="chip">ONNX Runtime Web</span><span class="chip">WebGPU</span></div></div>
-      <div><h4>Security &amp; AI</h4><div class="chips"><span class="chip">WebCrypto</span><span class="chip">ECDH</span><span class="chip">AES-GCM</span><span class="chip">LangGraph</span><span class="chip">OAuth</span></div></div>
-      <div><h4>Testing</h4><div class="chips"><span class="chip">Playwright</span><span class="chip">Chrome DevTools Protocol</span><span class="chip">Tests in a real Meet call</span></div></div>
+      <div class="card reveal"><h4><svg class="ic" aria-hidden="true"><use href="#i-extension"/></svg>Extension</h4><div class="chips"><span class="chip">Chrome Manifest V3</span><span class="chip">Vanilla JavaScript</span><span class="chip">Shadow DOM</span></div></div>
+      <div class="card reveal d1"><h4><svg class="ic" aria-hidden="true"><use href="#i-draw"/></svg>Canvas</h4><div class="chips"><span class="chip">React 19</span><span class="chip">Vite</span><span class="chip">TipTap</span><span class="chip">Excalidraw</span><span class="chip">EmbedPDF</span><span class="chip">Yjs</span></div></div>
+      <div class="card reveal d2"><h4><svg class="ic" aria-hidden="true"><use href="#i-dns"/></svg>Rooms server</h4><div class="chips"><span class="chip">Cloudflare Workers</span><span class="chip">Durable Objects</span><span class="chip">SQLite</span><span class="chip">WebSockets</span></div></div>
+      <div class="card reveal"><h4><svg class="ic" aria-hidden="true"><use href="#i-graphic_eq"/></svg>Media and speech</h4><div class="chips"><span class="chip">WebRTC encoded transforms</span><span class="chip">Web Audio</span><span class="chip">OPFS</span><span class="chip">transformers.js</span><span class="chip">ONNX Runtime Web</span><span class="chip">Whisper</span><span class="chip">WebGPU</span></div></div>
+      <div class="card reveal d1"><h4><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Security and AI</h4><div class="chips"><span class="chip">WebCrypto</span><span class="chip">ECDH P-256</span><span class="chip">HKDF</span><span class="chip">AES-GCM</span><span class="chip">LangGraph</span></div></div>
+      <div class="card reveal d2"><h4><svg class="ic" aria-hidden="true"><use href="#i-science"/></svg>Testing</h4><div class="chips"><span class="chip">Playwright</span><span class="chip">Chrome DevTools Protocol</span><span class="chip">Run against the real Meet call</span></div></div>
+    </div>
+
+    <h3 class="sub-h reveal">Engineering highlights</h3>
+    <div class="highlights">
+      <div class="hl reveal"><span class="n">01</span><h4>Meet's layout engine does the layout</h4><p>Windows dock into Meet's own side panels, and Meet recalculates the video grid around them. The tile geometry matched Meet's own layout to the pixel.</p></div>
+      <div class="hl reveal d1"><span class="n">02</span><h4>One map for Meet's DOM</h4><p>Every selector the extension depends on lives in one map, and a built-in compatibility check tells you when Meet changes its interface.</p></div>
+      <div class="hl reveal d2"><span class="n">03</span><h4>CRDT collaboration</h4><p>Text, whiteboard and PDF pages are Yjs documents, relayed through Durable Objects over WebSockets, with live cursors and follow mode.</p></div>
+      <div class="hl reveal"><span class="n">04</span><h4>Frame-level encryption</h4><p>WebRTC encoded transforms encrypt every audio and video frame with WebCrypto keys that rotate when someone leaves.</p></div>
+      <div class="hl reveal d1"><span class="n">05</span><h4>Speech on the GPU</h4><p>Whisper runs through transformers.js and ONNX Runtime Web on WebGPU, so the transcript is made in the browser.</p></div>
+      <div class="hl reveal d2"><span class="n">06</span><h4>Tested in the real call</h4><p>Playwright drives Chrome over the DevTools Protocol, and the tests run against the real Meet call.</p></div>
     </div>
   </div>
 </section>
 
-<section id="history" class="alt">
-  <div class="wrap">
-    <div class="section-head">
-      <p class="kicker">History</p>
-      <h2>From a 12 KB prototype to a collaboration suite</h2>
-      <p>Highlights from the version history. The full list is in the <a href="https://github.com/jgmen/meet-enhancer/blob/main/CHANGELOG.md">changelog</a>.</p>
+<!-- ============ History ============ -->
+<section id="history" class="section-alt" aria-labelledby="history-h">
+  <div class="wrap history">
+    <div class="history-intro reveal">
+      <div class="section-head left">
+        <p class="kicker">History</p>
+        <h2 id="history-h">From prototype to product</h2>
+        <p>Highlights from the version history, from a support panel in Meet's drawer to a collaboration suite.</p>
+      </div>
+      <div class="history-nums">
+        <div><b>41</b><span>versions</span></div>
+        <div><b>Nov 8–27</b><span>2026</span></div>
+      </div>
+      <a class="btn btn-outline" href="https://github.com/jgmen/meet-enhancer/blob/main/CHANGELOG.md">
+        <svg class="ic" aria-hidden="true"><use href="#i-history"/></svg>Read the changelog
+      </a>
     </div>
+
     <ol class="timeline">
-      <li class="dev"><span class="ver">0.41.0</span><span class="tag dev">development</span><span class="date">Nov 27</span><p>End-to-end encryption for audio, video, screen sharing and chat, negotiated automatically between participants.</p></li>
-      <li><span class="ver">0.40.0</span><span class="date">Nov 23</span><p>Local Whisper transcription, captions, Polls, Q&amp;A, per-speaker recording and live study mode.</p></li>
-      <li><span class="ver">0.37.0</span><span class="tag">release</span><span class="date">Nov 20</span><p>Visual page editor, live annotation of shared tabs, PDF collaboration and a light theme.</p></li>
-      <li><span class="ver">0.36.0</span><span class="tag">release</span><span class="date">Nov 10</span><p>Left window in Meet's own drawer, a single selector map, and Meet's Material 3 palette everywhere.</p></li>
-      <li><span class="ver">0.34.0</span><span class="tag">release</span><span class="date">Nov 9</span><p>The room status shown in Meet's People panel, and the first Chrome Web Store package.</p></li>
-      <li><span class="ver">0.19 – 0.33</span><span class="date">Nov 8 – 9</span><p>Realtime rooms on Cloudflare, a shared Canvas with Yjs, live cursors and the ChatGPT assistant.</p></li>
-      <li><span class="ver">0.1 – 0.18</span><span class="tag">prototype</span><span class="date">Nov 8</span><p>A support panel that learned to live inside Meet's own drawer, then became a reusable window system and the first Canvas.</p></li>
+      <li class="reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.1 – 0.12</span><span class="badge-t">Prototype</span><span class="date">Nov 8</span></div>
+          <p>A support panel inside Meet's drawer.</p>
+        </div>
+      </li>
+      <li class="reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.13 – 0.18</span><span class="date">Nov 8</span></div>
+          <p>A reusable window system and the first Canvas.</p>
+        </div>
+      </li>
+      <li class="reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.19 – 0.33</span><span class="date">Nov 8 – 9</span></div>
+          <p>Realtime rooms on Cloudflare, the shared Canvas with Yjs, live cursors and the assistant.</p>
+        </div>
+      </li>
+      <li class="rel reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.34.0</span><span class="badge-t rel">Release</span><span class="date">Nov 9</span></div>
+          <p>The room status shown in Meet's People panel, and the first Chrome Web Store package.</p>
+        </div>
+      </li>
+      <li class="rel reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.36.0</span><span class="badge-t rel">Release</span><span class="date">Nov 10</span></div>
+          <p>A left window in Meet's own drawer, a single selector map, and Meet's Material 3 palette everywhere.</p>
+        </div>
+      </li>
+      <li class="rel reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.37.0</span><span class="badge-t rel">Release</span><span class="date">Nov 20</span></div>
+          <p>The visual page editor, PDF collaboration and the light theme.</p>
+        </div>
+      </li>
+      <li class="reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.40.0</span><span class="date">Nov 23</span></div>
+          <p>Local transcription, captions, Polls, Q&amp;A and recording.</p>
+        </div>
+      </li>
+      <li class="dev reveal">
+        <div class="t-card">
+          <div class="t-head"><span class="ver">0.41.0</span><span class="badge-t dev">In development</span><span class="date">Nov 27</span></div>
+          <p>End-to-end encryption for audio, video, screen sharing and chat, and a settings page.</p>
+        </div>
+      </li>
     </ol>
   </div>
 </section>
 
-<section>
+<!-- ============ Get started ============ -->
+<section id="download" aria-labelledby="download-h">
   <div class="wrap">
-    <div class="band">
-      <div>
-        <h2>Try it</h2>
-        <p>Requires Chrome or Chromium 116 or later.</p>
-        <ol class="steps">
-          <li>Download the zip from Releases and extract it.</li>
-          <li>Open <code style="background:rgba(255,255,255,.15);color:#fff">chrome://extensions</code> and turn on Developer mode.</li>
-          <li>Click “Load unpacked” and select the folder.</li>
-        </ol>
+    <div class="start reveal">
+      <div class="start-head">
+        <div>
+          <p class="kicker">Get started</p>
+          <h2 id="download-h">Try it in your next call</h2>
+          <p>Three steps. Requires Chrome 116 or later.</p>
+        </div>
+        <a class="btn btn-filled" href="https://github.com/jgmen/meet-enhancer/releases/latest">
+          <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download latest release
+        </a>
       </div>
-      <a class="btn btn-primary" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download latest release</a>
+      <ol class="steps">
+        <li>
+          <span class="num" aria-hidden="true">1</span>
+          <h3>Download and extract</h3>
+          <p>Get the zip from <a href="https://github.com/jgmen/meet-enhancer/releases/latest">Releases</a> and extract it.</p>
+        </li>
+        <li>
+          <span class="num" aria-hidden="true">2</span>
+          <h3>Turn on Developer mode</h3>
+          <p>Open <code>chrome://extensions</code> and turn on Developer mode.</p>
+        </li>
+        <li>
+          <span class="num" aria-hidden="true">3</span>
+          <h3>Load unpacked</h3>
+          <p>Click “Load unpacked” and select the extracted folder.</p>
+        </li>
+      </ol>
     </div>
   </div>
 </section>
 
+</main>
+
 <footer>
   <div class="wrap">
-    <div>
-      <a class="brand" href="./"><img src="assets/icon-128.png" alt="">Meet Enhancer</a>
-      <small>An independent project, not affiliated with Google. Google Meet is a trademark of Google LLC.</small>
+    <div class="foot">
+      <div>
+        <a class="brand" href="./"><img src="assets/icon-128.png" alt="" width="34" height="34">Meet Enhancer</a>
+        <p>Write and draw together, live in the call. A Chrome extension for Google Meet.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#tools">Meeting tools</a></li>
+          <li><a href="#security">Security</a></li>
+          <li><a href="privacy/">Privacy policy</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Project">
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/jgmen/meet-enhancer/releases">Releases</a></li>
+          <li><a href="https://github.com/jgmen/meet-enhancer/blob/main/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/jgmen/meet-enhancer">Source code</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Author">
+        <h2>Author</h2>
+        <ul>
+          <li><a href="https://github.com/jgmen">@jgmen on GitHub</a></li>
+        </ul>
+      </nav>
     </div>
-    <nav>
-      <a href="privacy/">Privacy policy</a>
-      <a href="https://github.com/jgmen/meet-enhancer/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="https://github.com/jgmen/meet-enhancer/releases">Releases</a>
-      <a href="https://github.com/jgmen">@jgmen</a>
-    </nav>
+    <div class="disclaimer">
+      <span>An independent project, not affiliated with Google. Google Meet is a trademark of Google LLC.</span>
+      <span>Icons: Material Symbols (Apache 2.0)</span>
+    </div>
   </div>
 </footer>
 
+<script src="site.js" defer></script>
 </body>
 </html>
