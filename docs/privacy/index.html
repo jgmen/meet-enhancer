@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meet Enhancer privacy policy</title>
+  <meta name="description" content="What data the Meet Enhancer Chrome extension uses and why.">
+  <meta name="theme-color" content="#101115">
+  <link rel="icon" href="../assets/favicon.png">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../assets/icon-128.png" alt="">Meet Enhancer</a>
+    <ul>
+      <li><a href="../#features">Features</a></li>
+      <li><a href="../#security">Security</a></li>
+      <li><a href="../#history">History</a></li>
+      <li><a href="./">Privacy</a></li>
+    </ul>
+    <a class="btn btn-primary btn-small" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download</a>
+  </div>
+</nav>
+
+<main class="doc">
+  <h1>Meet Enhancer privacy policy</h1>
+  <p class="updated">Last updated: November 20, 2026</p>
+
+  <p>Meet Enhancer is a Chrome extension that adds a shared Canvas (text pages and a whiteboard) and an optional private ChatGPT assistant to Google Meet calls. This page explains what data it uses and why.</p>
+
+  <h2>Shared Canvas</h2>
+  <p>When you use the shared Canvas, the following is sent through the Meet Enhancer rooms server (a Cloudflare Worker) to the other people in the same meeting who use the extension:</p>
+  <ul>
+    <li>your display name, as shown in Google Meet;</li>
+    <li>the text, drawings and images you add to the Canvas;</li>
+    <li>your cursor position and text selection in the Canvas.</li>
+  </ul>
+  <p>The server only relays this data between participants and does not store Canvas content. It stores the meeting code and hashed (unreadable) access keys for the meeting's room. Access keys expire after 12 hours without use, and a room is deleted 30 minutes after everyone has left. Your Canvas pages are saved only on your own computer.</p>
+
+  <h2>ChatGPT assistant</h2>
+  <p>The assistant is optional. If you choose "Continue with ChatGPT", you sign in on OpenAI's own website, and the questions you type are sent directly from your browser to OpenAI to get answers, under OpenAI's terms and privacy policy. Your ChatGPT sign-in is stored encrypted on your computer only. Conversations are not shared with the meeting and are not sent to the rooms server.</p>
+  <p>When you send a message with the Canvas open, the extension includes a bounded snapshot of the selected page with your question. You can attach a page yourself, or authorize the assistant to read another page or send matching search excerpts. Canvas edits that you confirm are saved and shared with connected participants like other edits.</p>
+
+  <h2>Settings</h2>
+  <p>Your settings are stored in Chrome on your computer.</p>
+
+  <h2>What we do not do</h2>
+  <ul>
+    <li>We do not sell or transfer user data to third parties, except as described above to provide the extension's features.</li>
+    <li>We do not use user data for advertising, or for any purpose unrelated to the extension's features.</li>
+    <li>We do not use user data to determine creditworthiness or for lending purposes.</li>
+    <li>We do not read your video, audio or Meet chat.</li>
+  </ul>
+
+  <h2>Contact</h2>
+  <p>Questions: <a href="mailto:joaogmendess19@gmail.com">joaogmendess19@gmail.com</a></p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="../"><img src="../assets/icon-128.png" alt="">Meet Enhancer</a>
+      <small>An independent project, not affiliated with Google. Google Meet is a trademark of Google LLC.</small>
+    </div>
+    <nav>
+      <a href="../">Home</a>
+      <a href="https://github.com/jgmen/meet-enhancer/releases">Releases</a>
+      <a href="https://github.com/jgmen">@jgmen</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -30,3 +30,7 @@ __pycache__/
 
 # Speech recordings downloaded by tests/extension/meet-virtual-speaker.mjs
 /tests/extension/.cache/
+
+# Release builds go to GitHub Releases, not to the repository
+/dist/
+/releases/

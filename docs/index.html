@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meet Enhancer: write and draw together, live in the call</title>
+  <meta name="description" content="A Chrome extension that turns Google Meet into a shared workspace: a collaborative Canvas, live page editing, polls, Q&A, local transcription and end-to-end encryption.">
+  <meta property="og:title" content="Meet Enhancer">
+  <meta property="og:description" content="Write and draw together, live in the call.">
+  <meta property="og:image" content="https://jgmen.github.io/meet-enhancer/assets/banner.png">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#101115">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/icon-128.png" alt="">Meet Enhancer</a>
+    <ul>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#built">How it's built</a></li>
+      <li><a href="#history">History</a></li>
+      <li><a href="privacy/">Privacy</a></li>
+    </ul>
+    <a class="btn btn-primary btn-small" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-text">
+      <div class="eyebrow">Chrome extension for Google Meet</div>
+      <h1>Write and draw together, <span>live in the call.</span></h1>
+      <p class="lead">Meet Enhancer turns a Google Meet call into a shared workspace: a collaborative Canvas, web pages you edit together, polls, Q&amp;A, local transcription and end-to-end encryption. It is built into Meet's own interface rather than placed on top of it.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download the extension</a>
+        <a class="btn btn-ghost" href="https://github.com/jgmen/meet-enhancer">View on GitHub</a>
+      </div>
+    </div>
+    <img class="hero-shot" src="assets/screens/shared-canvas.webp" alt="The shared Canvas open inside a Google Meet call, with two participants' cursors on a whiteboard" width="1280" height="800">
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Features</p>
+      <h2>Everything a class or a team needs, inside the call</h2>
+      <p>No second tab and no link to share. Open the Canvas and everyone in the meeting is working on the same page.</p>
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>A shared Canvas</h3>
+        <p>A multi-page workspace with rich-text pages, whiteboards and PDFs. Every edit syncs between participants as it happens.</p>
+        <ul>
+          <li>Text pages with tables, code blocks and math</li>
+          <li>Excalidraw whiteboards in the Canvas look</li>
+          <li>Live cursors, and the others follow the page you open</li>
+          <li>Live study mode: the teacher watches flashcards and quizzes being answered</li>
+        </ul>
+      </div>
+      <img class="shot" src="assets/screens/whiteboard.webp" alt="A whiteboard page in the Canvas" loading="lazy" width="1280" height="800">
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <h3>Edit real web pages together</h3>
+        <p>Present a tab and the class can highlight, write and draw on it from the screen share. The changes appear on the presenter's page.</p>
+        <ul>
+          <li>Visual page editor for any website</li>
+          <li>One click to annotate the tab you're presenting</li>
+          <li>Each participant's cursor is shown with their name</li>
+        </ul>
+      </div>
+      <img class="shot" src="assets/screens/share-pages-live.webp" alt="A Wikipedia page edited by several participants during a call" loading="lazy" width="1280" height="800">
+    </div>
+
+    <div class="feature">
+      <div>
+        <h3>PDF worksheets, filled in together</h3>
+        <p>Load a PDF into the Canvas to fill its forms, highlight text and add notes. Everyone sees the same document.</p>
+        <ul>
+          <li>Form fields, highlights and annotations</li>
+          <li>Shared live with the whole call</li>
+        </ul>
+      </div>
+      <img class="shot" src="assets/screens/editable-pdf.webp" alt="An editable PDF worksheet in the Canvas" loading="lazy" width="1280" height="800">
+    </div>
+
+    <div class="feature flip">
+      <div>
+        <h3>An assistant that knows the lesson</h3>
+        <p>Sign in with your own ChatGPT account. The assistant can read the Canvas and what was said in the call, and it proposes edits that you confirm before anyone else sees them.</p>
+        <ul>
+          <li>A LangGraph agent that runs in the browser</li>
+          <li>Reads Canvas pages and the live transcript</li>
+          <li>No shared API key: it uses your own account</li>
+        </ul>
+      </div>
+      <img class="shot" src="assets/screens/assistant.webp" alt="The assistant answering questions about a lesson inside the call" loading="lazy" width="1280" height="800">
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Meeting tools</p>
+      <h2>New tools, listed next to Meet's own</h2>
+      <p>They open in Meet's Meeting tools panel, with Meet's icons, motion and themes.</p>
+    </div>
+    <div class="grid grid-3">
+      <div class="card"><div class="icon">📊</div><h4>Polls</h4><p>2 to 10 options and one vote per person, which can be changed until the poll closes. The creator sees the results and who voted.</p></div>
+      <div class="card"><div class="icon">❓</div><h4>Q&amp;A</h4><p>Ask, upvote, and mark questions as answered. Sort them by popular or recent.</p></div>
+      <div class="card"><div class="icon">⏺️</div><h4>Record</h4><p>Screen and mixed audio, or one audio file per speaker. Files are saved locally on your computer.</p></div>
+      <div class="card"><div class="icon">📝</div><h4>Transcript</h4><p>Whisper runs on your GPU, in the browser. Lines are labelled by speaker, and no audio leaves the computer.</p></div>
+      <div class="card"><div class="icon">💬</div><h4>Captions</h4><p>Captions from the local transcript, in the same style and size you chose in Meet.</p></div>
+      <div class="card"><div class="icon">🌗</div><h4>Dark &amp; light</h4><p>Follows Meet's dark look or switches everything, Meet included, to a light theme.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="security" class="dark">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">Security</p>
+      <h2>End-to-end encryption for the whole call</h2>
+      <p>Audio, cameras, screen sharing and chat are encrypted in the browser before they reach Google's servers. Anything shared through the extension is always encrypted.</p>
+    </div>
+    <div class="security">
+      <div class="grid">
+        <div class="card"><div class="icon">🎙️</div><h4>Audio &amp; video</h4><p>Each Opus and video frame is encrypted with <code>RTCRtpScriptTransform</code> after encoding and decrypted before decoding.</p></div>
+        <div class="card"><div class="icon">🔑</div><h4>Key exchange</h4><p>ECDH P-256 with HKDF and AES-GCM. The keys rotate whenever someone leaves.</p></div>
+        <div class="card"><div class="icon">💬</div><h4>Chat</h4><p>Messages are sealed before they go through Meet's own chat box. People without the extension see a locked message.</p></div>
+        <div class="card"><div class="icon">⚡</div><h4>Automatic</h4><p>Turns on when everyone has the extension, and turns off for everyone about 1.5 s after someone without it joins.</p></div>
+      </div>
+      <div class="safety">
+        <span class="lock">🔒 Call secured with encryption</span>
+        <div class="code">482 913</div>
+        <p>Everyone in the call sees the same 6-digit safety code, so you can check that nobody swapped a key.</p>
+        <div class="warn">⚠️ Someone without Meet Enhancer joined, so encryption is now off for everyone.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="built">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">How it's built</p>
+      <h2>Engineering highlights</h2>
+      <p>It works with Meet's own interface instead of fighting it: Meet's layout engine recalculates the video grid, animations use Meet's own motion curves, and every DOM selector lives in one map that a built-in health check verifies during the call.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b>41</b><span>versions in three weeks</span></div>
+      <div class="stat"><b>~25k</b><span>lines of hand-written JavaScript</span></div>
+      <div class="stat"><b>0 px</b><span>difference from Meet's own tile geometry</span></div>
+      <div class="stat"><b>0</b><span>build steps for the extension itself</span></div>
+    </div>
+    <div class="stack">
+      <div><h4>Extension</h4><div class="chips"><span class="chip">Manifest V3</span><span class="chip">Vanilla JS</span><span class="chip">Shadow DOM</span><span class="chip">Web Animations</span></div></div>
+      <div><h4>Canvas</h4><div class="chips"><span class="chip">React 19</span><span class="chip">Vite</span><span class="chip">TipTap</span><span class="chip">Excalidraw</span><span class="chip">EmbedPDF</span><span class="chip">Yjs CRDT</span></div></div>
+      <div><h4>Realtime backend</h4><div class="chips"><span class="chip">Cloudflare Workers</span><span class="chip">Durable Objects</span><span class="chip">SQLite</span><span class="chip">WebSockets</span></div></div>
+      <div><h4>Media &amp; speech</h4><div class="chips"><span class="chip">WebRTC encoded transforms</span><span class="chip">Web Audio</span><span class="chip">OPFS</span><span class="chip">Whisper</span><span class="chip">ONNX Runtime Web</span><span class="chip">WebGPU</span></div></div>
+      <div><h4>Security &amp; AI</h4><div class="chips"><span class="chip">WebCrypto</span><span class="chip">ECDH</span><span class="chip">AES-GCM</span><span class="chip">LangGraph</span><span class="chip">OAuth</span></div></div>
+      <div><h4>Testing</h4><div class="chips"><span class="chip">Playwright</span><span class="chip">Chrome DevTools Protocol</span><span class="chip">Tests in a real Meet call</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="history" class="alt">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="kicker">History</p>
+      <h2>From a 12 KB prototype to a collaboration suite</h2>
+      <p>Highlights from the version history. The full list is in the <a href="https://github.com/jgmen/meet-enhancer/blob/main/CHANGELOG.md">changelog</a>.</p>
+    </div>
+    <ol class="timeline">
+      <li class="dev"><span class="ver">0.41.0</span><span class="tag dev">development</span><span class="date">Nov 27</span><p>End-to-end encryption for audio, video, screen sharing and chat, negotiated automatically between participants.</p></li>
+      <li><span class="ver">0.40.0</span><span class="date">Nov 23</span><p>Local Whisper transcription, captions, Polls, Q&amp;A, per-speaker recording and live study mode.</p></li>
+      <li><span class="ver">0.37.0</span><span class="tag">release</span><span class="date">Nov 20</span><p>Visual page editor, live annotation of shared tabs, PDF collaboration and a light theme.</p></li>
+      <li><span class="ver">0.36.0</span><span class="tag">release</span><span class="date">Nov 10</span><p>Left window in Meet's own drawer, a single selector map, and Meet's Material 3 palette everywhere.</p></li>
+      <li><span class="ver">0.34.0</span><span class="tag">release</span><span class="date">Nov 9</span><p>The room status shown in Meet's People panel, and the first Chrome Web Store package.</p></li>
+      <li><span class="ver">0.19 – 0.33</span><span class="date">Nov 8 – 9</span><p>Realtime rooms on Cloudflare, a shared Canvas with Yjs, live cursors and the ChatGPT assistant.</p></li>
+      <li><span class="ver">0.1 – 0.18</span><span class="tag">prototype</span><span class="date">Nov 8</span><p>A support panel that learned to live inside Meet's own drawer, then became a reusable window system and the first Canvas.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="band">
+      <div>
+        <h2>Try it</h2>
+        <p>Requires Chrome or Chromium 116 or later.</p>
+        <ol class="steps">
+          <li>Download the zip from Releases and extract it.</li>
+          <li>Open <code style="background:rgba(255,255,255,.15);color:#fff">chrome://extensions</code> and turn on Developer mode.</li>
+          <li>Click “Load unpacked” and select the folder.</li>
+        </ol>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/jgmen/meet-enhancer/releases/latest">Download latest release</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="./"><img src="assets/icon-128.png" alt="">Meet Enhancer</a>
+      <small>An independent project, not affiliated with Google. Google Meet is a trademark of Google LLC.</small>
+    </div>
+    <nav>
+      <a href="privacy/">Privacy policy</a>
+      <a href="https://github.com/jgmen/meet-enhancer/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/jgmen/meet-enhancer/releases">Releases</a>
+      <a href="https://github.com/jgmen">@jgmen</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>
