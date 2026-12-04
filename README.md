@@ -4,12 +4,14 @@
 
 <p align="center">
   <a href="https://jgmen.github.io/meet-enhancer/"><b>Website</b></a> ·
-  <a href="https://github.com/jgmen/meet-enhancer/releases"><b>Download</b></a> ·
+  <a href="https://chromewebstore.google.com/detail/aklaelleoebgecnnalfceckleaboohna"><b>Chrome Web Store</b></a> ·
+  <a href="https://github.com/jgmen/meet-enhancer/releases"><b>Releases</b></a> ·
   <a href="CHANGELOG.md"><b>Changelog</b></a> ·
   <a href="https://jgmen.github.io/meet-enhancer/privacy/"><b>Privacy policy</b></a>
 </p>
 
 <p align="center">
+  <a href="https://chromewebstore.google.com/detail/aklaelleoebgecnnalfceckleaboohna"><img alt="Chrome Web Store version" src="https://img.shields.io/chrome-web-store/v/aklaelleoebgecnnalfceckleaboohna?label=Chrome%20Web%20Store&color=0b57d0"></a>
   <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8?logo=googlechrome&logoColor=white">
   <img alt="Latest release" src="https://img.shields.io/github/v/release/jgmen/meet-enhancer?label=release&color=0b57d0">
   <img alt="Development version" src="https://img.shields.io/badge/dev-0.41.0-6f42c1">
@@ -107,12 +109,17 @@ See the full history in the [changelog](CHANGELOG.md).
 
 ## Install
 
-1. Download the latest `meet-enhancer-x.y.z.zip` from [Releases](https://github.com/jgmen/meet-enhancer/releases) and extract it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select the extracted folder.
-4. Join a Google Meet call. The Canvas entry appears in Meet's toolbar.
+**[Add Meet Enhancer from the Chrome Web Store](https://chromewebstore.google.com/detail/aklaelleoebgecnnalfceckleaboohna)**, then join a Google Meet call. The Canvas entry appears in Meet's toolbar.
 
 Requires Chrome or Chromium 116 or later.
+
+### From a release build
+
+Every version, including the newest pre-release, is on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page:
+
+1. Download `meet-enhancer-x.y.z.zip` and extract it.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder.
 
 ### From the source
 
@@ -123,7 +130,7 @@ npm ci --prefix canvas-clone
 npm --prefix canvas-clone run build:extension
 ```
 
-Then select the [extension/](extension/) folder in step 3.
+Then load the [extension/](extension/) folder with **Load unpacked**, as above.
 
 ### Releases
 

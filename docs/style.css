@@ -715,6 +715,31 @@ figure { margin: 0; }
   .steps li { padding: 22px; }
 }
 
+/* Store call to action and manual install */
+.trust { margin-top: 18px; color: var(--text-2); font-size: .92rem; }
+.trust a { font-weight: 500; }
+.manual {
+  position: relative; z-index: 1; padding: 20px 24px; border-radius: var(--r-l);
+  background: var(--bg); color: var(--text);
+}
+.manual > p { color: var(--text-2); font-size: .97rem; }
+.manual > p a { font-weight: 500; }
+.manual details { margin-top: 10px; }
+.manual summary {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none;
+  color: var(--primary); font-weight: 500; font-size: .95rem; border-radius: 999px; padding: 4px 10px 4px 4px; margin-left: -4px;
+}
+.manual summary::-webkit-details-marker { display: none; }
+.manual summary:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.manual summary .ic { width: 20px; height: 20px; transition: transform .2s var(--ease); }
+.manual details[open] summary .ic { transform: rotate(180deg); }
+.manual ol { margin: 10px 0 0; padding-left: 1.4em; color: var(--text-2); display: grid; gap: 6px; }
+.manual li::marker { color: var(--primary); font-weight: 600; }
+@media (max-width: 640px) { .btn-store { width: 100%; padding: 0 16px; gap: 8px; font-size: .95rem; } .manual { padding: 18px; } }
+@media (max-width: 400px) {
+  .nav .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
 /* ---------- Footer ---------- */
 footer { padding: 72px 0 48px; border-top: 1px solid var(--outline-v); }
 .foot { display: grid; grid-template-columns: minmax(0, 5fr) repeat(3, minmax(0, 2fr)); gap: 40px; }
