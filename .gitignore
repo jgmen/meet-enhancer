@@ -36,3 +36,9 @@ __pycache__/
 /releases/
 # The Canvas build: npm --prefix canvas-clone run build:extension
 /extension/canvas/
+
+# Local research and working material (kept on disk for reference, never published)
+/store/
+/meet-research/
+/artifacts/
+/DEV-NOTES.md
