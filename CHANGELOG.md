@@ -1,9 +1,9 @@
 # Changelog
 
-All dates are in 2026. Versions marked **release** have a downloadable build on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page. The others were development versions.
+All dates are in 2026. Versions marked **release** or **pre-release** have a downloadable build on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page. The others were development versions.
 
-## 0.41.0: development version
-*November 24 to 27*
+## 0.41.0: pre-release
+*November 24 to December 4*
 
 - **End-to-end encryption** for the call's audio, camera, screen share and Meet's chat, built on WebRTC encoded transforms. The keys are exchanged through the room (ECDH P-256, HKDF, AES-GCM).
 - Everything that goes through the rooms server (Canvas, whiteboards, PDFs, polls, Q&A, page edits, names) is always encrypted.
@@ -12,8 +12,8 @@ All dates are in 2026. Versions marked **release** have a downloadable build on 
 - Encryption stays on while someone else presents.
 - A new options page: General, Encryption, Canvas, Captions & transcription, Page editor, About.
 
-## 0.40.0
-*November 21 to 23*
+## 0.40.0: release
+*November 21 to 23* · the current Chrome Web Store version
 
 - **Live transcription** with Whisper running locally on WebGPU, with each line labelled by speaker.
 - **Captions** generated from that transcription, in Meet's own caption style.
@@ -76,4 +76,4 @@ The first prototype: a support panel inside the Meet call, used to learn how Mee
 - 0.7.0 to 0.9.0: the panel lives in Meet's own side drawer and reuses Meet's animation and layout engine. Tile geometry matched Meet's own layout to the pixel.
 - 0.10.0 to 0.12.x: motion read from Meet's own CSS, a mirrored left sidebar, and continuous resizing.
 
-The prototype builds are on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page as pre-releases.
+The prototype builds are on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page, in the v0.12.0 pre-release.

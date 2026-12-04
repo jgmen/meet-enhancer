@@ -2,7 +2,8 @@
 #
 # Publish a release on GitHub (Releases → Draft a new release → new tag such as v0.41.0) and the
 # zip is added to it about two minutes later. Pushing a v* tag works too: the release is created
-# with release-notes/<tag>.md as its text when that file exists.
+# with release-notes/<tag>.md as its text when that file exists, and as a pre-release when that
+# file starts with the line <!-- prerelease -->.
 name: Release
 
 on:
@@ -60,7 +61,9 @@ jobs:
           else
             notes="release-notes/$tag.md"
             if [ -f "$notes" ]; then
-              gh release create "$tag" "$zip" --title "Meet Enhancer ${tag#v}" --notes-file "$notes"
+              flags=()
+              if head -n1 "$notes" | grep -q '<!-- prerelease -->'; then flags+=(--prerelease); fi
+              gh release create "$tag" "$zip" --title "Meet Enhancer ${tag#v}" --notes-file "$notes" "${flags[@]}"
             else
               gh release create "$tag" "$zip" --title "Meet Enhancer ${tag#v}" --generate-notes
             fi
