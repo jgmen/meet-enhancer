@@ -15,6 +15,7 @@
   <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8?logo=googlechrome&logoColor=white">
   <img alt="Latest release" src="https://img.shields.io/github/v/release/jgmen/meet-enhancer?label=release&color=0b57d0">
   <img alt="Development version" src="https://img.shields.io/badge/dev-0.41.0-6f42c1">
+  <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-555"></a>
   <img alt="Cloudflare Workers" src="https://img.shields.io/badge/backend-Cloudflare%20Workers-f38020?logo=cloudflare&logoColor=white">
 </p>
 
@@ -151,6 +152,16 @@ Publishing a release on GitHub with a tag such as `v0.41.0` (matching the versio
 ## Privacy
 
 There is no telemetry and no advertising, and user data is never sold. Canvas pages, recordings and transcripts stay on your computer. Anything shared with the other participants is end-to-end encrypted. Read the full [privacy policy](https://jgmen.github.io/meet-enhancer/privacy/).
+
+
+## License
+
+The source code is public so anyone can read it, learn from it and check what the extension does. It is **source-available, not open source**: it is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+- ✅ Personal use, study, research, and use by schools, charities and other noncommercial organizations, including modified versions.
+- ❌ Any commercial use, such as selling it, republishing it as a paid product or using it to run a business, without written permission.
+
+For commercial licensing, contact [@jgmen](https://github.com/jgmen).
 
 ---
 
