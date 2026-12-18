@@ -2,7 +2,8 @@
 
 All dates are in 2026. Versions marked **release** or **pre-release** have a downloadable build on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page. The others were development versions.
 
-## Unreleased
+## 0.41.1: pre-release
+*December 18*
 
 - **Recording can start by itself.** A new settings section, **When a meeting starts**, off by default: as soon as someone else is in the call, record the audio with no click, or ask with one click to record with video.
 - **Separated streams** without video starts right away, without Chrome's tab dialog.

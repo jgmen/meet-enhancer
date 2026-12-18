@@ -1,4 +1,4 @@
-# Meet Enhancer — versão 0.41.0
+# Meet Enhancer — versão 0.41.1
 
 Carregue esta pasta em chrome://extensions com Modo do desenvolvedor ativo. A versão local já foi instalada no Chromium usado nos testes.
 

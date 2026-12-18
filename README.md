@@ -14,7 +14,7 @@
   <a href="https://chromewebstore.google.com/detail/aklaelleoebgecnnalfceckleaboohna"><img alt="Chrome Web Store version" src="https://img.shields.io/chrome-web-store/v/aklaelleoebgecnnalfceckleaboohna?label=Chrome%20Web%20Store&color=0b57d0"></a>
   <img alt="Chrome Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-1a73e8?logo=googlechrome&logoColor=white">
   <img alt="Latest release" src="https://img.shields.io/github/v/release/jgmen/meet-enhancer?label=release&color=0b57d0">
-  <img alt="Development version" src="https://img.shields.io/badge/dev-0.41.0-6f42c1">
+  <img alt="Development version" src="https://img.shields.io/badge/dev-0.41.1-6f42c1">
   <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-555"></a>
   <img alt="Cloudflare Workers" src="https://img.shields.io/badge/backend-Cloudflare%20Workers-f38020?logo=cloudflare&logoColor=white">
 </p>
