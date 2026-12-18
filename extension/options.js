@@ -3,6 +3,8 @@
 // extension reads, and Meet tabs follow them live:
 //   meetMode          'auto' | 'off'          Meet Enhancer in meetings (meet-mode.js)
 //   meetLightTheme    boolean                  theme.js
+//   meetAutoRecord    boolean                  record when someone else joins (meet-auto-record.js)
+//   meetAutoRecordKind 'audio' | 'video'       what that recording has
 //   meetE2eeStart     'auto' | 'ask' | 'manual' how encryption starts (meet-e2ee-ui.js, meet-full-offer.js)
 //   meetFollowCanvas  boolean                  open the Canvas together
 //   meetRoomAutoKnock boolean                  only without an access key (older rooms flow)
@@ -26,6 +28,13 @@ const PORTUGUESE = {
   enabledTitle: 'Usar o Meet Enhancer nas reuniões',
   enabledHelp: 'Desligado: as reuniões ficam como o Google Meet normal, sem nada do Meet Enhancer. O editor de páginas continua funcionando nos outros sites.',
   lightTitle: 'Tema claro', lightHelp: 'Cores claras no Google Meet, nas janelas do Meet Enhancer, no Canvas e nesta página.',
+  meetingStart: 'Ao começar a reunião',
+  autoRecordOff: 'O Meet Enhancer está desligado nas reuniões (Geral), então nada é gravado.',
+  autoRecordTitle: 'Começar a gravar',
+  autoRecordHelp: 'Assim que outra pessoa estiver na chamada, uma vez por reunião. As gravações ficam neste computador. Sempre avise a todos que estão sendo gravados.',
+  autoRecordKind: 'O que gravar',
+  autoRecordAudio: 'Só áudio, começa sozinho', autoRecordAudioHelp: 'Não precisa clicar em nada. Um arquivo por pessoa, um do seu microfone e um do som das telas compartilhadas.',
+  autoRecordVideo: 'Com vídeo, um clique', autoRecordVideoHelp: 'Um aviso pergunta “Gravar esta reunião?”. Depois você escolhe a aba do Meet, porque o Chrome exige. A tela e as vozes de todos ficam num arquivo só.',
   encryptionLead: 'A criptografia de ponta a ponta tranca o áudio, o vídeo e o chat da chamada no seu computador antes de saírem dele: os servidores do Google só levam o que ninguém consegue ler. Funciona entre pessoas que têm o Meet Enhancer.',
   encryptionOff: 'O Meet Enhancer está desligado nas reuniões (Geral), então a chamada nunca é criptografada.',
   startTitle: 'Como a criptografia começa',
@@ -106,6 +115,18 @@ function radiosFor(name, key, { fallback, toStored = (v) => v, fromStored = (v) 
 // Off is the start mode 'off'; on is Automatic ('full' and 'strict' from older builds count as on).
 switchFor('enabled', 'meetMode', { fromStored: (v) => v !== 'off', toStored: (on) => (on ? 'auto' : 'off') });
 switchFor('light-theme', 'meetLightTheme', { fromStored: (v) => v === true });
+
+// ---- When a meeting starts ----
+switchFor('auto-record', 'meetAutoRecord', { fromStored: (v) => v === true });
+radiosFor('auto-record-kind', 'meetAutoRecordKind', { fallback: 'audio', fromStored: (v) => (v === 'video' ? 'video' : 'audio') });
+async function showRecordingAvailable() {
+  const { meetMode, meetAutoRecord } = await store.get(['meetMode', 'meetAutoRecord']);
+  $('auto-record-off').hidden = meetMode !== 'off';
+  $('auto-record').disabled = meetMode === 'off';
+  $('auto-record-kind').disabled = meetMode === 'off' || meetAutoRecord !== true;
+}
+chrome.storage.onChanged.addListener((changes) => { if (changes.meetMode || changes.meetAutoRecord) void showRecordingAvailable(); });
+void showRecordingAvailable();
 
 // ---- Encryption ----
 radiosFor('e2ee-start', 'meetE2eeStart', { fallback: 'auto', fromStored: (v) => (['auto', 'ask', 'manual'].includes(v) ? v : 'auto') });

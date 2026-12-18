@@ -361,6 +361,7 @@
     unsupported: tr('This browser can’t encode the recording. Update Chrome and try again.', 'Este navegador não consegue codificar a gravação. Atualize o Chrome e tente de novo.'),
     'streams-unsupported': tr('Separated audio is unavailable in this tab. Reload Meet or choose Host.', 'Faixas separadas não estão disponíveis nesta aba. Recarregue o Meet ou escolha Faixa única.'),
     'tab-audio-required': tr('Host needs the tab’s audio. Choose this Meet tab and turn on “Also share tab audio”.', 'Faixa única precisa do áudio da aba. Escolha esta aba do Meet e ative “Também compartilhar o áudio da guia”.'),
+    'audio-blocked': tr('Chrome held the audio of this page. Click anywhere in the call and start again.', 'O Chrome segurou o áudio desta página. Clique em qualquer lugar da chamada e comece de novo.'),
     busy: tr('A recording is already running.', 'Já existe uma gravação em andamento.'),
     load: tr('The recorder could not load. Reload the Meet tab and try again.', 'O gravador não carregou. Recarregue a aba do Meet e tente de novo.'),
     timeout: tr('The recorder did not answer. Reload the Meet tab and try again.', 'O gravador não respondeu. Recarregue a aba do Meet e tente de novo.'),
@@ -429,7 +430,7 @@
     return 'file';
   }
 
-  function start({ ui, meeting = () => '' }) {
+  function start({ ui, meeting = () => '', onSaved = () => {} }) {
     // ---- Talking to meet-recorder.js (Meet's page) ----
     let seq = 0;
     const pending = new Map();
@@ -450,6 +451,7 @@
           if (d.saved.remoteFiles === 0) message.text += tr(' The experiment found no usable remote audio streams.', ' O experimento não encontrou fluxos de áudio remotos utilizáveis.');
           if (d.saved.streamLogError) message.text += tr(' The stream report could not be saved.', ' Não foi possível salvar o relatório dos fluxos.');
           void refresh();
+          onSaved(d.saved);
         }
         if (was !== status.state || d.type === 'state') render(); else update();
       }
@@ -470,20 +472,22 @@
       return loaded;
     }
 
-    async function startRecording(video) {
-      if (busy) return;
+    async function startRecording(video, provider = audioProvider) {
+      if (busy) return { ok: false, error: 'busy' };
       busy = true; message = null; render();
+      let r = { ok: false, error: 'load' };
       try {
         await load();
         // Long timeout: Chrome's "share this tab" dialog waits for the person.
         // Meet's selectors stay in meet-map.js; the recorder (Meet's page) gets them here.
         const selectors = { participant: MeetMap.SEL.participant, speaking: MeetMap.SEL.speaking, selfTileIcons: MeetMap.SEL.selfTileIcons,
           presentationTileIcons: MeetMap.SEL.presentationTileIcons, tileMenuIcon: MeetMap.SEL.tileMenuIcon };
-        const r = await command('start', { options: { video, audioProvider, meeting: meeting(), selectors } }, 10 * 60 * 1000);
+        r = await command('start', { options: { video, audioProvider: provider, meeting: meeting(), selectors } }, 10 * 60 * 1000);
         if (!r.ok) message = { text: ERRORS[r.error] || ERRORS.failed, error: r.error !== 'cancelled' };
         else status = r.status;
       } catch { message = { text: ERRORS.load, error: true }; }
       busy = false; render();
+      return r;
     }
     async function stopRecording() {
       if (busy) return;
@@ -874,12 +878,13 @@
         const video = el('input', {
           type: 'checkbox', role: 'switch', checked: withVideo, disabled: busy,
           'aria-label': tr('Record the screen too', 'Gravar a tela também'), 'aria-describedby': 'record-screen-description',
-          onchange: () => { withVideo = video.checked; },
+          onchange: () => { withVideo = video.checked; updateShareHint(); },
         });
         const shareHint = el('span');
         function updateShareHint() {
           shareHint.textContent = audioProvider === 'host'
             ? tr('Let everyone know before recording. Choose this Meet tab in Chrome and turn on “Also share tab audio”.', 'Avise a todos antes de gravar. No Chrome, escolha esta aba do Meet e ative “Também compartilhar o áudio da guia”.')
+            : !withVideo ? tr('Let everyone know before recording. It starts right away.', 'Avise a todos antes de gravar. Começa na hora.')
             : tr('Let everyone know before recording. Choose this Meet tab in Chrome.', 'Avise a todos antes de gravar. No Chrome, escolha esta aba do Meet.');
         }
         function providerOption(value, name, description, experimental = false) {
@@ -966,6 +971,19 @@
     return {
       window: win,
       addTool,
+      // For the recording that starts by itself (meet-auto-record.js).
+      load,
+      record: ({ video, audioProvider: provider }) => startRecording(video, provider),
+      stopRecording,
+      recording: () => status.state !== 'idle',
+      busy: () => busy,
+      /** Saves one recording to a folder, as its button in the window does; what there is to say about it, or null. */
+      async saveRecording(name) {
+        await refresh();
+        const rec = list.find((r) => r.name === name);
+        if (rec) await saveToFolder(rec);
+        return message;
+      },
       stop() {
         if (stopped) return;
         stopped = true;

@@ -44,7 +44,18 @@
     const busy = new Set(); // requests being answered
     const notices = new Map();
 
-    function mount() { if (!host.isConnected) (document.body || document.documentElement).append(host); }
+    // The page editor's cards (page-edit-share.js) use the same corner: these go above them.
+    let placeTimer = 0;
+    function place() {
+      const other = document.getElementById('meet-enhancer-page-edit-invites')?.shadowRoot?.querySelector('.stack')?.getBoundingClientRect();
+      stack.style.bottom = other?.height ? `${Math.round(innerHeight - other.top + 8)}px` : '';
+    }
+    function mount() {
+      if (!host.isConnected) (document.body || document.documentElement).append(host);
+      place();
+      placeTimer ||= setInterval(place, 500);
+    }
+    function unmount() { clearInterval(placeTimer); placeTimer = 0; host.remove(); }
 
     function render() {
       const cards = [];
@@ -89,12 +100,13 @@
             el('button', { type: 'button', class: 'primary', onclick: run }, action.label))] : [])));
       }
       stack.replaceChildren(...cards);
-      if (cards.length) mount(); else host.remove();
+      if (cards.length) mount(); else unmount();
     }
 
-    // Keep a confirmation visible alongside ordinary notifications.
+    // Keep a confirmation visible alongside ordinary notifications. action.slot gives a notice its own
+    // place, so the others don't replace it; action.ms is how long it stays (0: until answered).
     function flash(text, action = null) {
-      const slot = action?.onDismiss ? 'confirmation' : 'notice';
+      const slot = action?.slot || (action?.onDismiss ? 'confirmation' : 'notice');
       const previous = notices.get(slot);
       if (previous?.action?.onDismiss) previous.dismiss(true);
       else clearTimeout(previous?.timer);
@@ -105,7 +117,8 @@
         render();
         if (rejected) action?.onDismiss?.();
       }
-      const notice = { text, action, dismiss, timer: setTimeout(() => dismiss(true), action ? 15000 : 5000) };
+      const ms = action?.ms ?? (action ? 15000 : 5000);
+      const notice = { text, action, dismiss, timer: ms ? setTimeout(() => dismiss(true), ms) : 0 };
       notices.set(slot, notice);
       return dismiss;
     }
@@ -133,7 +146,7 @@
       stop() {
         offState(); offConn(); offConnection();
         for (const { timer } of notices.values()) clearTimeout(timer);
-        notices.clear(); host.remove();
+        notices.clear(); unmount();
       },
     };
   }

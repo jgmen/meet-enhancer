@@ -192,6 +192,7 @@ Avisos de dispositivos (como câmera não encontrada), balões com seta e superf
 [options.html](options.html) + [options.js](options.js) + [options.css](options.css), aberta numa aba pela engrenagem do popup, pelo botão **All settings** ou por `chrome://extensions` → Detalhes → Opções da extensão. Menu de seções à esquerda (vai para cima em janelas estreitas) e um cartão por seção:
 
 - **Geral:** usar o Meet Enhancer nas reuniões (`meetMode`) e tema claro (`meetLightTheme`).
+- **When a meeting starts:** record by itself (`meetAutoRecord`, off by default) and what to record (`meetAutoRecordKind`: `audio` or `video`). See *Gravação da chamada*.
 - **Criptografia:** como a criptografia começa (`meetE2eeStart`, veja *Modo da chamada* em *Criptografia de ponta a ponta*) e um quadro *Bom saber* (modo único da chamada, quem entra sem a extensão, legendas do Google, código de segurança, Canvas sempre criptografado). Com o Meet Enhancer desligado nas reuniões, as opções ficam desativadas com um aviso.
 - **Canvas:** abrir o Canvas junto (`meetFollowCanvas`). *Pedir para entrar automaticamente* só aparece sem chave de acesso.
 - **Legendas e transcrição:** quem escreve as legendas (`meetCaptions`) e, para a transcrição, modelo, idioma e microfone (`meetTranscription`, o mesmo objeto da janela Transcrever, que acompanha as mudanças).
@@ -227,6 +228,8 @@ Em **Record → Audio provider**, selecione um provedor antes de iniciar a grava
 
 - **Host** é o padrão. Grava o áudio da aba e o microfone local em uma única trilha, com vídeo da aba opcional. No seletor do Chrome, escolha a aba do Meet e ative o compartilhamento de áudio.
 - **Separated streams (experimental)** saves one file per remote voice (`Stream 1`, `Stream 2`…), one `Presentation` file with the sound of every shared screen, the local microphone and the `Audio streams.json` report. Meet sends the call's sound in 3 streams that it hands to whoever is speaking, so the files follow the contributing source (CSRC) in the packets, which stays the same when a person changes stream or shares their screen. Someone who leaves and joins again gets a new file. The tab's video is optional; shared with its sound, the video also carries the mix. All files follow the same timeline.
+
+**Starting by itself** ([meet-auto-record.js](meet-auto-record.js), off by default): 2 s after someone else is in the call (presentations don't count), once per call. *Audio only* uses Separated streams without video, which needs nothing from the tab, so there is no dialog and no click. *With video* shows a notice, because Chrome only shares a tab after a click and a choice in its dialog; it records with Host. After a stop or a "Not now", nothing starts again until the person leaves the call for 5 s and joins again. Turning the setting on with other people already in the call applies to the next one.
 
 O microfone é gravado direto do dispositivo que o Meet está usando, sem a supressão de ruído e o ganho automático do Meet. O cancelamento de eco continua ligado, para o som da chamada nos alto-falantes não entrar no arquivo. Enquanto você está no mudo do Meet, o arquivo recebe silêncio. Se o dispositivo não abrir, a gravação usa a faixa que o Meet envia.
 

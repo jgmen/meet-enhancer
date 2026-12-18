@@ -62,6 +62,7 @@
         "meet-panels.js",
         "canvas-agent-bridge.js",
         "meet-recorder-ui.js",
+        "meet-auto-record.js",
         "meet-tool-pages.js",
         "meet-transcript-ui.js",
         "meet-captions.js",

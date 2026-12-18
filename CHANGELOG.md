@@ -4,6 +4,8 @@ All dates are in 2026. Versions marked **release** or **pre-release** have a dow
 
 ## Unreleased
 
+- **Recording can start by itself.** A new settings section, **When a meeting starts**, off by default: as soon as someone else is in the call, record the audio with no click, or ask with one click to record with video.
+- **Separated streams** without video starts right away, without Chrome's tab dialog.
 - **Encryption stays on when someone shares their screen.** Meet counts a presentation as one more person, and for up to 3 s the extension could take it for someone without Meet Enhancer and turn encryption off for everyone. The presentation is now recognized by its tile.
 - Encryption that was turned off because someone without the extension joined comes back by itself 2 s after everyone in the call has it again. Turned off by a person, it stays off.
 - A Meet dialog open over the call no longer makes the others think that person left.

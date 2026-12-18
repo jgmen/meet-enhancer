@@ -23,7 +23,7 @@
     globalThis[KEY]?.destroy();
 
     let ready = false;
-    let e2ee = null, chatE2ee = null, room = null, identity = null, bridge = null, roomUI = null, follow = null, panels = null, pageEdits = null, shareAnnotate = null, recorder = null, polls = null, transcriber = null, captions = null;
+    let e2ee = null, chatE2ee = null, room = null, identity = null, bridge = null, roomUI = null, follow = null, panels = null, pageEdits = null, shareAnnotate = null, recorder = null, autoRecord = null, polls = null, transcriber = null, captions = null;
     // The canvas app (built from canvas-clone) runs in an extension page; an iframe keeps it
     // isolated from Meet's Trusted Types policy and styles.
     const canvas = document.createElement('iframe');
@@ -44,7 +44,7 @@
       iconPath:'m499-259 364-363-81-80-363 363 80 80Zm-399-90q0 31 23 50t71 26q12 2 19.5 11t6.5 21q-1 13-10 21t-21 6q-73-11-111-44.5T40-349q0-60 51-98t142-46q44-4 65.5-16t21.5-33q0-26-22.5-41T224-606q-13-2-20.5-11t-6.5-22q1-13 11-20.5t22-5.5q74 12 112 42.5t38 80.5q0 46-37.5 75T238-433q-69 5-103.5 26T100-349Zm418 156L353-358l398-397q14-14 31.5-13.5T814-755l102 101q14 14 14 32t-14 32L518-193Zm-159 33q-17 4-30-9t-9-30l33-159 165 165-159 33Z',
       // Chrome can leave an old content-script observer alive after an unpacked reload.
       isValid() { try { return !!chrome.runtime?.id && !!chrome.runtime.getManifest(); } catch { return false; } },
-      onDestroy() { e2ee?.stop(); chatE2ee?.stop(); captions?.stop(); transcriber?.stop(); polls?.stop(); recorder?.stop(); stopCanvasAgent(); identity?.stop(); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
+      onDestroy() { e2ee?.stop(); chatE2ee?.stop(); captions?.stop(); transcriber?.stop(); polls?.stop(); autoRecord?.stop(); recorder?.stop(); stopCanvasAgent(); identity?.stop(); window.removeEventListener('pageshow', onPageShow); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); delete globalThis[KEY]; MeetUI.destroyAll(); },
     });
     mainWindow.body.style.padding = '0';
     // AI assistant (canvas/assistant.html): its own window and toolbar entry, docked right. Private:
@@ -75,7 +75,7 @@
     });
     // Call recording (meet-recorder-ui.js): its own window, opened from Meet's Meeting tools panel. Everything is recorded
     // and kept on this computer; the recorder loads into Meet's page on first use.
-    recorder = MeetRecorderUI.start({ ui:MeetUI, meeting:() => MeetRoom.meetingFromUrl() || '' });
+    recorder = MeetRecorderUI.start({ ui:MeetUI, meeting:() => MeetRoom.meetingFromUrl() || '', onSaved:(saved) => autoRecord?.saved(saved) });
     // Realtime room for this meeting (room.js); inactive until a rooms server is configured.
     room = MeetRoom.start();
     // Who is who (meet-identity.js): this tab's Meet device and name, read from Meet, announced to the room.
@@ -84,6 +84,8 @@
     bridge = MeetRoomBridge.start({ identity });
     // Join requests and approvals for the shared Canvas (room-ui.js).
     roomUI = MeetRoomUI.start();
+    // Recording that starts by itself when someone else joins, if chosen in the settings (meet-auto-record.js).
+    autoRecord = MeetAutoRecord.start({ recorder, notify:(text, action) => roomUI.notify(text, action) });
     // Polls and Q&A (meet-tool-pages.js): listed in Meeting tools next to Record; shared through the room.
     polls = MeetToolPages.start({ ui:MeetUI, recorder, notify:(text, action) => roomUI.notify(text, action) });
     // Live transcription (meet-transcript-ui.js): listed in Meeting tools after Q&A. A speech model
@@ -165,7 +167,7 @@
     window.addEventListener('pageshow', onPageShow);
     // Bound now: a later injection replaces the MeetUI global with a module that does not know these windows.
     const destroyAll = MeetUI.destroyAll;
-    globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { e2ee?.stop(); chatE2ee?.stop(); captions?.stop(); transcriber?.stop(); polls?.stop(); recorder?.stop(); identity?.stop(); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room, captions:() => captions };
+    globalThis[KEY] = { version:VERSION, schedule:mainWindow.schedule, destroy() { e2ee?.stop(); chatE2ee?.stop(); captions?.stop(); transcriber?.stop(); polls?.stop(); autoRecord?.stop(); recorder?.stop(); identity?.stop(); chrome.runtime.onMessage.removeListener(onSettingsMessage); shareAnnotate?.stop(); pageEdits?.stop(); panels?.stop(); follow?.stop(); roomUI?.stop(); bridge?.stop(); room?.stop(); destroyAll(); }, ui:MeetUI, window:mainWindow, rooms:room, captions:() => captions };
     void connect();
   }
 })();

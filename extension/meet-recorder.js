@@ -8,7 +8,7 @@
 (() => {
   'use strict';
   // A newer version (an extension update) replaces an older one, unless the older one is recording.
-  const VERSION = 9;
+  const VERSION = 10;
   const prior = window.__meetEnhancerRecorder;
   if (prior && (prior.version >= VERSION || prior.status().state !== 'idle')) return;
   prior?.dispose?.();
@@ -67,14 +67,14 @@
     if (!media()?.receivers().length) throw fail('no-call');
     // Chrome's "share this tab" dialog first, while the click that started this still counts as a
     // user gesture. It gives the tab's picture and sound; without "video", the picture is dropped.
+    // Separate streams without video need nothing from the tab: no dialog and no click, so this is
+    // what can start by itself (meet-auto-record.js).
     starting = true;
     let display;
     try {
-      display = await displayMedia({
+      display = audioProvider === 'streams' && !video ? new MediaStream() : await displayMedia({
         video: { frameRate: { ideal: 30, max: 30 }, width: { max: 1920 }, height: { max: 1080 } },
-        audio: audioProvider === 'host' || video
-          ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false }
-          : false,
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
         preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude',
       });
       if (!video) for (const track of display.getVideoTracks()) { display.removeTrack(track); track.stop(); }
@@ -118,14 +118,16 @@
     const separateStreams = audioProvider === 'streams';
     const hasMain = !separateStreams || !!videoTrack;
     const codecs = await chooseCodecs(videoTrack);
+    // Without a click in the page, Chrome may hold the audio: better not to start than to record silence.
+    const ctx = new AudioContext({ sampleRate: 48000 });
+    await Promise.race([ctx.resume().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]);
+    if (ctx.state !== 'running') { void ctx.close().catch(() => {}); throw fail('audio-blocked'); }
     const now = new Date();
     const seconds = `m${pad2(now.getSeconds())}.${String(now.getMilliseconds()).padStart(3, '0')}`;
     const folder = safe(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}h${pad2(now.getMinutes())}${seconds}${meeting ? ` ${meeting}` : ''}`);
     const root = await navigator.storage.getDirectory();
     const dir = await (await root.getDirectoryHandle(ROOT, { create: true })).getDirectoryHandle(folder, { create: true });
 
-    const ctx = new AudioContext({ sampleRate: 48000 });
-    await ctx.resume().catch(() => {});
     const micBus = ctx.createGain();
     // Silence while the person is muted in Meet (see sync).
     const micGate = ctx.createGain();
