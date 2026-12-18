@@ -18,11 +18,14 @@
    again every ASK_MS. So OUTSIDER_GRACE_MS when no room tab is outside the call (the newcomer has
    no Meet Enhancer tab), JOINING_GRACE_MS when one is (it may be the newcomer, a moment late).
    Each tab notices it on its own, and the state carries the reason so the others can say why.
+   Full turned off for that reason comes back by itself once everyone in the call has had Meet
+   Enhancer for RESTORE_MS: that person left, or Meet's count was wrong for a moment. Full turned
+   off by a person stays off.
 
    The media receivers also decrypt while switched off (meet-e2ee.js), so the moment two tabs
    disagree during a switch costs nothing.
 
-     const sync = MeetCallMode.start({ onChange, onTurnedOff: (reason, local) => … });
+     const sync = MeetCallMode.start({ onChange, onTurnedOff: (reason, local) => …, canRestore: () => true });
      sync.set('full');          // a choice made here: goes to everyone
      sync.decide();             // "stay as we are" is a choice too: the call is no longer fresh
      sync.tick();               // check now (it also checks every WATCH_MS)
@@ -38,6 +41,7 @@
   const ASK_MS = 1000;
   const OUTSIDER_GRACE_MS = 1500;
   const JOINING_GRACE_MS = 3000;
+  const RESTORE_MS = 2000;
 
   // True when state a is newer than state b.
   function newer(a, b) {
@@ -47,10 +51,11 @@
   }
   const same = (a, b) => a.v === b.v && a.mode === b.mode && a.by === b.by;
 
-  function start({ onChange = () => {}, onTurnedOff = () => {} } = {}) {
+  // canRestore: false while the keys to turn Full back on are missing.
+  function start({ onChange = () => {}, onTurnedOff = () => {}, canRestore = () => true } = {}) {
     let connection, subscriptions = [];
     let followed = null, inCall = false, state = null;
-    let outsiderCount = 0, outsiderSince = 0, askedAt = 0;
+    let outsiderCount = 0, outsiderSince = 0, askedAt = 0, completeSince = 0;
     const peerModes = new Map(); // participant id -> the mode it last reported, from the call
     const selfId = () => connection?.self?.participantId || '';
     const inCurrentCall = () => {
@@ -143,9 +148,19 @@
         for (const id of unheard()) send(id, true);
       }
       if (state?.mode === 'full' && outsidersNow()) set('auto', 'outsider');
+      restore(total, now);
+    }
+    // Full was turned off because of someone without Meet Enhancer, and now everyone has it.
+    function restore(total, now) {
+      const peers = inCallPeers().length;
+      const complete = state?.mode === 'auto' && state.reason === 'outsider' && inCurrentCall() &&
+        peers > 0 && total === peers + 1 && canRestore();
+      if (!complete) { completeSince = 0; return; }
+      completeSince ||= now;
+      if (now - completeSince >= RESTORE_MS) { completeSince = 0; set('full'); }
     }
     function watch() {
-      const now = !!MeetMap.leave?.();
+      const now = !!MeetMap.inCall?.();
       if (now !== inCall) { inCall = now; reconcile(); }
       checkOutsiders();
     }

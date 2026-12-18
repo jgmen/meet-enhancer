@@ -37,7 +37,7 @@ function call({ enabled = {} } = {}) {
       performance: { now: () => clock + offset }, setTimeout, clearTimeout: (id) => timers.delete(id), crypto: { randomUUID },
       document: { documentElement: { lang: 'pt-BR' } },
       MeetRoom: { current: () => ({ connection, meeting: 'abc-defg-hij' }), onConnection: () => () => {}, meetingFromUrl: () => 'abc-defg-hij' },
-      MeetMap: { leave: () => state.joined, callPeopleCount: () => state.count },
+      MeetMap: { inCall: () => state.joined, callPeopleCount: () => state.count },
       MeetE2ee: { keys: () => ({ peers: connection.peers.size }) },
       MeetMode: { setForCall(mode) { state.mode = mode; state.started = clock; offer.update(mode); return Promise.resolve(); } },
     });

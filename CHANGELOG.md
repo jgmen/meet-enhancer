@@ -2,6 +2,12 @@
 
 All dates are in 2026. Versions marked **release** or **pre-release** have a downloadable build on the [Releases](https://github.com/jgmen/meet-enhancer/releases) page. The others were development versions.
 
+## Unreleased
+
+- **Encryption stays on when someone shares their screen.** Meet counts a presentation as one more person, and for up to 3 s the extension could take it for someone without Meet Enhancer and turn encryption off for everyone. The presentation is now recognized by its tile.
+- Encryption that was turned off because someone without the extension joined comes back by itself 2 s after everyone in the call has it again. Turned off by a person, it stays off.
+- A Meet dialog open over the call no longer makes the others think that person left.
+
 ## 0.41.0: pre-release
 *November 24 to December 4*
 

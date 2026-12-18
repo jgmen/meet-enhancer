@@ -257,7 +257,7 @@
     async function refresh() {
       const s = await MeetE2ee.status();
       if (stopped) return;
-      const inCall = !!MeetMap.leave?.();
+      const inCall = !!MeetMap.inCall?.();
       MeetMode.trackCall(inCall);
       const mode = await MeetMode.get();
       if (stopped) return;
@@ -326,7 +326,8 @@
         ? tr('Encryption off: someone joined without Meet Enhancer', 'Criptografia desativada: alguém entrou sem o Meet Enhancer')
         : tr('Encryption turned off by another participant', 'Criptografia desativada por outro participante'), { tone: 'warning' });
     }
-    const sync = MeetCallMode.start({ onChange: () => { void refresh(); }, onTurnedOff: warnTurnedOff });
+    const sync = MeetCallMode.start({ onChange: () => { void refresh(); }, onTurnedOff: warnTurnedOff,
+      canRestore: () => { const keys = MeetE2ee.keys(); return keys.connected && keys.peers >= sync.peers().length; } });
     // How encryption starts (settings page, meetE2eeStart): 'auto' (default) agrees by itself when the
     // first participant has Meet Enhancer too, 'ask' shows the offer, 'manual' makes no offer (the
     // Enable button here still works, and the call's shared mode is still followed).

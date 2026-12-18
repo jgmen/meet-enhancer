@@ -24,7 +24,7 @@
       const room = MeetRoom.current();
       if (mode !== 'auto' || !enabled() || !fresh() || connection?.status !== 'open' || !connection.self ||
           room?.connection !== connection || room.meeting !== MeetRoom.meetingFromUrl() ||
-          !MeetMap.leave() || MeetMap.callPeopleCount() !== 2 || MeetE2ee.keys().peers < 1) return null;
+          !MeetMap.inCall() || MeetMap.callPeopleCount() !== 2 || MeetE2ee.keys().peers < 1) return null;
       const ids = peers ? peers() : [...connection.peers.keys()];
       return ids.length === 1 ? connection.peers.get(ids[0]) ?? null : null;
     }

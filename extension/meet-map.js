@@ -32,6 +32,9 @@
     // Icons only this computer's own tile has (Reframe, Backgrounds and effects): Material icon
     // names, the same in every language.
     selfTileIcons: ['frame_person', 'visual_effects'],
+    // Icons only a presentation's tile has (its sound, and the note on the presenter's own one);
+    // a person's tile has a microphone instead (measured 2026-12-18).
+    presentationTileIcons: ['volume_up', 'volume_off', 'present_to_all'],
     // The participant's name inside a tile (the first one with text; measured 2026-11-22). Meet's
     // icons are .notranslate too (<i class="google-symbols notranslate">keep_outline</i>, the pin,
     // comes before the name once there are several people), so icons are left out.
@@ -82,6 +85,12 @@
   const SHELLS = { right: SEL.shell('right'), left: SEL.shell('left') };
   // Lookups shared by the extension (no visibility filter unless the name says so).
   const leave = () => [...document.querySelectorAll(SEL.leave)].find(visible) || null;
+  // In the call, even while one of Meet's dialogs is open over it: Meet then marks everything behind
+  // the dialog aria-hidden, so leave() finds nothing although the person never left.
+  const inCall = () => [...document.querySelectorAll(SEL.leave)].some((e) => {
+    const r = e.getBoundingClientRect();
+    return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden';
+  });
   const stage = () => [...document.querySelectorAll(SEL.main)].find((e) => e.querySelector(SEL.tile)) || null;
   // A participant can have both camera and presentation tiles. Never deduplicate by name
   // or participant alone; the media id distinguishes those two surfaces.
@@ -169,12 +178,24 @@
   const panelButton = panelButtonOf;
   const peopleButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /^\d+$/.test((b.innerText || '').trim()));
   const peopleCount = () => Number((peopleButton()?.innerText || '').trim()) || null;
-  // Meet's badge also counts the presentation as a separate entry. See S08 in meet-research.
+  // Meet gives every presentation a participant id of its own, a new one each time someone shares.
+  // The ids of the presentations on screen now, from their tiles.
+  function presentations() {
+    const ids = new Set();
+    for (const tile of document.querySelectorAll(SEL.participant)) {
+      if (tile.getAttribute('role') === 'listitem') continue; // a People panel row
+      if ([...tile.querySelectorAll('i')].some((i) => SEL.presentationTileIcons.includes(i.textContent.trim()))) ids.add(tile.getAttribute('data-participant-id'));
+    }
+    return ids;
+  }
+  // Meet's badge also counts the presentation as a separate entry. See S08 in meet-research. The tile
+  // tells first: the share button can take 3 s more than the badge to change (measured 2026-12-18 on
+  // an encrypted call), long enough to take the presentation for a person without Meet Enhancer.
   function callPeopleCount() {
     const total = peopleCount();
     if (!total) return null;
     const presenting = [...document.querySelectorAll(SEL.activePresentation)].some(visible);
-    return Math.max(1, total - Number(presenting));
+    return Math.max(1, total - Math.max(presentations().size, Number(presenting)));
   }
   const geminiButton = () => [...document.querySelectorAll('[jsname="ocqpFe"]')].find((b) => /pen_spark/.test(b.innerText || ''));
   // The screen before joining ("Ready to join?"): its heading, its join button and the column with
@@ -388,5 +409,5 @@
     return { inCall, results, unknown };
   }
 
-  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, prejoin, peopleCount, callPeopleCount, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
+  globalThis.MeetMap = { ATTR, PANEL, SHELL_ID, SEL, SHELLS, PANEL_IDS, REGIONS, SURFACES, leave, inCall, prejoin, peopleCount, callPeopleCount, presentations, stage, tileMediaKey, captions, popups, panelButton: panelButtonOf, panelContent: panelContentOf, panelId: panelIdOf, toolsButton, meetingToolsPlacement, availableTools, nativeTool, unavailableRecordingOption, visible, theme, chatCards, panelWidth, surface, names: () => Object.keys(SURFACES), find, open, close, check };
 })();

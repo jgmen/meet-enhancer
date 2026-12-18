@@ -188,7 +188,7 @@ const guestWatch = setInterval(async () => {
   if (!now && guestInCall) trace('guest page NOT in the call');
   guestInCall = now;
 }, 200);
-globalThis.MeetMap = { callPeopleCount: () => 2, leave: () => guestInCall };
+globalThis.MeetMap = { callPeopleCount: () => 2, inCall: () => guestInCall };
 globalThis.MeetMode = {
   follow(fn) { followers.add(fn); queueMicrotask(() => fn(guestMode)); return () => followers.delete(fn); },
   async setForCall(mode) {
