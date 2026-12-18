@@ -276,8 +276,10 @@ async function main() {
     assert(report.events.some(({ ssrc, status, sources }) => ssrc === 103 && status === 'inferred' && sources[0]?.csrc === 201),
       'Known CSRC should retain its participant estimate after SSRC reassignment: ' + JSON.stringify(report.events));
     assert(report.events.some(({ ssrc, status }) => ssrc === 103 && status === 'multiple-contributors'));
-    assert.deepEqual(report.files.map(({ stream, file }) => [stream, file.replace(/\.\w+$/, '')]),
-      [['csrc-201', 'Stream 1'], ['csrc-202', 'Stream 2'], ['presentation', 'Presentation']]);
+    // Numbered as each voice is recognized, which two held voices can be in either order.
+    assert.deepEqual(report.files.map(({ stream }) => stream).sort(), ['csrc-201', 'csrc-202', 'presentation']);
+    assert.deepEqual(report.files.map(({ file }) => file.replace(/\.\w+$/, '')), ['Stream 1', 'Stream 2', 'Presentation']);
+    if (process.env.SHOW_ORDER) console.log('order', report.files.map(({ stream }) => stream).join(' '));
     const voices = {};
     for (const { stream, file, writeError } of report.files) {
       assert.equal(writeError, false);
