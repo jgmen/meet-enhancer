@@ -7,6 +7,7 @@ All dates are in 2026. Versions marked **release** or **pre-release** have a dow
 - **Encryption stays on when someone shares their screen.** Meet counts a presentation as one more person, and for up to 3 s the extension could take it for someone without Meet Enhancer and turn encryption off for everyone. The presentation is now recognized by its tile.
 - Encryption that was turned off because someone without the extension joined comes back by itself 2 s after everyone in the call has it again. Turned off by a person, it stays off.
 - A Meet dialog open over the call no longer makes the others think that person left.
+- **Separated streams** records one file per person, even when they share and stop sharing many times or Meet moves them to another stream. The sound of every shared screen goes to a single `Presentation` file.
 
 ## 0.41.0: pre-release
 *November 24 to December 4*

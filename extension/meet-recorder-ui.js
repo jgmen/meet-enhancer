@@ -477,7 +477,8 @@
         await load();
         // Long timeout: Chrome's "share this tab" dialog waits for the person.
         // Meet's selectors stay in meet-map.js; the recorder (Meet's page) gets them here.
-        const selectors = { participant: MeetMap.SEL.participant, speaking: MeetMap.SEL.speaking, selfTileIcons: MeetMap.SEL.selfTileIcons };
+        const selectors = { participant: MeetMap.SEL.participant, speaking: MeetMap.SEL.speaking, selfTileIcons: MeetMap.SEL.selfTileIcons,
+          presentationTileIcons: MeetMap.SEL.presentationTileIcons, tileMenuIcon: MeetMap.SEL.tileMenuIcon };
         const r = await command('start', { options: { video, audioProvider, meeting: meeting(), selectors } }, 10 * 60 * 1000);
         if (!r.ok) message = { text: ERRORS[r.error] || ERRORS.failed, error: r.error !== 'cancelled' };
         else status = r.status;

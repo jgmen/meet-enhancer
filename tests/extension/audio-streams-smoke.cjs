@@ -187,6 +187,27 @@ async function main() {
       node.connect(routes[0].sink, 0);
       await phase(1, 1100, 103);
       await phase(1, 400, 103, true);
+      // The first participant keeps talking and shares the screen with sound, twice. Meet gives each
+      // presentation a new participant and its sound a new CSRC, here in the second voice's stream.
+      async function share(id, csrc, duration) {
+        const tile = document.createElement('div');
+        tile.dataset.participantId = id;
+        tile.innerHTML = '<i>volume_up</i><i>more_vert</i><span jsname="QgSmzd"></span>';
+        document.body.append(tile);
+        const signal = () => {
+          const timestamp = performance.now();
+          node.port.postMessage({ type: 1, mask: 3, sources: new Map([[103, [{ source: 42, timestamp }, { source: 201, timestamp }]], [102, [{ source: csrc, timestamp }]]]) });
+          for (const indicator of [tiles[0], tile.lastChild]) indicator.classList.toggle('talking');
+        };
+        signal();
+        const timer = setInterval(signal, 50);
+        await sleep(duration);
+        clearInterval(timer);
+        tile.remove();
+      }
+      await share('presentation-1', 301, 1700);
+      await phase(0, 300, 103);
+      await share('presentation-2', 302, 1700);
       const main = await command('stop');
 
       // The default Host provider writes the three tones into one audio track.
@@ -248,35 +269,37 @@ async function main() {
     }, decoder);
     const report = JSON.parse(Buffer.from(result.files['Audio streams.json']));
     assert(!Object.keys(result.files).some((name) => name.startsWith('Meeting.')));
-    assert.equal(result.saved.remoteFiles, 3, JSON.stringify(report));
+    assert.equal(result.saved.remoteFiles, 3, JSON.stringify(report)); // two people and the presentations
     assert.equal(report.pcmDrops, 0);
     assert.equal(report.events.filter(({ path }) => path === 'webrtc').length, 0);
     assert(report.events.some(({ status, participant }) => status === 'inferred' && participant === 'participant-1'));
     assert(report.events.some(({ ssrc, status, sources }) => ssrc === 103 && status === 'inferred' && sources[0]?.csrc === 201),
       'Known CSRC should retain its participant estimate after SSRC reassignment: ' + JSON.stringify(report.events));
     assert(report.events.some(({ ssrc, status }) => ssrc === 103 && status === 'multiple-contributors'));
-    const pcmBySsrc = new Map();
+    assert.deepEqual(report.files.map(({ stream, file }) => [stream, file.replace(/\.\w+$/, '')]),
+      [['csrc-201', 'Stream 1'], ['csrc-202', 'Stream 2'], ['presentation', 'Presentation']]);
+    const voices = {};
     for (const { stream, file, writeError } of report.files) {
       assert.equal(writeError, false);
-      const { ssrc, path: route } = report.events.find((event) => event.stream === stream && event.event === 'opened');
-      assert.equal(route, 'neteq');
       const localFile = path.join(directory, file);
       await writeFile(localFile, Buffer.from(result.files[file]));
-      pcmBySsrc.set(ssrc, decode(localFile));
+      voices[stream] = decode(localFile);
     }
-    const a = pcmBySsrc.get(101), b = pcmBySsrc.get(102), reconnected = pcmBySsrc.get(103);
+    assert(report.events.filter(({ event }) => event === 'opened').every(({ path: route }) => route === 'neteq'));
+    const a = voices['csrc-201'], b = voices['csrc-202'], presentation = voices.presentation;
+    // One file per person: the first one's goes on after the stream change (5.1 s) and while sharing.
     for (const [pcm, at, present, absent] of [
-      [a, 0.65, 440, 760], [b, 1.95, 760, 440], [a, 3.15, 440, 760], [b, 3.15, 760, 440],
-      [reconnected, 5.1, 440, 760],
+      [a, 0.65, 440, 760], [b, 1.95, 760, 440], [a, 3.15, 440, 760], [b, 3.15, 760, 440], [a, 5.1, 440, 760],
+      [a, 7, 440, 760], [a, 9, 440, 760], [presentation, 7, 760, 440], [presentation, 9, 760, 440],
     ]) {
       const observed = amplitude(pcm, at, present);
       assert(observed > 0.06, `Expected ${present} Hz at ${at}s, measured amplitude ${observed}`);
       assert(amplitude(pcm, at, absent) < 0.01, `Unexpected ${absent} Hz at ${at}s`);
-      assert(amplitude(pcm, at, 1200) < 0.01, 'Local audio leaked into a remote stream');
+      assert(amplitude(pcm, at, 1200) < 0.01, 'Local audio leaked into a remote voice');
     }
     assert(amplitude(b, 0.65, 760) < 0.01, 'B should be silent during A’s solo');
     assert(amplitude(a, 1.95, 440) < 0.01, 'A should be silent during B’s solo');
-    assert(amplitude(a, 5.1, 440) < 0.01, 'Old stream should be silent after reassignment');
+    for (const at of [7, 9]) assert(amplitude(b, at, 760) < 0.01, 'The sound of a shared screen is not B’s');
     const micFile = Object.keys(result.files).find((name) => name.startsWith('You (microphone).'));
     await writeFile(path.join(directory, micFile), Buffer.from(result.files[micFile]));
     const mic = decode(path.join(directory, micFile));

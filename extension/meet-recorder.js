@@ -3,12 +3,12 @@
    Driven by meet-recorder-ui.js (isolated world) through window.postMessage.
 
    Host writes one file with tab audio and the local microphone mixed into one
-   track. Separated streams writes the detected remote streams, local microphone,
-   a stream report and optional video. Everything is stored locally in OPFS. */
+   track. Separated streams writes one file per remote voice, one for the sound of
+   shared screens, the local microphone, a report and optional video. Everything is stored locally in OPFS. */
 (() => {
   'use strict';
   // A newer version (an extension update) replaces an older one, unless the older one is recording.
-  const VERSION = 8;
+  const VERSION = 9;
   const prior = window.__meetEnhancerRecorder;
   if (prior && (prior.version >= VERSION || prior.status().state !== 'idle')) return;
   prior?.dispose?.();
@@ -148,7 +148,10 @@
     };
     // This computer's person is speaking: microphone loud and the tab (everyone else) quiet.
     const selfMoment = () => s.micLevel() > 0.02 && performance.now() - s.remoteLoudAt > 400;
-    if (separateStreams) s.tiles = MeetStreamRecorder.watchTiles(selectors || { participant: '[data-participant-id]', speaking: '[jsname="QgSmzd"]', selfTileIcons: ['frame_person', 'visual_effects'] }, selfMoment);
+    if (separateStreams) s.tiles = MeetStreamRecorder.watchTiles(selectors || {
+      participant: '[data-participant-id]', speaking: '[jsname="QgSmzd"]', selfTileIcons: ['frame_person', 'visual_effects'],
+      presentationTileIcons: ['volume_up', 'volume_off', 'present_to_all'], tileMenuIcon: 'more_vert',
+    }, selfMoment);
     try {
       const main = hasMain ? await output(s, `Meeting${codecs.mainExt}`, codecs.main()) : null;
       if (videoTrack) {
@@ -173,7 +176,7 @@
       if (separateStreams) s.streams = MeetStreamRecorder.start({
         t0: s.t0,
         receivers: () => media()?.receivers() || [],
-        tiles: s.tiles, mono, rms,
+        tiles: s.tiles, mono, rms, groupPresentations: true,
         onFrame(id, { pcm, rate, at, level }) {
           const sp = speaker(s, id);
           if (sp.error || sp.pending >= 200) return false;
@@ -294,8 +297,8 @@
   function speaker(s, id) {
     let sp = s.speakers.get(id);
     if (sp) return sp;
-    const index = s.speakers.size + 1;
-    const defaultLabel = `Stream ${index}`;
+    const { PRESENTATION } = MeetStreamRecorder;
+    const defaultLabel = id === PRESENTATION ? 'Presentation' : `Stream ${[...s.speakers.keys()].filter((key) => key !== PRESENTATION).length + 1}`;
     sp = { key: id, defaultLabel, label: defaultLabel, level: 0, heardAt: 0, voiced: 0, pos: 0, pending: 0, out: null, source: null, chain: null };
     s.speakers.set(id, sp);
     sp.chain = (async () => {

@@ -226,7 +226,7 @@ Nenhuma chave vem no build. Cada participante gera um par de chaves ECDH P-256 e
 Em **Record → Audio provider**, selecione um provedor antes de iniciar a gravação.
 
 - **Host** é o padrão. Grava o áudio da aba e o microfone local em uma única trilha, com vídeo da aba opcional. No seletor do Chrome, escolha a aba do Meet e ative o compartilhamento de áudio.
-- **Separated streams (experimental)** salva cada fluxo remoto detectado, o microfone local e o relatório `Audio streams.json`. O vídeo da aba é opcional. Se compartilhar a aba com áudio ao gravar vídeo, o vídeo também terá a mixagem. Os arquivos individuais acompanham a mesma linha do tempo. A associação com participantes é estimada.
+- **Separated streams (experimental)** saves one file per remote voice (`Stream 1`, `Stream 2`…), one `Presentation` file with the sound of every shared screen, the local microphone and the `Audio streams.json` report. Meet sends the call's sound in 3 streams that it hands to whoever is speaking, so the files follow the contributing source (CSRC) in the packets, which stays the same when a person changes stream or shares their screen. Someone who leaves and joins again gets a new file. The tab's video is optional; shared with its sound, the video also carries the mix. All files follow the same timeline.
 
 O microfone é gravado direto do dispositivo que o Meet está usando, sem a supressão de ruído e o ganho automático do Meet. O cancelamento de eco continua ligado, para o som da chamada nos alto-falantes não entrar no arquivo. Enquanto você está no mudo do Meet, o arquivo recebe silêncio. Se o dispositivo não abrir, a gravação usa a faixa que o Meet envia.
 

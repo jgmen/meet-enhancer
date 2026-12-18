@@ -35,6 +35,9 @@
     // Icons only a presentation's tile has (its sound, and the note on the presenter's own one);
     // a person's tile has a microphone instead (measured 2026-12-18).
     presentationTileIcons: ['volume_up', 'volume_off', 'present_to_all'],
+    // The menu a tile has, except this computer's own presentation (present_to_all does not tell it:
+    // someone else's shows it too for a moment).
+    tileMenuIcon: 'more_vert',
     // The participant's name inside a tile (the first one with text; measured 2026-11-22). Meet's
     // icons are .notranslate too (<i class="google-symbols notranslate">keep_outline</i>, the pin,
     // comes before the name once there are several people), so icons are left out.
